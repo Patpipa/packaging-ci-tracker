@@ -242,7 +242,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.100 - 2026-11-29 (Box swap: reason picked from a list — Waiting for box delivery, Unloading boxes, Warehouse receiving boxes, Boxes not ordered in time, Damaged boxes, Other…)';
+const APP_VERSION = 'v205.101 - 2026-11-29 (Daily side machines: Fajita / Slicer / Cutlet say their output is counted on the Variovac that packs it; the same code entered twice shows as one line)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -983,7 +983,7 @@ function sideJobsNeedWeightHTML(date){
 function outLine(o){ const t = outText(o); return t==='output not entered' ? 'Output not entered' : 'Output: '+t; }
 function outText(o){
   if(!o || (!o.qty && !o.lbs)) return 'output not entered';
-  return [o.qty?`${o.qty} box${o.qty==='1'?'':'es'}`:'', o.lbs?`${isNaN(Number(o.lbs)) ? o.lbs : Number(Number(o.lbs).toFixed(3)).toLocaleString('en-US',{maximumFractionDigits:3})} lbs`:''].filter(Boolean).join(' · ') + (o.from ? ` (packed on ${o.from})` : '') + (o.codes && o.codes.length>1 ? ` — ${codesText(o.codes)}` : ''); // v176: 1,240 lbs, not 1240.000
+  return [o.qty?`${o.qty} box${o.qty==='1'?'':'es'}`:'', o.lbs?`${isNaN(Number(o.lbs)) ? o.lbs : Number(Number(o.lbs).toFixed(3)).toLocaleString('en-US',{maximumFractionDigits:3})} lbs`:''].filter(Boolean).join(' · ') + (o.from ? ` (packed on ${o.from})` : '') + (o.codes && codesMerged(o.codes).length>1 ? ` — ${codesText(o.codes)}` : ''); // v176: 1,240 lbs, not 1240.000
 }
 /* one row per machine (and per Vacuum Sealer product) used that day, for entering QTY / LBS any time after */
 function sideOutputGroups(date){
@@ -1134,7 +1134,9 @@ function vacCodesHTML(){ const e = sideEnd; if(!e.codes) e.codes = [{code:'', qt
     <span style="display:flex;gap:6px;align-items:center;"><span class="cb-mut">QTY</span><input type="number" inputmode="numeric" min="0" step="1" placeholder="boxes" value="${escapeHtml(c.qty)}" oninput="sideEnd.codes[${i}].qty=this.value" style="padding:8px;flex:1;min-width:0;"><span class="cb-mut">LBS</span><input type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00" value="${escapeHtml(c.lbs)}" oninput="sideEnd.codes[${i}].lbs=this.value" style="padding:8px;flex:1.3;min-width:0;"></span></div>`).join('')
   + `<button type="button" class="cb-btn" style="width:100%;" onclick="sideEnd.codes.push({code:'',qty:'',lbs:''});render()">＋ Add another code</button>`; }
 function codesClean(cs){ return (cs||[]).map((c,i)=>({code: String(c.code||'').trim() || `Code ${i+1}`, qty: String(c.qty||'').trim(), lbs: String(c.lbs||'').trim()})).filter(c=>c.qty!=='' || c.lbs!==''); }
-function codesText(cs){ return (cs||[]).map(c=>`${c.code}: ${c.qty||0} boxes · ${Number(parseFloat(c.lbs)||0).toLocaleString('en-US',{maximumFractionDigits:2})} lbs`).join(' + '); }
+/* v205.101: the same code entered more than once shows as one line (boxes and lbs added) — display only, saved entries untouched */
+function codesMerged(cs){ const by = {}, out = []; (cs||[]).forEach(c=>{ const k = String(c.code||'').trim(); if(!by[k]){ by[k] = {code:c.code, qty:0, lbs:0}; out.push(by[k]); } by[k].qty += parseInt(c.qty,10)||0; by[k].lbs += parseFloat(c.lbs)||0; }); return out; }
+function codesText(cs){ return codesMerged(cs).map(c=>`${c.code}: ${c.qty||0} boxes · ${Number(parseFloat(c.lbs)||0).toLocaleString('en-US',{maximumFractionDigits:2})} lbs`).join(' + '); }
 function sideEndHTML(run){
   const e = sideEnd, sw = SIDE_PACK_SWITCH.includes(run.machine) && run.phase!=='pack';
   return `<div class="cb-row" style="flex-wrap:wrap;gap:8px;border-color:var(--wait);"><span class="cb-nm">End ${run.machine} · ${escapeHtml(sideJobLabel(run))}</span>
@@ -1922,7 +1924,9 @@ function dayLogSections(date, opts){
       const rs = Object.keys(byR); if(rs.length<=1) L.push(`Paused ${fmtDur(wait)}${rs.length?` — ${rs[0].toLowerCase()}`:''}`); else rs.forEach(r=>L.push(`Paused ${fmtDur(byR[r])} — ${r.toLowerCase()}`)); }
     L.push(...sidePrepLines(date, m.name));
     const base = L.join('\n');
-    if(m.name!=='Vacuum Sealer'){ side.push({k:m.name, v:`${base}\n${outLine(effOut(date, m.name))}`}); return; }
+    if(m.name!=='Vacuum Sealer'){ const eo = effOut(date, m.name), none = !eo || (!eo.qty && !eo.lbs);
+      /* v205.101: Fajita / Slicer / Cutlet product is boxed on a Variovac — its output is counted there, not missing */
+      side.push({k:m.name, v:`${base}\n${none && SIDE_PREP.includes(m.name) ? 'Output: counted on the Variovac that packs it — not linked yet' : outLine(eo)}`}); return; }
     const vg = sideOutputGroups(date).filter(g=>g.machine==='Vacuum Sealer');
     const withOut = vg.filter(g=>{ const o = effOut(date, g.key); return o && (o.qty || o.lbs); }), missing = vg.filter(g=>!withOut.includes(g)).map(g=>g.label);
     const tq = withOut.reduce((a,g)=>a+(parseInt(effOut(date, g.key).qty,10)||0),0), tl = withOut.reduce((a,g)=>a+(parseFloat(effOut(date, g.key).lbs)||0),0);
