@@ -34,7 +34,7 @@ const { chromium } = require('playwright'); const fs=require('fs'); const path=r
     Object.assign(boxEdit.add,{code:'601990',qty:'9'}); boxAddCheck(); await boxAddDo('601990',9,'replace'); ok('replaced9', boxAuto(T).lines.find(l=>l.code==='601990').qty===9);
     // 4) tick, swap
     await boxToggle('605201'); ok('tick', boxAuto(T).lines.find(l=>l.code==='605201').checked);
-    Object.assign(boxEdit.swap,{out:'s3-buckhead',used:'s3-plain',n:'30',note:'order not in yet'}); await addBoxSwap();
+    { const dd = ensureDayLog(T); dd.boxSwaps = dd.boxSwaps||[]; dd.boxSwaps.push({id:'legacy1', out:'s3-buckhead', used:'s3-plain', n:30, note:'order not in yet'}); await Store.saveDayLog(); } // a swap saved by v205.93–96 (typed number)
     let x = boxDay(T); o.mid = {fin:x.fin, total:x.total}; ok('mid', x.fin['s3-buckhead']===46 && x.fin['s3-plain']===30 && x.fin['t3-plain']===20 && x.fin['r57-plain']===9 && x.unsetQty===12 && x.total===117);
     // 5) open a code, back to runs
     boxOpen('603630'); ok('panel', /Runs counted 74/.test(document.body.innerText) && /Back to runs \(74\)/i.test(document.body.innerText)); await boxBackToRuns('603630'); ok('backRuns', boxDay(T).total===115 && !boxAuto(T).lines.find(l=>l.code==='603630').typed);

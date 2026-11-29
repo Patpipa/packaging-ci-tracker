@@ -242,7 +242,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.96 - 2026-11-29 (Film Usage day by day: Where shows just the Variovac)';
+const APP_VERSION = 'v205.97 - 2026-11-29 (Stops added or edited in History inside a run no longer double-count — the run gives up that time, Fix button for older days; box swaps automatic — ran out from a time until back in stock, mid-run split)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -5551,7 +5551,9 @@ function renderLive(){
   ${renderAllLineBanners()}${crewPlannedBannerHTML()}${plannedPeopleBannerHTML()}
   ${cards}
   ${renderCrewBoard('machines')}
-  ${allLineSetup ? (namesOn() ? renderTodaysCrewPanel(true) : '') + renderAllLineSetupCard() : `<button class="btn btn-secondary" style="margin-bottom:16px;border-color:var(--planned);color:var(--planned);" onclick="openAllLineSetup()">⏸ All-Line Planned Stop</button>`}`;
+  ${allLineSetup ? (namesOn() ? renderTodaysCrewPanel(true) : '') + renderAllLineSetupCard() : `<button class="btn btn-secondary" style="margin-bottom:16px;border-color:var(--planned);color:var(--planned);" onclick="openAllLineSetup()">⏸ All-Line Planned Stop</button>`}
+  ${(()=>{ const act = boxSwapsFor(todayStr()).filter(x=>!x.to); return `<button class="btn btn-secondary" style="margin-bottom:16px;border-color:var(--amber);color:var(--amber);" onclick="openBoxes();setTimeout(()=>{ const c=[...document.querySelectorAll('h3')].find(h=>/Ran out/i.test(h.textContent)); if(c) c.scrollIntoView({block:'start'}); },80)">📦 ${act.length ? `Out of ${escapeHtml(act.map(x=>boxShort(x.out)).join(', '))} — using ${escapeHtml(act.map(x=>boxShort(x.used)).join(', '))}` : 'Ran out of a box?'}</button>`; })()}
+  `;
 }
 /* ---- Searchable Product Picker (grows as you add products) ---- */
 let productPickerResultsCache = [];
@@ -6244,6 +6246,7 @@ function renderLiveFinishCard(live){
     </div>
     <div style="font-size:11.5px;color:var(--muted);margin:-6px 0 12px;">${target && target.targetPLH ? `Target ${target.targetPLH} PLH` : 'No target set for this product'}</div>
     ${boxAskHTML(target)}
+    ${boxSwapFinishHTML(s.machine)}
     <div class="timerow">
       <div class="field"><label>Quantity Produced (optional)</label><input type="number" min="0" placeholder="e.g. 120" value="${s.quantity}" oninput="liveFinishSetup.quantity=this.value"></div>
       <div class="field"><label>Total Weight, lbs (optional)</label><input type="number" min="0" placeholder="e.g. 3600" value="${s.weight}" oninput="liveFinishSetup.weight=this.value"></div>
@@ -6265,6 +6268,7 @@ async function confirmFinishProduct(){
   try{
     const s = liveFinishSetup;
     if((parseFloat(s.weight)||0) < 0 || (parseFloat(s.quantity)||0) < 0){ toast('Weight and quantity can\'t be negative'); return; } // v205.63: audit — never save a negative production figure
+    await saveFinishBoxSplit(s.machine); // v205.97: boxes in the other box when it ran out during this run
     const result = await closeOutLiveRun(s.machine, {quantity:s.quantity, weight:s.weight, notes:s.notes, notMeasured: !!s.notMeasured && !((parseFloat(s.weight)||0)>0)});
     if(!result) return;
     delete Store.liveRuns[s.machine];
@@ -6625,10 +6629,49 @@ function busySpans(r){
   if(r.status==='RUNNING' && r.plh && Array.isArray(r.plh.segments) && r.plh.segments.length) return r.plh.segments.map(sg=>[toMin(sg.start), toMin(sg.end)]);
   return [[toMin(r.startTime), toMin(r.endTime)]];
 }
-function confirmNoOverlap(newRecords, excludeId){
+/* v205.97: a stop added or edited in History inside a Live Floor run — take its minutes out of the run's running time, exactly as if it had been tapped live.
+   Before: the stop was saved but the run still counted those minutes as running → "overlaps … time counted twice" and too much labour. */
+const hhmm = v=>String(Math.floor(v/60)).padStart(2,'0')+':'+String(v%60).padStart(2,'0');
+function runsCutBy(stop, skipId){ if(!stop || stop.status==='RUNNING' || stop.status==='NO_WORK' || stop.side || !stop.startTime || !stop.endTime) return [];
+  const s0 = toMin(stop.startTime), e0 = toMin(stop.endTime); if(!(e0>s0)) return [];
+  return Store.records.filter(r=>r.id!==skipId && r.date===stop.date && r.machine===stop.machine && r.status==='RUNNING' && !r.side && r.plh && Array.isArray(r.plh.segments) && r.plh.segments.some(sg=>sg.start && sg.end && rangesOverlap(toMin(sg.start), toMin(sg.end), s0, e0))); }
+function carveStopFromRun(run, stop){ const s0 = toMin(stop.startTime), e0 = toMin(stop.endTime), p = {...run.plh};
+  const segs = []; (p.segments||[]).forEach(sg=>{ const a = toMin(sg.start), b = toMin(sg.end); if(!sg.start || !sg.end || !rangesOverlap(a,b,s0,e0)){ segs.push({...sg}); return; }
+    if(a < s0) segs.push({...sg, start: sg.start, end: hhmm(s0)}); if(e0 < b) segs.push({...sg, start: hhmm(e0), end: sg.end}); });
+  segs.sort((x,y)=>toMin(x.start)-toMin(y.start));
+  if(!segs.some(sg=>duration(sg.start, sg.end)>0)) return null; // the stop covers the whole run — leave it for a person to fix
+  const dts = (p.downtimeSegments||[]).map(d=>({...d}));
+  if(!dts.some(d=>d.start===stop.startTime && d.end===stop.endTime && d.status===stop.status)) dts.push({start:stop.startTime, end:stop.endTime, status:stop.status, reason:stop.reason||''});
+  dts.sort((x,y)=>toMin(x.start)-toMin(y.start));
+  p.segments = segs; p.downtimeSegments = dts;
+  const lab = runLabourMinutes(segs, dts, null, p.garbageMin);
+  p.netLaborHours = lab.net/60; p.grossLaborHours = lab.gross/60;
+  p.netPLH = p.weightLbs>0 && p.netLaborHours>0 ? p.weightLbs/p.netLaborHours : null;
+  p.grossPLH = p.weightLbs>0 && p.grossLaborHours>0 ? p.weightLbs/p.grossLaborHours : null;
+  const live = segs.filter(sg=>duration(sg.start, sg.end)>0);
+  const out = {...run, plh:p, durationMin: live.reduce((a,sg)=>a+duration(sg.start,sg.end),0), startTime: live[0].start, endTime: live[live.length-1].end};
+  if(/Labour: |PLH: /.test(out.notes||'')) out.notes = refreshPlhNote(out.notes, p);
+  return out; }
+/* carve every stop in `stops` out of the runs it sits in; returns how many runs changed */
+function carveStops(stops){ let n = 0; const touched = new Set();
+  stops.forEach(st=>{ runsCutBy(st, st.id).forEach(run=>{ const nr = carveStopFromRun(run, st); if(!nr) return; const i = Store.records.findIndex(r=>r.id===run.id); if(i<0) return;
+      logChange(run.date, 'edit', run, nr); Store.records[i] = nr; n++; touched.add(run.date+'|'+run.machine); }); });
+  touched.forEach(k=>{ const [d,m] = k.split('|'); applyPaidBreakRule(Store.records.filter(r=>r.date===d && r.machine===m)); });
+  return n; }
+function carveAsk(stops, skipId){ const hits = []; stops.forEach(st=>runsCutBy(st, skipId!=null ? skipId : st.id).forEach(run=>hits.push({st, run})));
+  if(!hits.length) return {ok:true, carve:false, runIds:[]};
+  const lines = hits.map(({st,run})=>`${shortM(st.machine)}: ${(statusInfo(st.status)||{label:st.status}).label} ${fmtTime12(st.startTime)}–${fmtTime12(st.endTime)} is inside the run ${fmtTime12(run.startTime)}–${fmtTime12(run.endTime)}`);
+  const yes = confirm(`${lines.join('\n')}\n\nOK = take that time out of the run's running time (same as tapping it on the Live Floor). Labour and PLH are worked out again.\n\nCancel = don't save.`);
+  return {ok: yes, carve: yes, runIds: hits.map(h=>h.run.id)}; }
+async function fixOverlap(stopId){ await Store.refreshRecords(); const st = Store.records.find(r=>r.id===stopId); if(!st){ toast('That stop is no longer there'); render(); return; }
+  const runs = runsCutBy(st, st.id); if(!runs.length){ toast('Already fixed'); render(); return; }
+  if(!confirm(`Take ${fmtTime12(st.startTime)}–${fmtTime12(st.endTime)} (${(statusInfo(st.status)||{label:st.status}).label}) out of the ${shortM(st.machine)} run's running time?\n\nThe stop stays as it is. The run's labour and PLH are worked out again.`)) return;
+  const n = carveStops([st]); if(!n){ toast('This stop covers the whole run — fix it in History'); return; }
+  const ok = await Store.saveRecords(); if(ok){ await Store.saveDayLog(); toast('Fixed — the run no longer counts that time as running'); } render(); }
+function confirmNoOverlap(newRecords, excludeId, skipIds){
   const conflicts = [];
   newRecords.forEach(nr=>{
-    Store.records.filter(r=>r.machine===nr.machine && r.date===nr.date && r.id!==excludeId).forEach(r=>{
+    Store.records.filter(r=>r.machine===nr.machine && r.date===nr.date && r.id!==excludeId && !(skipIds && skipIds.includes(r.id))).forEach(r=>{
       if(busySpans(nr).some(([a,b])=>busySpans(r).some(([c,d])=>rangesOverlap(a,b,c,d)))){
         conflicts.push(`${nr.machine}: ${fmtTime12(nr.startTime)}–${fmtTime12(nr.endTime)} overlaps existing ${statusInfo(r.status).label} (${fmtTime12(r.startTime)}–${fmtTime12(r.endTime)})`);
       }
@@ -6680,9 +6723,11 @@ async function _saveRecordInner(){
     if(draft.status==='WAITING'){ reasonCategory = draft.waitCategory; const wr = draft.waitReason || reasonsForMachine(draft.waitCategory, draft.machine)[0]; reason = wr==='Other' ? (draft.waitReasonOther||'Other') : wr; classification = reasonClassification(draft.waitCategory); }
     toSave.push({...base, id:uid(), machine:draft.machine, product, reasonCategory, reason, classification, ...(draft.status==='CHANGEOVER' && reason==='Film Change' && draft.film ? {film:draft.film} : {})});
   }
-  if(!confirmNoOverlap(toSave)) return;
+  const cut = carveAsk(toSave); if(!cut.ok) return; // v205.97
+  if(!confirmNoOverlap(toSave, null, cut.runIds)) return;
   await Store.refreshRecords();
   Store.records = Store.records.concat(toSave);
+  if(cut.carve) carveStops(toSave);
   const ok = await Store.saveRecords();
   if(!ok){ toast('Save failed — storage unavailable'); return; }
   const savedDate = base.date;
@@ -6991,9 +7036,11 @@ saveRecord = async function(){
         } else if(isLiveRun && draft.status!=='RUNNING'){
           delete upd.plh; // no longer a production run, so it must not feed PLH
         }
-        if(!confirmNoOverlap([upd], draft._editId)) return;
+        const cut = upd.status!=='RUNNING' ? carveAsk([upd], draft._editId) : {ok:true, carve:false, runIds:[]}; if(!cut.ok) return; // v205.97
+        if(!confirmNoOverlap([upd], draft._editId, cut.runIds)) return;
         Store.records[idx] = upd;
         if(old.status!=='RUNNING') syncStopIntoRun(old, upd); // v205.63
+        if(cut.carve) carveStops([Store.records[idx]]);
         else [[old.date, old.machine], [upd.date, upd.machine]].forEach(([dt, m])=>applyPaidBreakRule(Store.records.filter(r=>r.date===dt && r.machine===m))); // v205.64: an edited run shares the 30 paid break minutes with the day's other runs, same as when it was saved
         logChange(old.date, 'edit', old, Store.records[idx]);
         await Store.saveRecords(); await Store.saveDayLog();
@@ -7042,7 +7089,8 @@ function reportCheck(T){
   { const lineRecs = recs.filter(r=>!r.side && r.startTime && r.endTime); const seen = new Set(); // a machine in two states at the same time = counted twice
     MACHINES.forEach(m=>{ const rs = lineRecs.filter(r=>r.machine===m); for(let i=0;i<rs.length;i++) for(let j=i+1;j<rs.length;j++){ if(rs[i].status==='RUNNING' && rs[j].status==='RUNNING') continue; // run vs run checked above
       if(busySpans(rs[i]).some(([a,b])=>busySpans(rs[j]).some(([c,d])=>rangesOverlap(a,b,c,d)))){ const k = [rs[i].id, rs[j].id].sort().join('|'); if(seen.has(k)) continue; seen.add(k);
-        add('red', `${shortM(m)}: ${(statusInfo(rs[i].status)||{label:rs[i].status}).label} ${fmtTime12(rs[i].startTime)}–${fmtTime12(rs[i].endTime)} overlaps ${(statusInfo(rs[j].status)||{label:rs[j].status}).label} ${fmtTime12(rs[j].startTime)}–${fmtTime12(rs[j].endTime)} — time counted twice`, 'overlap', 'fix one in History'); } } }); }
+        add('red', `${shortM(m)}: ${(statusInfo(rs[i].status)||{label:rs[i].status}).label} ${fmtTime12(rs[i].startTime)}–${fmtTime12(rs[i].endTime)} overlaps ${(statusInfo(rs[j].status)||{label:rs[j].status}).label} ${fmtTime12(rs[j].startTime)}–${fmtTime12(rs[j].endTime)} — time counted twice`, 'overlap', 'fix one in History');
+        { const run = [rs[i],rs[j]].find(r=>r.status==='RUNNING' && r.plh && Array.isArray(r.plh.segments)), st = [rs[i],rs[j]].find(r=>r.status!=='RUNNING'); if(run && st && runsCutBy(st, st.id).some(x=>x.id===run.id)) items[items.length-1].fix = st.id; } } } }); }
   recs.filter(r=>r.status==='WAITING' && plannedLike(r.reason)).forEach(r=>add('red', `${r.machine} ${fmtTime12(r.startTime)}: "${r.reason}" is a planned stop saved as Waiting — counts as packaging delay`, 'Waiting', 'edit to Planned Stop in History'));
   runs.forEach(r=>{ const p = r.plh, lab = `${r.machine} ${fmtTime12(r.startTime)}`;
     if(p.grossPLH!=null && (p.grossPLH<20 || p.grossPLH>2000)) add('yellow', `${lab}: unusual PLH ${Math.round(p.grossPLH)} (${Math.round(p.weightLbs)} lbs over ${fmtDur(Math.round(p.grossLaborHours*60))} labour) — confirm the weight and times`, Math.round(p.grossPLH), '20–2,000');
@@ -7085,7 +7133,7 @@ function reportCheckRangeHTML(a, b){ if(a===b) return reportCheckHTML(a); const 
 function reportCheckHTML(T){ let c; try{ c = reportCheck(T); }catch(e){ return `<div class="card" style="border-color:var(--wait);"><b>🔴 Report check could not run</b><div style="font-size:12px;color:var(--muted);">${escapeHtml(e.message)}</div></div>`; }
   const col = {green:'var(--run)', yellow:'var(--change)', red:'var(--wait)'}[c.level], lab = {green:'🟢 GREEN — every total reconciles, nothing missing', yellow:'🟡 YELLOW — totals reconcile, but some data is missing or still open', red:'🔴 RED — a total does not reconcile'}[c.level];
   const bad = c.items.filter(i=>i.lvl!=='ok'), good = c.items.filter(i=>i.lvl==='ok');
-  const row = i=>`<div style="font-size:12.5px;padding:3px 0;border-top:1px solid var(--line);">${i.lvl==='ok'?'✅':i.lvl==='yellow'?'🟡':'🔴'} ${escapeHtml(i.name)}${i.lvl==='ok'?` <span style="color:var(--muted);">${escapeHtml(String(i.a))}</span>`:` <span style="color:var(--muted);">— ${escapeHtml(String(i.a))} vs ${escapeHtml(String(i.b))}</span>`}</div>`;
+  const row = i=>`<div style="font-size:12.5px;padding:3px 0;border-top:1px solid var(--line);">${i.lvl==='ok'?'✅':i.lvl==='yellow'?'🟡':'🔴'} ${escapeHtml(i.name)}${i.lvl==='ok'?` <span style="color:var(--muted);">${escapeHtml(String(i.a))}</span>`:` <span style="color:var(--muted);">— ${escapeHtml(String(i.a))} vs ${escapeHtml(String(i.b))}</span>`}${i.fix?`<button class="btn btn-secondary" style="margin:6px 0 4px;padding:9px;font-size:12px;" onclick="event.stopPropagation();fixOverlap('${i.fix}')">🔧 Fix: take the stop out of the run's running time</button>`:''}</div>`;
   return `<div class="card" id="reportCheck" style="border-color:${col};"><div onclick="const x=this.nextElementSibling; x.style.display = x.style.display==='none' ? 'block' : 'none';" style="cursor:pointer;"><div style="font-weight:700;color:${col};">${lab}</div><div style="font-size:12px;color:var(--muted);margin-top:2px;">Report check · ${good.length} of ${c.items.length} passed${bad.length?` · ${bad.length} to look at`:''} · tap for details · only you see this</div></div>
     <div style="display:${bad.length?'block':'none'};margin-top:6px;">${bad.map(row).join('')}${good.map(row).join('')}</div></div>`; }
 function buildReport(date){
@@ -8353,31 +8401,69 @@ function boxIdFromText(t){ const m = String(t||'').match(/\b(\d{6})\b/); return 
 /* v205.95: box counts by PRODUCT CODE — the way the scale summary is laid out.
    One line per code: from runs (QTY, product's usual box) and/or typed from the summary. A typed number replaces the runs number for that code (never added twice).
    Day doc: boxes.codes[code] = {qty (summary number, or absent = use runs), checked, added}. Old per-box numbers (boxes.ov, v205.93–94) still count for those boxes. */
+/* v205.97: AUTOMATIC BOX SWAPS — "ran out of Plain #3 from 1:30 → using Buckhead #3" until Back in stock (or end of day).
+   Every product whose usual box is the one that ran out is counted in the other box for that window — no number to type.
+   A run that was going when the box ran out is split: boxes packed so far (typed when you tap Ran out) or the number typed at Finish = exact;
+   otherwise split by running minutes before / after = estimate (marked "est."). The library box never changes.
+   Swap: {id, out, used, from, to|null, note, split:{'<machine>|<first segment start>': {soFar}|{used}}}. Old swaps with only a number (n) still move that number. */
+function boxSwapsFor(date){ return (((dayLogFor(date)||{}).boxSwaps)||[]).filter(s=>s.from && s.out && s.used && s.out!==s.used).sort((a,b)=>toMin(a.from)-toMin(b.from)); }
+const swapEnd = s=>s.to ? toMin(s.to) : 1440;
+function runKey(r){ const sg = (r.plh && r.plh.segments && r.plh.segments[0]) || null; return r.machine+'|'+(sg ? sg.start : r.startTime); }
+/* boxes of one run that go in the swap's box: {qty, est} */
+function runSwapMoved(r, q, s){ const a = toMin(s.from), b = swapEnd(s);
+  const segs = (r.plh && Array.isArray(r.plh.segments) && r.plh.segments.filter(sg=>sg.start && sg.end && duration(sg.start,sg.end)>0).length) ? r.plh.segments.filter(sg=>sg.start && sg.end && duration(sg.start,sg.end)>0) : [{start:r.startTime, end:r.endTime}];
+  if(r.side){ const e = toMin(r.endTime); return (e>a && e<=b) ? {qty:q, est:false} : {qty:0, est:false}; }
+  let tot = 0, ins = 0; segs.forEach(sg=>{ const x = toMin(sg.start), y = toMin(sg.end); tot += y-x; ins += Math.max(0, Math.min(y,b)-Math.max(x,a)); });
+  if(!ins) return {qty:0, est:false}; if(ins>=tot) return {qty:q, est:false};
+  const sp = (s.split||{})[runKey(r)];
+  if(sp && sp.used!=null) return {qty: Math.min(q, Math.max(0, parseInt(sp.used,10)||0)), est:false};
+  if(sp && sp.soFar!=null) return {qty: Math.max(0, q - (parseInt(sp.soFar,10)||0)), est:false};
+  return {qty: Math.round(q*ins/tot), est:true}; }
+/* the live run on a machine that would be split by a swap starting now (for the Ran out question and the Finish card) */
+function liveSwapFor(m){ const live = Store.liveRuns[m]; if(!live || !live.segments || !live.segments.length) return null; const it = boxProductOf(live.productId || boxIdFromText(live.product)); if(!it || !it.box) return null;
+  const T = todayStr(), key = m+'|'+live.segments[0].start;
+  const s = boxSwapsFor(T).find(x=>x.out===it.box && !x.to && toMin(x.from) > toMin(live.segments[0].start)); return s ? {swap:s, key, box:it.box, sp:(s.split||{})[key]||{}} : null; }
+function boxSwapFinishHTML(m){ const ls = liveSwapFor(m); if(!ls) return ''; const s = ls.swap, sp = ls.sp;
+  return `<div style="border:1px solid var(--amber);border-radius:10px;padding:10px;margin:-4px 0 14px;background:#3a2e14;"><div style="font-size:12.5px;font-weight:800;color:var(--amber);">📦 Ran out of ${escapeHtml(boxShort(s.out))} at ${fmtTime12(s.from)} during this run</div>
+    <div style="display:flex;gap:8px;align-items:center;margin-top:8px;"><span class="cb-mut" style="font-size:12px;flex:1;">How many of this run's boxes went in <b style="color:var(--text);">${escapeHtml(boxShort(s.used))}</b>?</span><input type="number" inputmode="numeric" min="0" value="${escapeHtml(String(liveFinishSetup.boxUsed!=null?liveFinishSetup.boxUsed:''))}" oninput="liveFinishSetup.boxUsed=this.value" placeholder="auto" style="width:84px;padding:9px;font-size:16px;text-align:right;"></div>
+    <div class="cb-mut" style="font-size:11px;margin-top:5px;">${sp.soFar!=null ? `You noted ${sp.soFar} packed in ${escapeHtml(boxShort(s.out))} before it ran out — leave blank to count the rest in ${escapeHtml(boxShort(s.used))}.` : `Leave blank and the app splits by running time before / after ${fmtTime12(s.from)} (marked est. in the report).`}</div></div>`; }
+async function saveFinishBoxSplit(m){ const s = liveFinishSetup; if(!s || s.boxUsed==null || String(s.boxUsed).trim()==='') return; const n = Number(s.boxUsed); if(!Number.isInteger(n) || n<0) return;
+  const ls = liveSwapFor(m); if(!ls) return; ls.swap.split = ls.swap.split || {}; ls.swap.split[ls.key] = {...(ls.swap.split[ls.key]||{}), used:n}; await Store.saveDayLog(); }
 function boxRunLines(date){ const L = {}; let runs = 0, withQty = 0;
   const line = (code, name)=>{ const k = code || ('~'+name); return L[k] || (L[k] = {code: code, name: name, runsQty:0, runs:[]}); };
   Store.records.filter(r=>r.date===date && r.status==='RUNNING' && r.plh).forEach(r=>{
     if(r.side){ if(r.machine!=='Vacuum Sealer') return; // Fajita / Slicer / Cutlet: already counted on the Variovac that packed them
       const cs = (r.plh.codes && r.plh.codes.length) ? r.plh.codes : [{code: r.product||'', qty: r.plh.quantity}];
-      cs.forEach(c=>{ const q = parseInt(c.qty,10)||0, pid = boxIdFromText(c.code); if(q>0 && pid){ const l = line(pid, ''); l.runsQty += q; l.runs.push({machine:r.machine, start:r.startTime, end:r.endTime, qty:q}); } }); return; }
+      cs.forEach(c=>{ const q = parseInt(c.qty,10)||0, pid = boxIdFromText(c.code); if(q>0 && pid){ const l = line(pid, ''); l.runsQty += q; l.runs.push({machine:r.machine, start:r.startTime, end:r.endTime, qty:q, rec:r}); } }); return; }
     runs++; const q = parseInt(r.plh.quantity,10)||0; if(q>0) withQty++;
     const code = String(r.plh.productId||'').trim() || boxIdFromText(r.product), name = String(r.product||'').replace(/^\s*\d{6}\s*/,'').trim();
-    const l = line(code, name); l.runsQty += q; l.runs.push({machine:r.machine, start:r.startTime, end:r.endTime, qty:q}); });
+    const l = line(code, name); l.runsQty += q; l.runs.push({machine:r.machine, start:r.startTime, end:r.endTime, qty:q, rec:r}); });
   return {L, runs, withQty}; }
 /* every code for the day, with the number used */
 function boxLines(date){ const d = dayLogFor(date) || {}, C = ((d.boxes||{}).codes) || {}, R = boxRunLines(date), out = {};
   Object.entries(R.L).forEach(([k,l])=>{ out[k] = {...l}; });
   Object.entries(C).forEach(([k,c])=>{ out[k] = out[k] || {code:k, name:'', runsQty:0, runs:[]}; out[k].sum = c; });
+  const SW = boxSwapsFor(date);
   const lines = Object.values(out).map(l=>{ const it = boxProductOf(l.code), c = l.sum || {}, typed = c.qty!=null && c.qty!=='';
       const qty = typed ? (parseInt(c.qty,10)||0) : l.runsQty, box = it && it.box && BOX_TYPES.some(b=>b.key===it.box) ? it.box : '';
-      return {key: l.code || ('~'+l.name), code: l.code, name: (it && it.name) || l.name || '', box, runsQty: l.runsQty, runs: l.runs, typed, qty, checked: !!c.checked, added: !!c.added, inLib: !!it}; })
+      /* v205.97: boxes counted in the other box because this product's box ran out */
+      const sw = box ? SW.find(s=>s.out===box) : null; let moved = 0, est = false, needs = false;
+      if(sw){ let runMoved = 0, runEst = false; l.runs.forEach(rr=>{ const mv = runSwapMoved(rr.rec, rr.qty, sw); runMoved += mv.qty; runEst = runEst || mv.est; });
+        if(c.swapUsed!=null && c.swapUsed!==''){ moved = Math.min(qty, parseInt(c.swapUsed,10)||0); }
+        else if(!typed){ moved = runMoved; est = runEst; }
+        else if(l.runsQty>0){ moved = Math.min(qty, Math.round(qty*runMoved/l.runsQty)); est = runMoved>0 && (runEst || qty!==l.runsQty); }
+        else { needs = true; } }
+      return {key: l.code || ('~'+l.name), code: l.code, name: (it && it.name) || l.name || '', box, runsQty: l.runsQty, runs: l.runs, typed, qty, checked: !!c.checked, added: !!c.added, inLib: !!it,
+        swap: sw ? {id: sw.id, out: sw.out, used: sw.used, from: sw.from, to: sw.to||null, moved, est, needs} : null}; })
     .filter(l=>l.qty>0 || l.runs.length || l.typed)
     .sort((a,b)=> String(a.code||'z'+a.name).localeCompare(String(b.code||'z'+b.name)));
   return {lines, runs: R.runs, withQty: R.withQty}; }
 function boxAuto(date){ const X = boxLines(date), by = {}, unset = {}, swapsDone = [];
-  X.lines.forEach(l=>{ if(!(l.qty>0)) return; if(l.box) by[l.box] = (by[l.box]||0) + l.qty; else { const k = l.key; const u = unset[k] || (unset[k] = {id:l.code, name:l.name, qty:0}); u.qty += l.qty; } });
+  const inPlace = {}; // box → boxes counted there because another box ran out
+  X.lines.forEach(l=>{ if(!(l.qty>0)) return; if(l.box){ const mv = l.swap ? l.swap.moved : 0; if(l.qty-mv) by[l.box] = (by[l.box]||0) + (l.qty-mv); if(mv){ by[l.swap.used] = (by[l.swap.used]||0) + mv; inPlace[l.swap.used] = (inPlace[l.swap.used]||0) + mv; } } else { const k = l.key; const u = unset[k] || (unset[k] = {id:l.code, name:l.name, qty:0}); u.qty += l.qty; } });
   const d = dayLogFor(date) || {};
-  (d.boxSwaps||[]).forEach(s=>{ const n = parseInt(s.n,10)||0; if(!(n>0) || !s.out || !s.used || s.out===s.used) return; const mv = Math.min(n, by[s.out]||0); if(mv>0){ by[s.out] -= mv; if(!by[s.out]) delete by[s.out]; by[s.used] = (by[s.used]||0) + mv; } swapsDone.push({...s, moved: mv}); });
-  return {by, unset: Object.values(unset).sort((a,b)=>b.qty-a.qty), runs: X.runs, withQty: X.withQty, swaps: swapsDone, lines: X.lines}; }
+  (d.boxSwaps||[]).forEach(s=>{ if(s.from) return; const n = parseInt(s.n,10)||0; if(!(n>0) || !s.out || !s.used || s.out===s.used) return; const mv = Math.min(n, by[s.out]||0); if(mv>0){ by[s.out] -= mv; if(!by[s.out]) delete by[s.out]; by[s.used] = (by[s.used]||0) + mv; } swapsDone.push({...s, moved: mv}); });
+  return {by, inPlace, unset: Object.values(unset).sort((a,b)=>b.qty-a.qty), runs: X.runs, withQty: X.withQty, swaps: swapsDone, lines: X.lines}; }
 function boxDay(date){ const d = dayLogFor(date) || {}, b = d.boxes || {}, ov = b.ov || {}, a = boxAuto(date);
   const fin = {}, src = {};
   BOX_TYPES.forEach(t=>{ if(ov[t.key]!=null && ov[t.key]!==''){ fin[t.key] = parseInt(ov[t.key],10)||0; src[t.key] = 'box number'; } else if(a.by[t.key]){ fin[t.key] = a.by[t.key]; src[t.key] = 'codes'; } });
@@ -8388,7 +8474,7 @@ function boxDay(date){ const d = dayLogFor(date) || {}, b = d.boxes || {}, ov = 
   return {fin, src, auto:a, unsetQty, total, status, savedAt: b.savedAt||null, swaps: d.boxSwaps||[], ov}; }
 /* ---------- the Boxes page ---------- */
 let boxEdit = null; // {date, open, add:{code,qty,name,box,warn}, swap}
-function boxEditFresh(date){ return {date, open:null, add:{code:'', qty:'', name:'', box:'', warn:null}, swap:{out:'', used:'', n:'', note:''}}; }
+function boxEditFresh(date){ return {date, open:null, add:{code:'', qty:'', name:'', box:'', warn:null}, swap:{out:'', used:'', n:'', note:'', from:'', soFar:{}}}; }
 function openBoxes(date){ boxEdit = boxEditFresh(date || todayStr()); Router.go('boxes'); }
 function setBoxDate(v){ if(!v) return; openBoxes(v); }
 function boxesDashHTML(){ const T = todayStr(), x = boxDay(T);
@@ -8403,7 +8489,10 @@ const boxJs = k=>String(k).replace(/\\/g,'\\\\').replace(/'/g,"\\'");
 function boxCodesOf(date){ const d = ensureDayLog(date); d.boxes = d.boxes || {}; d.boxes.codes = d.boxes.codes || {}; return d.boxes.codes; }
 async function boxSaveDay(msg){ const ok = await Store.saveDayLog(); if(ok && msg) toast(msg); render(); return ok; }
 async function boxToggle(key){ const e = boxEdit, C = boxCodesOf(e.date); C[key] = C[key] || {}; C[key].checked = !C[key].checked; if(!C[key].checked && C[key].qty==null && !C[key].added) delete C[key]; await boxSaveDay(); }
-function boxOpen(key){ boxEdit.open = boxEdit.open===key ? null : key; const l = boxAuto(boxEdit.date).lines.find(x=>x.key===key); boxEdit.val = l ? String(l.typed ? l.qty : (l.runsQty || '')) : ''; render(); }
+async function boxSetSwapUsed(key, max){ const v = String(boxEdit.swapVal!=null ? boxEdit.swapVal : '').trim(), n = Number(v);
+  if(v==='' || !Number.isInteger(n) || n<0 || n>max){ toast(`A number from 0 to ${max}`); return; }
+  const C = boxCodesOf(boxEdit.date); C[key] = {...(C[key]||{}), swapUsed:n}; boxEdit.swapVal = null; boxEdit.open = null; await boxSaveDay('Split saved'); }
+function boxOpen(key){ boxEdit.swapVal = null; boxEdit.open = boxEdit.open===key ? null : key; const l = boxAuto(boxEdit.date).lines.find(x=>x.key===key); boxEdit.val = l ? String(l.typed ? l.qty : (l.runsQty || '')) : ''; render(); }
 async function boxUseNumber(key){ const e = boxEdit, v = String(e.val||'').trim(), n = Number(v);
   if(v==='' || !Number.isInteger(n) || n<0 || n>5000){ toast('Type the summary number: 0 – 5000'); return; }
   const C = boxCodesOf(e.date); C[key] = {...(C[key]||{}), qty:n, checked:true}; e.open = null;
@@ -8433,6 +8522,7 @@ function boxLineHTML(l){ const e = boxEdit, k = boxJs(l.key), open = e.open===l.
   const tag = l.typed ? (l.runs.length ? `<span class="pill" style="background:#4FB3C222;color:#4FB3C2;">summary · runs ${l.runsQty}</span>` : `<span class="pill" style="background:#4FB3C222;color:#4FB3C2;">summary only</span>`) : l.runsQty ? `<span class="pill" style="background:#3FA35B22;color:#3FA35B;">from runs</span>` : `<span class="pill" style="background:#E0A03022;color:var(--amber);">no QTY in run</span>`;
   const sub = l.box ? `${escapeHtml(boxShort(l.box))}` : `<span style="color:var(--wait);">Box not set — tap to pick</span>`;
   const nruns = l.runs.length ? ` · ${l.runs.length} run${l.runs.length===1?'':'s'}` : (l.added ? ' · added from summary' : '');
+  const swl = l.swap ? (l.swap.needs ? `<div style="font-size:11.5px;color:var(--amber);margin-top:3px;">⚠ Ran out of ${escapeHtml(boxShort(l.swap.out))} at ${fmtTime12(l.swap.from)} — tap to say how many went in ${escapeHtml(boxShort(l.swap.used))}</div>` : l.swap.moved ? `<div style="font-size:11.5px;color:var(--amber);margin-top:3px;">→ ${l.swap.moved} in ${escapeHtml(boxShort(l.swap.used))} (ran out of ${escapeHtml(boxShort(l.swap.out))})${l.swap.est?' · est.':''}</div>` : '') : '';
   let panel = '';
   if(open){ const rl = l.runs.map(r=>`${shortM(r.machine)} ${fmtTime12 ? fmtTime12(r.start) : r.start}–${fmtTime12 ? fmtTime12(r.end) : r.end} · ${r.qty||'no QTY'}`).join(', ');
     panel = `<div style="padding:10px 2px 2px;" onclick="event.stopPropagation()">
@@ -8440,11 +8530,12 @@ function boxLineHTML(l){ const e = boxEdit, k = boxJs(l.key), open = e.open===l.
       ${!l.box && l.code ? `<div style="display:flex;gap:6px;align-items:center;margin-top:8px;"><span class="cb-mut" style="width:90px;font-size:12px;">Box</span>${boxSel('', `boxPickLineBox('${boxJs(l.code)}', this.value)`, 'Pick its box (saved to library)')}</div>` : ''}
       <div style="display:flex;gap:8px;align-items:center;margin-top:8px;"><span class="cb-mut" style="width:90px;font-size:12px;">Summary says</span><input type="number" inputmode="numeric" min="0" step="1" value="${escapeHtml(String(e.val||''))}" placeholder="0" oninput="boxEdit.val=this.value" style="width:110px;padding:10px;font-size:17px;font-weight:800;text-align:right;"></div>
       <button class="btn btn-primary" style="margin-top:8px;padding:11px;" onclick="boxUseNumber('${k}')">✓ Use this number · mark checked</button>
+      ${l.swap ? `<div style="margin-top:10px;border:1px solid var(--amber);border-radius:9px;padding:9px;"><div style="font-size:12px;color:var(--amber);font-weight:700;">Ran out of ${escapeHtml(boxShort(l.swap.out))} ${fmtTime12(l.swap.from)}${l.swap.to?'–'+fmtTime12(l.swap.to):' on'}</div><div style="display:flex;gap:8px;align-items:center;margin-top:6px;"><span class="cb-mut" style="font-size:12px;flex:1;">How many of the ${l.qty} went in <b style="color:var(--text);">${escapeHtml(boxShort(l.swap.used))}</b>?</span><input type="number" inputmode="numeric" min="0" value="${l.swap.needs?'':l.swap.moved}" oninput="boxEdit.swapVal=this.value" style="width:80px;padding:9px;font-size:16px;text-align:right;"></div><button class="btn btn-secondary" style="margin-top:6px;padding:9px;" onclick="boxSetSwapUsed('${k}', ${l.qty})">✓ Save split</button>${l.swap.est?`<div class="cb-mut" style="font-size:11px;margin-top:4px;">${l.swap.moved} is an estimate — type the real number if you know it.</div>`:''}</div>` : ''}
       ${l.typed && l.runs.length ? `<button class="btn btn-secondary" style="margin-top:6px;padding:10px;" onclick="boxBackToRuns('${k}')">↺ Back to runs (${l.runsQty})</button>` : ''}
       ${l.added ? `<button class="btn btn-secondary" style="margin-top:6px;padding:10px;color:var(--wait);" onclick="boxRemoveLine('${k}')">Remove this code</button>` : ''}</div>`; }
   return `<div style="border:1px solid ${open?'var(--amber)':!l.box?'var(--wait)':l.added?'#4FB3C2':'var(--line)'};border-radius:10px;padding:10px;margin-top:7px;background:var(--panel2);cursor:pointer;" onclick="boxOpen('${k}')">
     <div style="display:flex;gap:10px;align-items:center;"><div onclick="event.stopPropagation();boxToggle('${k}')" style="width:28px;height:28px;flex:0 0 auto;border-radius:7px;border:2px solid ${l.checked?'var(--run)':'var(--line)'};background:${l.checked?'var(--run)':'transparent'};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;">${l.checked?'✓':''}</div>
-    <div style="flex:1;min-width:0;"><div style="font-weight:700;font-size:13.5px;">${escapeHtml(l.code||'')} ${escapeHtml(l.name||'')}</div><div class="cb-mut" style="font-size:11px;">${sub}${nruns}</div></div>
+    <div style="flex:1;min-width:0;"><div style="font-weight:700;font-size:13.5px;">${escapeHtml(l.code||'')} ${escapeHtml(l.name||'')}</div><div class="cb-mut" style="font-size:11px;">${sub}${nruns}</div>${swl}</div>
     <div style="text-align:right;flex:0 0 auto;"><div style="font-size:19px;font-weight:800;">${l.qty}</div>${tag}</div></div>${panel}</div>`; }
 function boxAddHTML(){ const a = boxEdit.add, w = a.warn; let warn = '';
   if(w && w.kind==='runs') warn = `<div style="margin-top:8px;border:1px solid var(--amber);background:#3a2e14;border-radius:10px;padding:10px;font-size:12.5px;"><b style="color:var(--amber);">${escapeHtml(w.line.code)} ${escapeHtml(w.line.name)} is already counted — ${w.line.runsQty} from ${w.line.runs.length} run${w.line.runs.length===1?'':'s'}.</b><div class="cb-mut" style="margin-top:3px;">Adding it again would count it twice.</div>
@@ -8461,9 +8552,9 @@ function boxAddHTML(){ const a = boxEdit.add, w = a.warn; let warn = '';
 function renderBoxesView(){
   if(!boxEdit) boxEdit = boxEditFresh(todayStr());
   const e = boxEdit, x = boxDay(e.date), a = x.auto, L = a.lines, isT = e.date===todayStr(), ticked = L.filter(l=>l.checked).length;
-  const totals = BOX_GROUPS.filter(g=>BOX_TYPES.some(b=>b.group===g && x.fin[b.key])).map(g=>`<div style="display:flex;justify-content:space-between;font-weight:800;color:var(--amber);font-size:11.5px;letter-spacing:.05em;padding-top:9px;text-transform:uppercase;"><span>${g}</span><span>${BOX_TYPES.filter(b=>b.group===g).reduce((t,b)=>t+(x.fin[b.key]||0),0)}</span></div>${BOX_TYPES.filter(b=>b.group===g && x.fin[b.key]).map(b=>`<div style="display:flex;justify-content:space-between;padding:5px 0;font-size:13px;border-bottom:1px solid var(--line);"><span>${b.label}${x.src[b.key]==='box number'?' <span class="cb-mut" style="font-size:10.5px;">(box number typed earlier)</span>':''}</span><span>${x.fin[b.key]}</span></div>`).join('')}`).join('');
+  const totals = BOX_GROUPS.filter(g=>BOX_TYPES.some(b=>b.group===g && x.fin[b.key])).map(g=>`<div style="display:flex;justify-content:space-between;font-weight:800;color:var(--amber);font-size:11.5px;letter-spacing:.05em;padding-top:9px;text-transform:uppercase;"><span>${g}</span><span>${BOX_TYPES.filter(b=>b.group===g).reduce((t,b)=>t+(x.fin[b.key]||0),0)}</span></div>${BOX_TYPES.filter(b=>b.group===g && x.fin[b.key]).map(b=>`<div style="display:flex;justify-content:space-between;padding:5px 0;font-size:13px;border-bottom:1px solid var(--line);"><span>${b.label}${x.src[b.key]==='box number'?' <span class="cb-mut" style="font-size:10.5px;">(box number typed earlier)</span>':''}${a.inPlace && a.inPlace[b.key] && x.src[b.key]!=='box number' ? ` <span style="font-size:10.5px;color:var(--amber);">incl. ${a.inPlace[b.key]} used in place (ran out)</span>` : ''}</span><span>${x.fin[b.key]}</span></div>`).join('')}`).join('');
   const legacy = Object.keys(x.ov||{}).length ? `<div class="cb-mut" style="font-size:11px;margin-top:6px;">A per-box number typed before this update is still used for: ${Object.keys(x.ov).map(boxShort).join(', ')}. <a href="#" style="color:var(--amber);" onclick="event.preventDefault();boxClearOv()">Use the codes instead</a></div>` : '';
-  const sw = e.swap, swapList = x.swaps.map(s=>{ const done = a.swaps.find(z=>z.id===s.id); return `<div class="cb-row" style="gap:8px;"><div style="flex:1;min-width:0;font-size:12.5px;"><b>Out of ${escapeHtml(boxName(s.out))}</b> → used ${escapeHtml(boxName(s.used))} · ${s.n} box${s.n==1?'':'es'}${s.note?`<div class="cb-mut" style="font-size:11.5px;font-style:italic;">“${escapeHtml(s.note)}”</div>`:''}${done && done.moved < (parseInt(s.n,10)||0) ? `<div class="cb-mut" style="font-size:11px;">${done.moved} moved — the rest isn't in the count for that box</div>` : ''}</div><button class="cb-btn" style="flex:0 0 auto;width:auto;padding:6px 11px;" onclick="removeBoxSwap('${s.id}')">✕</button></div>`; }).join('');
+  const sw = e.swap, swapList = boxSwapListHTML(e.date, a) + x.swaps.filter(s=>!s.from).map(s=>{ const done = a.swaps.find(z=>z.id===s.id); return `<div class="cb-row" style="gap:8px;"><div style="flex:1;min-width:0;font-size:12.5px;"><b>Out of ${escapeHtml(boxName(s.out))}</b> → used ${escapeHtml(boxName(s.used))} · ${s.n} box${s.n==1?'':'es'}${s.note?`<div class="cb-mut" style="font-size:11.5px;font-style:italic;">“${escapeHtml(s.note)}”</div>`:''}${done && done.moved < (parseInt(s.n,10)||0) ? `<div class="cb-mut" style="font-size:11px;">${done.moved} moved — the rest isn't in the count for that box</div>` : ''}</div><button class="cb-btn" style="flex:0 0 auto;width:auto;padding:6px 11px;" onclick="removeBoxSwap('${s.id}')">✕</button></div>`; }).join('');
   return `<button class="btn btn-ghost" style="margin-bottom:10px;" onclick="Router.go('dashboard')">← Dashboard</button>
   <div class="card"><h3>📦 Boxes used</h3>
     <div style="display:flex;gap:8px;align-items:center;margin:2px 0 8px;"><input type="date" value="${e.date}" onchange="setBoxDate(this.value)" style="padding:8px;flex:1;min-width:0;">${isT?'':`<button class="btn btn-secondary" style="width:auto;margin:0;padding:9px 12px;" onclick="openBoxes()">Today</button>`}</div>
@@ -8477,19 +8568,34 @@ function renderBoxesView(){
     <button class="btn btn-secondary" style="margin-top:10px;" onclick="markBoxesNotCounted()">${x.status==='not counted'?'↺ Count this day again':'Not counted this day'}</button></div>
   <div class="card" style="border-style:dashed;border-color:var(--amber);"><h3 style="color:var(--amber);">⚠ Ran out? Note a box swap</h3>
     ${swapList}
-    <div style="display:flex;gap:6px;align-items:center;margin-top:8px;"><span class="cb-mut" style="width:52px;font-size:12px;">Out of</span>${boxSel(sw.out, "boxEdit.swap.out=this.value", 'Pick the box you ran out of')}</div>
-    <div style="display:flex;gap:6px;align-items:center;margin-top:6px;"><span class="cb-mut" style="width:52px;font-size:12px;">Used</span>${boxSel(sw.used, "boxEdit.swap.used=this.value", 'Pick the box used instead')}</div>
-    <div style="display:flex;gap:6px;align-items:center;margin-top:6px;"><span class="cb-mut" style="width:52px;font-size:12px;">Boxes</span><input type="number" inputmode="numeric" min="1" value="${escapeHtml(String(sw.n||''))}" oninput="boxEdit.swap.n=this.value" placeholder="qty" style="width:80px;padding:9px;"><input type="text" value="${escapeHtml(sw.note||'')}" oninput="boxEdit.swap.note=this.value" placeholder="Note — e.g. order not in yet" style="flex:1;min-width:0;padding:9px;"></div>
-    <button class="btn btn-secondary" style="margin-top:8px;" onclick="addBoxSwap()">＋ Add swap</button>
-    <div class="cb-mut" style="font-size:11px;margin-top:6px;">The boxes move from the box you ran out of to the one you used, for this day only. Each product keeps its usual box in the library.</div></div>`; }
+    <div style="display:flex;gap:6px;align-items:center;margin-top:8px;"><span class="cb-mut" style="width:52px;font-size:12px;">Out of</span>${boxSel(sw.out, "boxEdit.swap.out=this.value;render()", 'Pick the box you ran out of')}</div>
+    <div style="display:flex;gap:6px;align-items:center;margin-top:6px;"><span class="cb-mut" style="width:52px;font-size:12px;">Using</span>${boxSel(sw.used, "boxEdit.swap.used=this.value", 'Pick the box used instead')}</div>
+    <div style="display:flex;gap:6px;align-items:center;margin-top:6px;"><span class="cb-mut" style="width:52px;font-size:12px;">From</span><input type="time" value="${escapeHtml(sw.from || (isT ? nowHHMM() : '08:00'))}" onchange="boxEdit.swap.from=this.value" style="width:130px;padding:9px;"><input type="text" value="${escapeHtml(sw.note||'')}" oninput="boxEdit.swap.note=this.value" placeholder="Note — e.g. order not in yet" style="flex:1;min-width:0;padding:9px;"></div>
+    ${isT ? boxSoFarHTML(sw) : ''}
+    <button class="btn btn-secondary" style="margin-top:8px;" onclick="addBoxSwap()">⚠ Ran out — start the swap</button>
+    <div class="cb-mut" style="font-size:11px;margin-top:6px;">From that time every product that uses the box you ran out of is counted in the box you're using — no number to type — until you tap Back in stock (or the end of the day). Each product keeps its usual box in the library.</div></div>`; }
+/* runs going right now that use the box picked in "Out of" — optional: boxes packed so far, so the split is exact */
+function boxSoFarHTML(sw){ if(!sw.out) return ''; const ms = MACHINES.filter(m=>{ const l = Store.liveRuns[m]; if(!l || !l.segments || !l.segments.length) return false; const it = boxProductOf(l.productId || boxIdFromText(l.product)); return it && it.box===sw.out; });
+  if(!ms.length) return ''; sw.soFar = sw.soFar || {};
+  return `<div style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px;"><div class="cb-mut" style="font-size:12px;">Running now in ${escapeHtml(boxShort(sw.out))} — boxes packed so far (optional, makes the split exact):</div>${ms.map(m=>{ const l = Store.liveRuns[m]; return `<div style="display:flex;gap:8px;align-items:center;margin-top:6px;"><span style="flex:1;font-size:12.5px;font-weight:700;">${escapeHtml(shortM(m))} · ${escapeHtml(l.product||'')}</span><input type="number" inputmode="numeric" min="0" value="${escapeHtml(String(sw.soFar[m]!=null?sw.soFar[m]:''))}" oninput="boxEdit.swap.soFar['${m}']=this.value" placeholder="skip" style="width:80px;padding:9px;text-align:right;"></div>`; }).join('')}</div>`; }
+function boxSwapListHTML(date, a){ const isT = date===todayStr();
+  return boxSwapsFor(date).map(s=>{ const ls = a.lines.filter(l=>l.swap && l.swap.id===s.id && l.swap.moved>0), mv = ls.reduce((t,l)=>t+l.swap.moved,0), est = ls.some(l=>l.swap.est), needs = a.lines.filter(l=>l.swap && l.swap.id===s.id && l.swap.needs).length;
+    return `<div style="border:1px solid var(--amber);border-radius:10px;padding:10px;margin-top:8px;"><div style="display:flex;gap:8px;align-items:flex-start;"><div style="flex:1;min-width:0;font-size:12.5px;"><b>Ran out of ${escapeHtml(boxShort(s.out))}</b> → using ${escapeHtml(boxShort(s.used))}<div class="cb-mut" style="font-size:11.5px;">${fmtTime12(s.from)} – ${s.to ? fmtTime12(s.to) : (isT ? 'still out' : 'end of day')}${s.note?` · “${escapeHtml(s.note)}”`:''}</div><div style="font-size:12px;margin-top:3px;color:var(--amber);">${mv} box${mv===1?'':'es'} counted in ${escapeHtml(boxShort(s.used))}${est?' (some est.)':''}${needs?` · ${needs} code${needs===1?'':'s'} to split`:''}</div>${ls.map(l=>`<div class="cb-mut" style="font-size:11px;">${escapeHtml(l.code||'')} ${escapeHtml(l.name||'')} · ${l.swap.moved}${l.swap.est?' est.':''}</div>`).join('')}</div><button class="cb-btn" style="flex:0 0 auto;width:auto;padding:6px 11px;" onclick="removeBoxSwap('${s.id}')">✕</button></div>
+      ${s.to ? '' : `<div style="display:flex;gap:6px;align-items:center;margin-top:8px;"><input type="time" id="bis-${s.id}" value="${isT ? nowHHMM() : '16:30'}" style="width:130px;padding:9px;"><button class="btn btn-secondary" style="margin:0;padding:10px;flex:1;" onclick="boxBackInStock('${s.id}')">✓ Back in stock</button></div>`}</div>`; }).join(''); }
+async function boxBackInStock(id){ const d = dayLogFor(boxEdit.date); const s = d && (d.boxSwaps||[]).find(x=>x.id===id); if(!s) return; const el = document.getElementById('bis-'+id), t = (el && el.value) || nowHHMM();
+  if(toMin(t) <= toMin(s.from)){ toast('Back in stock must be after '+fmtTime12(s.from)); return; } s.to = t; await boxSaveDay(`${boxShort(s.out)} back in stock at ${fmtTime12(t)}`); }
 async function boxClearOv(){ const d = dayLogFor(boxEdit.date); if(d && d.boxes){ delete d.boxes.ov; await boxSaveDay('Using the codes for every box'); } }
 async function markBoxesNotCounted(){ const e = boxEdit; if(!e) return; const d = ensureDayLog(e.date), b = d.boxes || {};
   if(b.notCounted){ delete b.notCounted; d.boxes = b; } else { if(!confirm(`Mark ${fmtDate(e.date)} as not counted? It shows as "not counted" in the Box Usage report — not as zero.`)) return; d.boxes = {...b, notCounted:true}; }
   await boxSaveDay(); }
-async function addBoxSwap(){ const e = boxEdit; if(!e) return; const s = e.swap, n = parseInt(s.n,10);
-  if(!s.out){ toast('Pick the box you ran out of'); return; } if(!s.used){ toast('Pick the box you used instead'); return; } if(s.out===s.used){ toast('Pick two different boxes'); return; } if(!(n>=1) || n>5000){ toast('How many boxes: 1 – 5000'); return; }
-  const d = ensureDayLog(e.date); d.boxSwaps = d.boxSwaps || []; d.boxSwaps.push({id: uid(), out:s.out, used:s.used, n, note:(s.note||'').trim(), addedAt: new Date().toISOString()});
-  e.swap = {out:'', used:'', n:'', note:''}; await boxSaveDay('Swap noted'); }
+async function addBoxSwap(){ const e = boxEdit; if(!e) return; const s = e.swap, from = s.from || (e.date===todayStr() ? nowHHMM() : '08:00');
+  if(!s.out){ toast('Pick the box you ran out of'); return; } if(!s.used){ toast('Pick the box you are using instead'); return; } if(s.out===s.used){ toast('Pick two different boxes'); return; }
+  if(boxSwapsFor(e.date).some(x=>x.out===s.out && toMin(from) < swapEnd(x) && toMin(from) >= toMin(x.from))){ toast(`${boxShort(s.out)} is already marked as run out at that time`); return; }
+  const split = {};
+  if(e.date===todayStr()) Object.entries(s.soFar||{}).forEach(([m,v])=>{ const n = parseInt(v,10); const l = Store.liveRuns[m]; if(l && l.segments && l.segments.length && String(v).trim()!=='' && n>=0) split[m+'|'+l.segments[0].start] = {soFar:n}; });
+  const d = ensureDayLog(e.date); d.boxSwaps = d.boxSwaps || []; d.boxSwaps.push({id: uid(), out:s.out, used:s.used, from, to:null, note:(s.note||'').trim(), split, addedAt: new Date().toISOString()});
+  logChange(e.date, 'edit', null, {status:'BOXES', machine:'', startTime:from, endTime:'', durationMin:0, reason:`Ran out of ${boxName(s.out)} → ${boxName(s.used)}`});
+  e.swap = {out:'', used:'', n:'', note:'', from:'', soFar:{}}; await boxSaveDay(`Swap started — ${boxShort(s.out)} counted in ${boxShort(s.used)} from ${fmtTime12(from)}`); }
 async function removeBoxSwap(id){ const e = boxEdit; if(!e) return; const d = dayLogFor(e.date); if(!d || !d.boxSwaps) return; if(!confirm('Remove this box swap?')) return; d.boxSwaps = d.boxSwaps.filter(s=>s.id!==id); await boxSaveDay(); }
 /* ---------- 📦 Box Usage report ---------- */
 let boxRange = null;
@@ -8502,13 +8608,14 @@ function setBoxPreset(p){ const t = todayStr(), now = new Date(), d = new Date()
   else { d.setDate(d.getDate()-(p==='7'?6:29)); boxRange = {start: localDateStr(d), end: t, preset:p}; }
   render(); }
 function setBoxRangeDate(w, v){ if(!v) return; const r = boxRangeNow(); r[w] = v; r.preset = ''; if(r.end < r.start){ if(w==='start') r.end = v; else r.start = v; } render(); }
-function boxUsage(start, end){ const days = [], T = {}, G = {}; let unset = 0, total = 0, prod = 0, counted = 0, notCounted = [], noData = [];
+function boxUsage(start, end){ const days = [], T = {}, G = {}, IP = {}; let unset = 0, total = 0, prod = 0, counted = 0, notCounted = [], noData = [];
   for(let dt=start; dt<=end; dt=shiftDate(dt,1)){ const hasProd = Store.records.some(r=>r.date===dt && r.status==='RUNNING' && !r.side); const x = boxDay(dt); if(hasProd) prod++;
     if(x.status==='not counted'){ notCounted.push(dt); continue; }
     if(!x.total){ if(hasProd) noData.push(dt); continue; }
     counted++; days.push({dt, x}); total += x.total; unset += x.unsetQty;
-    Object.entries(x.fin).forEach(([k,v])=>{ T[k] = (T[k]||0)+v; const g = (BOX_TYPES.find(b=>b.key===k)||{}).group; G[g] = (G[g]||0)+v; }); }
-  return {days, T, G, unset, total, prod, counted, notCounted, noData}; }
+    Object.entries(x.fin).forEach(([k,v])=>{ T[k] = (T[k]||0)+v; const g = (BOX_TYPES.find(b=>b.key===k)||{}).group; G[g] = (G[g]||0)+v; });
+    Object.entries(x.auto.inPlace||{}).forEach(([k,v])=>{ if(x.src[k]!=='box number') IP[k] = (IP[k]||0)+v; }); }
+  return {days, T, G, IP, unset, total, prod, counted, notCounted, noData}; }
 function boxReportHTML(start, end, forPdf){
   const td = 'padding:6px 8px;border-bottom:1px solid #e3e7ec;font-size:12.5px;vertical-align:top;', tn = td+'text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;', th = 'padding:6px 8px;border-bottom:2px solid #1e3a5f;font-size:10.5px;color:#555;text-transform:uppercase;';
   const hd = t=>`<div style="font-size:13px;font-weight:800;color:#1e3a5f;margin:18px 0 6px;text-transform:uppercase;letter-spacing:.04em;">${t}</div>`;
@@ -8522,12 +8629,14 @@ function boxReportHTML(start, end, forPdf){
     const miss = u.notCounted.concat(u.noData).sort(); if(miss.length) H.push(`<div style="font-size:12px;color:#9a6200;margin-top:8px;">Not counted: ${miss.map(d=>new Date(d+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})).join(', ')} — left out of the totals, not counted as zero.</div>`);
     H.push(hd(`${++n} · By box`));
     const avgTd = v=>multi ? `<td style="${tn}">${avg(v)}</td>` : '';
-    H.push(`<table style="width:100%;border-collapse:collapse;"><tr><td style="${th}">Box</td><td style="${th}text-align:right;">Boxes</td>${multi?`<td style="${th}text-align:right;">Avg / day</td>`:''}</tr>${BOX_GROUPS.filter(g=>u.G[g]).map(g=>`<tr><td style="${td}font-weight:800;">${escapeHtml(g)}</td><td style="${tn}font-weight:800;">${u.G[g].toLocaleString('en-US')}</td>${avgTd(u.G[g])}</tr>${BOX_TYPES.filter(b=>b.group===g && u.T[b.key]).map(b=>`<tr><td style="${td}padding-left:22px;">${escapeHtml(b.label)}</td><td style="${tn}">${u.T[b.key].toLocaleString('en-US')}</td>${avgTd(u.T[b.key])}</tr>`).join('')}`).join('')}${u.unset ? `<tr><td style="${td}font-weight:800;color:#c0392b;">Box not set</td><td style="${tn}font-weight:800;color:#c0392b;">${u.unset}</td>${avgTd(u.unset)}</tr>` : ''}<tr><td style="${td}font-weight:800;border-top:2px solid #1e3a5f;">Total</td><td style="${tn}font-weight:800;border-top:2px solid #1e3a5f;">${u.total.toLocaleString('en-US')}</td>${multi?`<td style="${tn}font-weight:800;border-top:2px solid #1e3a5f;">${avg(u.total)}</td>`:''}</tr></table>${u.unset ? `<div style="font-size:11px;color:#777;margin-top:4px;">Box not set = runs of products whose box isn't picked yet in the Product Library.</div>` : ''}${multi ? `<div style="font-size:11px;color:#777;margin-top:4px;">Avg / day = boxes ÷ ${u.counted} counted day${u.counted===1?'':'s'} — handy for ordering.</div>` : ''}`);
+    H.push(`<table style="width:100%;border-collapse:collapse;"><tr><td style="${th}">Box</td><td style="${th}text-align:right;">Boxes</td>${multi?`<td style="${th}text-align:right;">Avg / day</td>`:''}</tr>${BOX_GROUPS.filter(g=>u.G[g]).map(g=>`<tr><td style="${td}font-weight:800;">${escapeHtml(g)}</td><td style="${tn}font-weight:800;">${u.G[g].toLocaleString('en-US')}</td>${avgTd(u.G[g])}</tr>${BOX_TYPES.filter(b=>b.group===g && u.T[b.key]).map(b=>`<tr><td style="${td}padding-left:22px;">${escapeHtml(b.label)}${u.IP[b.key]?`<div style="font-size:10.5px;color:#9a6200;">incl. ${u.IP[b.key]} used in place of another box (ran out)</div>`:''}</td><td style="${tn}">${u.T[b.key].toLocaleString('en-US')}</td>${avgTd(u.T[b.key])}</tr>`).join('')}`).join('')}${u.unset ? `<tr><td style="${td}font-weight:800;color:#c0392b;">Box not set</td><td style="${tn}font-weight:800;color:#c0392b;">${u.unset}</td>${avgTd(u.unset)}</tr>` : ''}<tr><td style="${td}font-weight:800;border-top:2px solid #1e3a5f;">Total</td><td style="${tn}font-weight:800;border-top:2px solid #1e3a5f;">${u.total.toLocaleString('en-US')}</td>${multi?`<td style="${tn}font-weight:800;border-top:2px solid #1e3a5f;">${avg(u.total)}</td>`:''}</tr></table>${u.unset ? `<div style="font-size:11px;color:#777;margin-top:4px;">Box not set = runs of products whose box isn't picked yet in the Product Library.</div>` : ''}${multi ? `<div style="font-size:11px;color:#777;margin-top:4px;">Avg / day = boxes ÷ ${u.counted} counted day${u.counted===1?'':'s'} — handy for ordering.</div>` : ''}`);
     if(start!==end){ const gs = BOX_GROUPS.filter(g=>u.G[g]); H.push(hd(`${++n} · Day by day`));
       H.push(`<table style="width:100%;border-collapse:collapse;"><tr><td style="${th}">Day</td>${gs.map(g=>`<td style="${th}text-align:right;">${escapeHtml(g.replace('Steak Box','Steak').replace('Trim Box','Trim'))}</td>`).join('')}${u.unset?`<td style="${th}text-align:right;">Not set</td>`:''}<td style="${th}text-align:right;">Total</td></tr>${u.days.map(({dt,x})=>{ const gv = g=>BOX_TYPES.filter(b=>b.group===g).reduce((t,b)=>t+(x.fin[b.key]||0),0); return `<tr><td style="${td}white-space:nowrap;">${new Date(dt+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}${x.status==='from runs'?' <span style="color:#9a6200;font-size:10.5px;">(runs only)</span>':''}</td>${gs.map(g=>`<td style="${tn}">${gv(g)||'—'}</td>`).join('')}${u.unset?`<td style="${tn}">${x.unsetQty||'—'}</td>`:''}<td style="${tn}font-weight:700;">${x.total}</td></tr>`; }).join('')}</table><div style="font-size:11px;color:#777;margin-top:4px;">"runs only" = from recorded runs, not yet checked against the scale summary.</div>`); }
-    const sws = []; for(let dt=start; dt<=end; dt=shiftDate(dt,1)) ((dayLogFor(dt)||{}).boxSwaps||[]).forEach(s=>sws.push({...s, dt}));
-    if(sws.length){ const nb = sws.reduce((t,s)=>t+(parseInt(s.n,10)||0),0); H.push(hd(`${++n} · Box swaps — ran out`));
-      H.push(`<table style="width:100%;border-collapse:collapse;"><tr><td style="${th}">Day</td><td style="${th}">Ran out of → used instead</td><td style="${th}text-align:right;">Boxes</td></tr>${sws.map(s=>`<tr><td style="${td}white-space:nowrap;">${new Date(s.dt+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}</td><td style="${td}">${escapeHtml(boxName(s.out))} → ${escapeHtml(boxName(s.used))}${s.note?`<div style="font-size:11px;color:#555;font-style:italic;">“${escapeHtml(s.note)}”</div>`:''}</td><td style="${tn}">${s.n}</td></tr>`).join('')}</table><div style="font-size:11.5px;color:#333;margin-top:5px;">Ran out ${sws.length} time${sws.length===1?'':'s'} · ${nb} box${nb===1?'':'es'} packed in a different box than usual.</div>`); }
+    const sws = []; for(let dt=start; dt<=end; dt=shiftDate(dt,1)){ const x = u.days.find(o=>o.dt===dt); ((dayLogFor(dt)||{}).boxSwaps||[]).forEach(sw=>{
+        if(sw.from){ const ls = x ? x.x.auto.lines.filter(l=>l.swap && l.swap.id===sw.id && l.swap.moved>0) : []; sws.push({...sw, dt, auto:true, moved: ls.reduce((t,l)=>t+l.swap.moved,0), ls}); }
+        else sws.push({...sw, dt, moved: parseInt(sw.n,10)||0}); }); }
+    if(sws.length){ const nb = sws.reduce((t,s)=>t+(s.moved||0),0), anyEst = sws.some(s=>s.ls && s.ls.some(l=>l.swap.est)); H.push(hd(`${++n} · Box swaps — ran out`));
+      H.push(`<table style="width:100%;border-collapse:collapse;"><tr><td style="${th}">Day</td><td style="${th}">Ran out of → used instead</td><td style="${th}text-align:right;">Boxes</td></tr>${sws.map(s=>`<tr><td style="${td}white-space:nowrap;">${new Date(s.dt+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}${s.auto?`<div style="font-size:10.5px;color:#777;">${fmtTime12(s.from)} – ${s.to?fmtTime12(s.to):'end of day'}</div>`:''}</td><td style="${td}">${escapeHtml(boxName(s.out))} → ${escapeHtml(boxName(s.used))}${s.note?`<div style="font-size:11px;color:#555;font-style:italic;">“${escapeHtml(s.note)}”</div>`:''}${(s.ls||[]).map(l=>`<div style="font-size:11px;color:#555;">${escapeHtml(l.code||'')} ${escapeHtml(l.name||'')}: ${l.swap.moved}${l.qty-l.swap.moved ? ` of ${l.qty} (${l.qty-l.swap.moved} in ${escapeHtml(boxName(l.box).replace(/^.* · /,''))})` : ''}${l.swap.est?' · <i>estimated</i>':''}</div>`).join('')}</td><td style="${tn}">${s.moved}</td></tr>`).join('')}</table><div style="font-size:11.5px;color:#333;margin-top:5px;">Ran out ${sws.length} time${sws.length===1?'':'s'} · ${nb} box${nb===1?'':'es'} packed in a different box than usual.${anyEst?' "Estimated" = a run that was going when the box ran out, split by its running minutes before and after (or in proportion to the runs when the summary number differs). Type the real number on the Boxes page to replace it.':''}</div>`); }
   }
   H.push(`<div style="margin-top:12px;font-size:11.5px;color:#555;line-height:1.5;">Counted per day from the scale summary where it was entered; otherwise from each run's QTY and the product's usual box in the Product Library. Fajita / Slicer / Cutlet product is counted once, on the Variovac that packed it. Damaged or wasted boxes are not on the scale summary and are not included.</div>`);
   H.push(`<div style="border-top:1px solid #ddd;margin-top:14px;padding-top:8px;font-size:10px;color:#999;display:flex;justify-content:space-between;gap:10px;"><span>Box Usage — ${span}</span><span>${PREPARED_BY}</span></div></div>`);
