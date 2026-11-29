@@ -242,7 +242,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.98 - 2026-11-29 (D1: a stop inside a run shortened, moved or deleted in History gives its freed minutes back to the run — labour and PLH worked out again)';
+const APP_VERSION = 'v205.99 - 2026-11-29 (Report check compares like with like — Lead / Yield stints under 5 min and garbage runs with no name left out of both sides; no report number changes)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -1578,7 +1578,7 @@ function garbageSummary(dates){
   const totMin = pmOk ? pmAll + nameless(all) : sum(all);
   const lines = [...new Set(all.map(e=>e.machine))].sort().map(m=>{ const l = all.filter(e=>e.machine===m); return `${m} ×${l.length} (${fmtDur(sum(l))})`; });
   const who = [...new Set(all.filter(e=>e.who).map(e=>e.who))].map(w=>{ const l = all.filter(e=>e.who===w); return `${w} ×${l.length} (${fmtDur(sum(l))})`; });
-  return {who, n: all.length, min: totMin, trimMin: kMin('Trimmer'), trimN: all.filter(e=>e.kind!=='Packaging').length, kinds, lines};
+  return {who, n: all.length, min: totMin, nameless: pmOk ? nameless(all) : 0, trimMin: kMin('Trimmer'), trimN: all.filter(e=>e.kind!=='Packaging').length, kinds, lines};
 }
 function lit0(c){ return `border-color:${c};color:${c};box-shadow:0 0 0 1px ${c}, 0 0 12px ${c};font-weight:700;`; }
 let sideBreakBusy = false;
@@ -7146,12 +7146,15 @@ function reportCheck(T){
     MACHINES.forEach(m=>{ const rs = runs.filter(r=>r.machine===m && Array.isArray(r.plh.segments) && r.plh.segments.some(sg=>Array.isArray(sg.names))); if(!rs.length) return;
       const net = Math.round(rs.reduce((t,r)=>t+(r.plh.netLaborHours||0)*60,0)), crew = P.reduce((t,p)=>t+(p.tot[`${shortM(m)} running`]||0),0); rec(`${shortM(m)}: crew minutes running = PLH net labour`, crew, net); });
     const gs = garbageSummary([T]), gP = P.reduce((t,p)=>t+Object.keys(p.tot).filter(k=>/^Garbage run/.test(k)).reduce((a,k)=>a+p.tot[k],0),0);
-    if(gs.min || gP) rec('Garbage runs: Staffing Report = Crew Hours', gs.min, gP);
+    // v205.99: a garbage run saved with no name is in the Staffing Report by its own times but can't be anyone's crew hours — compare like with like
+    if(gs.min || gP) rec(`Garbage runs: Staffing Report = Crew Hours${gs.nameless ? ` (${fmtDur(gs.nameless)} with no name left out — only in the Staffing Report)` : ''}`, gs.min - (gs.nameless||0), gP);
     { const na = P.reduce((t,p)=>t+(p.tot['Garbage run']||0),0); if(na) add('yellow', 'Garbage run with no area picked', fmtDur(na), '0m'); }
     try{ const x = shortStaffFor(T); if(x){ const daily = sectionsText(dayLogSections(T)); const dS = dur((daily.match(/Short-staffed: ([^\n·]+)/)||[])[1]); if(dS!=null) rec('Short-staffed: Daily = Staffing Report', dS, x.total);
         const om = offlineMinutes(T), onM = p=>p ? p.segs.filter(sg=>['Lines running','Lines stopped','Side machines'].includes(sg.g)).reduce((t,sg)=>t+sg.b-sg.a,0) : 0;
         OFFLINE_ROLES.forEach(r=>{ const p = P.find(q=>q.name===r); if(p) rec(`${r} on a machine: Daily = Crew Hours`, om[r].min, onM(p)); });
-        rec('Lead / Yield on a machine: Staffing Report = Crew Hours', x.roleMin, OFFLINE_ROLES.reduce((t,r)=>t+onM(P.find(q=>q.name===r)),0));
+        // v205.99: the Staffing Report leaves out stints under SHORT_MIN (quick moves) on purpose — leave the same stints out of the Crew Hours side
+        { const K = x._m.keysAt, open = {}; let blip = 0; for(let i=0;i<=K.length;i++){ const k = i<K.length ? K[i].filter(z=>z.startsWith('role|')) : []; Object.keys(open).forEach(z=>{ if(!k.includes(z)){ if(i-open[z] < SHORT_MIN) blip += i-open[z]; delete open[z]; } }); k.forEach(z=>{ if(!(z in open)) open[z] = i; }); }
+          rec(`Lead / Yield on a machine: Staffing Report = Crew Hours${blip ? ` (${blip}m of stints under ${SHORT_MIN} min left out, as in the Staffing Report)` : ''}`, x.roleMin, OFFLINE_ROLES.reduce((t,r)=>t+onM(P.find(q=>q.name===r)),0) - blip); }
         const crewN = (daily.match(/Packaging crew: (\d+)/)||[])[1]; if(crewN!=null) rec('Packaging crew: Daily = Staffing Report', +crewN, crewTotalFor(T)); } }catch(e){ add('red', 'Staffing check could not run', e.message, ''); }
     try{ const sl = computeSideLabour(T,T); SIDE_MACHINES.forEach(m=>{ const pm = sl.perMachine[m.name]; if(!pm || !pm.runMin) return; if(!sideIntervals(T).some(x=>x.machine===m.name && (x.names||[]).length)) return; rec(`${m.name}: Daily labour = crew minutes running`, Math.round(pm.packMin), P.reduce((t,p)=>t+(p.tot[m.name]||0),0)); }); }catch(e){}
   }
