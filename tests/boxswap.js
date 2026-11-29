@@ -9,7 +9,7 @@ const { chromium } = require('playwright'); const fs=require('fs'); const path=r
     H.at('12:00'); await st('Variovac 2',['Stanley','Winston'],'605201','Stew Trim');
     H.at('13:00'); await st('Variovac 1',['Mandy','Harpreet'],'603630','Earls Sirloin'); await st('Manual Pack',['Sandeep'],'605201','Stew Trim');
     // 1:30 — Plain #3 runs out; V1 has packed 20 so far, V2 / Manual skipped
-    H.at('13:30'); openBoxes(); render(); Object.assign(boxEdit.swap,{out:'s3-plain', used:'s3-buckhead', note:'order not in yet'}); render();
+    H.at('13:30'); openBoxes(); render(); Object.assign(boxEdit.swap,{out:'s3-plain', used:'s3-buckhead', reason:'__other', note:'order not in yet'}); render(); ok('otherBox', !!document.querySelector('input[placeholder="Type the reason"]'));
     ok('soFarList', /Running now in Steak #3 · Plain/i.test(document.body.innerText) && /V1 · 603630/.test(document.body.innerText) && /V2 · 605201/.test(document.body.innerText));
     boxEdit.swap.soFar['Variovac 1'] = '20'; await addBoxSwap();
     const sw = (dayLogFor(T).boxSwaps||[])[0]; ok('swapSaved', sw && sw.from==='13:30' && !sw.to && sw.split['Variovac 1|13:00'].soFar===20, sw);
@@ -32,6 +32,12 @@ const { chromium } = require('playwright'); const fs=require('fs'); const path=r
     render(); ok('pageFlags', /→ 41 in Steak #3 · Buckhead \(ran out of Steak #3 · Plain\) · est\./.test(document.body.innerText) && /incl\. 85 used in place/.test(document.body.innerText) && /1:30 PM – 3:30 PM/.test(document.body.innerText));
     const txt = H.txt(boxReportHTML(T,T,true)); o.rep = txt.slice(txt.search(/Box swaps/i), txt.search(/Box swaps/i)+700);
     ok('report', /incl\. 85 used in place of another box/.test(txt) && /estimated/.test(txt) && /packed in a different box than usual/.test(txt) && /order not in yet/.test(txt) && !/Mandy|Harpreet|Stanley|Winston|Sandeep|Mohamad/.test(txt));
+    // v205.100: reason from the list; cancel with ✕ leaves nothing behind
+    openBoxes(); Object.assign(boxEdit.swap,{out:'r57-plain', used:'r57-buckhead', from:'15:40', reason:'Unloading boxes'}); render();
+    ok('reasonList', [...document.querySelectorAll('select option')].some(o=>o.textContent==='Warehouse receiving boxes') && [...document.querySelectorAll('select option')].some(o=>o.textContent==='Other…'));
+    await addBoxSwap(); const s2 = dayLogFor(T).boxSwaps.find(x=>x.out==='r57-plain'); ok('reasonSaved', s2 && s2.note==='Unloading boxes', s2);
+    ok('reasonInReport', /Unloading boxes/.test(H.txt(boxReportHTML(T,T,true))));
+    await removeBoxSwap(s2.id); ok('cancelled', !dayLogFor(T).boxSwaps.some(x=>x.out==='r57-plain') && !/Unloading boxes/.test(H.txt(boxReportHTML(T,T,true))) && boxDay(T).total===149);
     // PLH of the runs is untouched — full QTY stays on each run
     ok('plhQty', Store.records.find(r=>r.machine==='Variovac 1' && r.status==='RUNNING').plh.quantity===60);
     // library box never changes

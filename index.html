@@ -242,7 +242,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.99 - 2026-11-29 (Report check compares like with like — Lead / Yield stints under 5 min and garbage runs with no name left out of both sides; no report number changes)';
+const APP_VERSION = 'v205.100 - 2026-11-29 (Box swap: reason picked from a list — Waiting for box delivery, Unloading boxes, Warehouse receiving boxes, Boxes not ordered in time, Damaged boxes, Other…)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -8610,7 +8610,9 @@ function renderBoxesView(){
     ${swapList}
     <div style="display:flex;gap:6px;align-items:center;margin-top:8px;"><span class="cb-mut" style="width:52px;font-size:12px;">Out of</span>${boxSel(sw.out, "boxEdit.swap.out=this.value;render()", 'Pick the box you ran out of')}</div>
     <div style="display:flex;gap:6px;align-items:center;margin-top:6px;"><span class="cb-mut" style="width:52px;font-size:12px;">Using</span>${boxSel(sw.used, "boxEdit.swap.used=this.value", 'Pick the box used instead')}</div>
-    <div style="display:flex;gap:6px;align-items:center;margin-top:6px;"><span class="cb-mut" style="width:52px;font-size:12px;">From</span><input type="time" value="${escapeHtml(sw.from || (isT ? nowHHMM() : '08:00'))}" onchange="boxEdit.swap.from=this.value" style="width:130px;padding:9px;"><input type="text" value="${escapeHtml(sw.note||'')}" oninput="boxEdit.swap.note=this.value" placeholder="Note — e.g. order not in yet" style="flex:1;min-width:0;padding:9px;"></div>
+    <div style="display:flex;gap:6px;align-items:center;margin-top:6px;"><span class="cb-mut" style="width:52px;font-size:12px;">From</span><input type="time" value="${escapeHtml(sw.from || (isT ? nowHHMM() : '08:00'))}" onchange="boxEdit.swap.from=this.value" style="width:130px;padding:9px;"></div>
+    <div style="display:flex;gap:6px;align-items:center;margin-top:6px;"><span class="cb-mut" style="width:52px;font-size:12px;">Reason</span><select onchange="boxEdit.swap.reason=this.value;render()" style="flex:1;min-width:0;padding:9px;font-size:13px;"><option value="">Pick a reason</option>${BOX_SWAP_REASONS.map(r=>`<option ${sw.reason===r?'selected':''}>${r}</option>`).join('')}<option value="__other" ${sw.reason==='__other'?'selected':''}>Other…</option></select></div>
+    ${sw.reason==='__other' ? `<div style="display:flex;gap:6px;align-items:center;margin-top:6px;"><span style="width:52px;"></span><input type="text" value="${escapeHtml(sw.note||'')}" oninput="boxEdit.swap.note=this.value" placeholder="Type the reason" style="flex:1;min-width:0;padding:9px;"></div>` : ''}
     ${isT ? boxSoFarHTML(sw) : ''}
     <button class="btn btn-secondary" style="margin-top:8px;" onclick="addBoxSwap()">⚠ Ran out — start the swap</button>
     <div class="cb-mut" style="font-size:11px;margin-top:6px;">From that time every product that uses the box you ran out of is counted in the box you're using — no number to type — until you tap Back in stock (or the end of the day). Each product keeps its usual box in the library.</div></div>`; }
@@ -8628,14 +8630,17 @@ async function boxClearOv(){ const d = dayLogFor(boxEdit.date); if(d && d.boxes)
 async function markBoxesNotCounted(){ const e = boxEdit; if(!e) return; const d = ensureDayLog(e.date), b = d.boxes || {};
   if(b.notCounted){ delete b.notCounted; d.boxes = b; } else { if(!confirm(`Mark ${fmtDate(e.date)} as not counted? It shows as "not counted" in the Box Usage report — not as zero.`)) return; d.boxes = {...b, notCounted:true}; }
   await boxSaveDay(); }
+/* v205.100: reason picked from a list instead of typed; "Other…" still lets you type. Saved in the same note field, so the report shows it as before. */
+const BOX_SWAP_REASONS = ['Waiting for box delivery', 'Unloading boxes', 'Warehouse receiving boxes', 'Boxes not ordered in time', 'Damaged boxes'];
 async function addBoxSwap(){ const e = boxEdit; if(!e) return; const s = e.swap, from = s.from || (e.date===todayStr() ? nowHHMM() : '08:00');
+  s.note = s.reason==='__other' ? (s.note||'') : (s.reason || '');
   if(!s.out){ toast('Pick the box you ran out of'); return; } if(!s.used){ toast('Pick the box you are using instead'); return; } if(s.out===s.used){ toast('Pick two different boxes'); return; }
   if(boxSwapsFor(e.date).some(x=>x.out===s.out && toMin(from) < swapEnd(x) && toMin(from) >= toMin(x.from))){ toast(`${boxShort(s.out)} is already marked as run out at that time`); return; }
   const split = {};
   if(e.date===todayStr()) Object.entries(s.soFar||{}).forEach(([m,v])=>{ const n = parseInt(v,10); const l = Store.liveRuns[m]; if(l && l.segments && l.segments.length && String(v).trim()!=='' && n>=0) split[m+'|'+l.segments[0].start] = {soFar:n}; });
   const d = ensureDayLog(e.date); d.boxSwaps = d.boxSwaps || []; d.boxSwaps.push({id: uid(), out:s.out, used:s.used, from, to:null, note:(s.note||'').trim(), split, addedAt: new Date().toISOString()});
   logChange(e.date, 'edit', null, {status:'BOXES', machine:'', startTime:from, endTime:'', durationMin:0, reason:`Ran out of ${boxName(s.out)} → ${boxName(s.used)}`});
-  e.swap = {out:'', used:'', n:'', note:'', from:'', soFar:{}}; await boxSaveDay(`Swap started — ${boxShort(s.out)} counted in ${boxShort(s.used)} from ${fmtTime12(from)}`); }
+  e.swap = {out:'', used:'', n:'', note:'', reason:'', from:'', soFar:{}}; await boxSaveDay(`Swap started — ${boxShort(s.out)} counted in ${boxShort(s.used)} from ${fmtTime12(from)}`); }
 async function removeBoxSwap(id){ const e = boxEdit; if(!e) return; const d = dayLogFor(e.date); if(!d || !d.boxSwaps) return; if(!confirm('Remove this box swap?')) return; d.boxSwaps = d.boxSwaps.filter(s=>s.id!==id); await boxSaveDay(); }
 /* ---------- 📦 Box Usage report ---------- */
 let boxRange = null;
