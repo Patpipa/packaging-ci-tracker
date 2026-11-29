@@ -242,7 +242,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.101 - 2026-11-29 (Daily side machines: Fajita / Slicer / Cutlet say their output is counted on the Variovac that packs it; the same code entered twice shows as one line)';
+const APP_VERSION = 'v205.102 - 2026-11-29 (Internal Delay report: side-machine pauses with an internal reason are copied in — breakdown, cleaning, staff shortage, blade / bag-film change, training)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -8380,19 +8380,45 @@ function setInternalPreset(p){ const t = todayStr(), now = new Date(), d = new D
   render(); }
 function setInternalDate(w, v){ if(!v) return; const r = internalRangeNow(); r[w] = v; r.preset = ''; if(r.end < r.start){ if(w==='start') r.end = v; else r.start = v; } render(); }
 function internalAreaOf(r){ return r.status==='CHANGEOVER' ? 'Changeovers' : (r.reasonCategory || 'Other'); }
+/* v205.102: SIDE MACHINE PAUSES in the Internal Delay report.
+   A side machine paused for a reason packaging can act on (breakdown, cleaning, staff shortage, blade / bag-film change, training…) is copied in as internal delay.
+   Waiting for meat, product, strogi or trimmers is upstream and stays out (same rule as the Variovacs). Read from the day's side-machine log; nothing is saved. */
+const SIDE_PAUSE_CLASS = {'cleaning / changeover':['internal','Cleaning / Sanitation'], 'employee shortage':['internal','Labour / Operational'], 'machine breakdown':['internal','Machine / Equipment'],
+  'blade change':['internal','Changeovers'], 'bag / film change':['internal','Changeovers'],
+  'waiting for strogi meat':['upstream'], 'meat still frozen':['upstream'], 'waiting for trimmer':['upstream'], 'waiting for trimmers':['upstream'], 'waiting for meat':['upstream'], 'waiting for product':['upstream']};
+function sidePauseClass(reason){ const r = String(reason||'Waiting for trimmers').trim(), k = r.toLowerCase();
+  if(SIDE_PAUSE_CLASS[k]) return SIDE_PAUSE_CLASS[k];
+  /* a reason typed under "Other…": sorted by its words */
+  if(/strogi|frozen|thaw|marel|trimm|waiting for (meat|product)/.test(k)) return ['upstream'];
+  if(/train|break\b|on break|shortage|operator|staff|crew|reassign/.test(k)) return ['internal','Labour / Operational'];
+  if(/clean|sanit|wash/.test(k)) return ['internal','Cleaning / Sanitation'];
+  if(/blade|film|bag|changeover/.test(k)) return ['internal','Changeovers'];
+  if(/qa\b|inspect|pre-?op/.test(k)) return ['internal','QA / Pre-Op'];
+  if(/box|label|material|warehouse|skid|pallet/.test(k)) return ['internal','Materials / Warehouse'];
+  return ['internal','Machine / Equipment']; } // breakdown, outlet, electric, jam… and anything else at the machine
+function sidePauses(start, end){ const out = [];
+  for(let dt=start; dt<=end; dt=shiftDate(dt,1)){ const d = dayLogFor(dt); if(!d || !Array.isArray(d.side)) continue; const nowM = dt===todayStr() ? toMin(nowHHMM()) : null; const pieces = [];
+    d.side.forEach(x=>{ if(!x.start) return; const xe = x.end ? toMin(x.end) : (nowM!=null ? nowM : toMin(x.start)); (x.waits||[]).forEach(w=>{ if(!w.start) return;
+      const a = Math.max(toMin(x.start), toMin(w.start)), b = Math.min(xe, w.end ? toMin(w.end) : xe); if(b>a) pieces.push({m:x.machine, reason: String(w.reason||'Waiting for trimmers').trim(), a, b}); }); });
+    pieces.sort((p,q)=>p.m.localeCompare(q.m) || p.reason.localeCompare(q.reason) || p.a-q.a);
+    const merged = []; pieces.forEach(p=>{ const l = merged[merged.length-1]; if(l && l.m===p.m && l.reason.toLowerCase()===p.reason.toLowerCase() && p.a<=l.b){ l.b = Math.max(l.b, p.b); } else merged.push({...p}); }); // one pause split over a crew change counts once
+    merged.forEach(p=>{ const [cls, area] = sidePauseClass(p.reason); const lab = p.reason.charAt(0).toUpperCase()+p.reason.slice(1);
+      out.push({date:dt, machine:p.m, side:true, sidePause:true, status: area==='Changeovers' ? 'CHANGEOVER' : 'WAITING', classification:cls, reasonCategory: area||'Upstream', reason: lab, startTime: hhmm(p.a), endTime: hhmm(p.b), durationMin: p.b-p.a, notes:''}); }); }
+  return out; }
 function computeInternalDelay(start, end){
   const recs = Store.records.filter(r=>!r.side && r.date>=start && r.date<=end);
   const wait = recs.filter(r=>r.status==='WAITING'), co = recs.filter(r=>r.status==='CHANGEOVER');
   const intW = wait.filter(r=>r.classification!=='upstream'), upW = wait.filter(r=>r.classification==='upstream');
-  const items = intW.concat(co), sum = l=>l.reduce((t,r)=>t+(r.durationMin||0),0);
+  const sp = sidePauses(start, end), spInt = sp.filter(r=>r.classification==='internal'), spUp = sp.filter(r=>r.classification!=='internal'); // v205.102
+  const items = intW.concat(co, spInt), sum = l=>l.reduce((t,r)=>t+(r.durationMin||0),0);
   const areas = {}, reasons = {}, mach = {}, days = {};
-  items.forEach(r=>{ const a = internalAreaOf(r), m = r.durationMin||0;
+  items.forEach(r=>{ const a = r.sidePause ? r.reasonCategory : internalAreaOf(r), m = r.durationMin||0;
     (areas[a] = areas[a] || {min:0, n:0}); areas[a].min += m; areas[a].n++;
-    const k = effectiveReasonLabel(r) || r.status; const g = reasons[k] || (reasons[k] = {reason:k, area:a, min:0, n:0, machines:new Set(), notes:[]}); g.min += m; g.n++; g.machines.add(shortM(r.machine)); const nt = String(r.notes||'').replace(/\(Live Entry\)/g,'').trim(); if(nt && g.notes.length<2 && !g.notes.includes(nt)) g.notes.push(nt);
+    const lab = (r.sidePause ? r.reason : effectiveReasonLabel(r)) || r.status, k = lab.toLowerCase(); const g = reasons[k] || (reasons[k] = {reason:lab, area:a, min:0, n:0, machines:new Set(), notes:[]}); g.min += m; g.n++; g.machines.add(shortM(r.machine)); const nt = String(r.notes||'').replace(/\(Live Entry\)/g,'').trim(); if(nt && g.notes.length<2 && !g.notes.includes(nt)) g.notes.push(nt);
     (mach[r.machine] = mach[r.machine] || {wait:0, co:0}); if(r.status==='CHANGEOVER') mach[r.machine].co += m; else mach[r.machine].wait += m;
-    (days[r.date] = days[r.date] || {wait:0, co:0}); if(r.status==='CHANGEOVER') days[r.date].co += m; else days[r.date].wait += m; });
+    (days[r.date] = days[r.date] || {wait:0, co:0, side:0}); if(r.sidePause) days[r.date].side += m; else if(r.status==='CHANGEOVER') days[r.date].co += m; else days[r.date].wait += m; });
   const coTypes = {}; co.forEach(r=>{ const k = r.reason==='Film Change' && r.film ? `Film Change — ${r.film==='Both'?'both films':r.film.toLowerCase()}` : (effectiveReasonLabel(r) || 'Changeover'); const g = coTypes[k] || (coTypes[k] = {min:0, n:0}); g.min += r.durationMin||0; g.n++; });
-  return {intWait: sum(intW), co: sum(co), up: sum(upW), total: sum(items), allStops: sum(wait)+sum(co), n: items.length, areas, reasons: Object.values(reasons).map(g=>({...g, machines:[...g.machines].sort()})).sort((a,b)=>b.min-a.min), mach, days, coTypes}; }
+  return {intWait: sum(intW), co: sum(co), up: sum(upW), side: sum(spInt), sideUp: sum(spUp), total: sum(items), allStops: sum(wait)+sum(co)+sum(sp), n: items.length, areas, reasons: Object.values(reasons).map(g=>({...g, machines:[...g.machines].sort()})).sort((a,b)=>b.min-a.min), mach, days, coTypes}; }
 function internalReportHTML(start, end, forPdf){
   const td = 'padding:6px 8px;border-bottom:1px solid #e3e7ec;font-size:12.5px;vertical-align:top;', tn = td+'text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;', th = 'padding:6px 8px;border-bottom:2px solid #1e3a5f;font-size:10.5px;color:#555;text-transform:uppercase;';
   const hd = t=>`<div style="font-size:13px;font-weight:800;color:#1e3a5f;margin:18px 0 6px;text-transform:uppercase;letter-spacing:.04em;">${t}</div>`;
@@ -8403,22 +8429,22 @@ function internalReportHTML(start, end, forPdf){
   else {
     const days = Math.round((new Date(end+'T12:00:00')-new Date(start+'T12:00:00'))/86400000)+1, pS = shiftDate(start, -days), pE = shiftDate(start, -1), p = computeInternalDelay(pS, pE);
     const delta = p.n ? x.total - p.total : null, pct = v=>x.allStops ? Math.round(v/x.allStops*100) : 0;
-    H.push(`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">${[['Internal delay', fmtDur(x.total)], ['Internal waiting', fmtDur(x.intWait)], ['Changeovers', fmtDur(x.co)], ['Share of all stops', pct(x.total)+'%']].map(([l,v])=>`<div style="flex:1 1 120px;border:1px solid #d6dde6;border-radius:6px;padding:10px 12px;"><div style="font-size:21px;font-weight:800;color:#1e3a5f;">${v}</div><div style="font-size:11px;color:#666;text-transform:uppercase;">${l}</div></div>`).join('')}</div>`);
-    H.push(`<div style="font-size:12.5px;color:#333;margin-top:8px;line-height:1.5;">All stops this period: ${fmtDur(x.allStops)} — upstream waiting ${fmtDur(x.up)} (${pct(x.up)}%) · internal waiting ${fmtDur(x.intWait)} (${pct(x.intWait)}%) · changeovers ${fmtDur(x.co)} (${pct(x.co)}%).${delta!=null ? ` <b style="color:${delta>0?'#c0392b':'#2e9e5b'};">${delta>0?'▲ up':'▼ down'} ${fmtDur(Math.abs(delta))}</b> on the ${days===1?'day':days+' days'} before (${fmtDur(p.total)}).` : ''}</div>`);
+    H.push(`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">${[['Internal delay', fmtDur(x.total)], ['Internal waiting', fmtDur(x.intWait)], ['Changeovers', fmtDur(x.co)], ...(x.side ? [['Side machines', fmtDur(x.side)]] : []), ['Share of all stops', pct(x.total)+'%']].map(([l,v])=>`<div style="flex:1 1 120px;border:1px solid #d6dde6;border-radius:6px;padding:10px 12px;"><div style="font-size:21px;font-weight:800;color:#1e3a5f;">${v}</div><div style="font-size:11px;color:#666;text-transform:uppercase;">${l}</div></div>`).join('')}</div>`);
+    H.push(`<div style="font-size:12.5px;color:#333;margin-top:8px;line-height:1.5;">All stops this period: ${fmtDur(x.allStops)} — upstream waiting ${fmtDur(x.up)} (${pct(x.up)}%) · internal waiting ${fmtDur(x.intWait)} (${pct(x.intWait)}%) · changeovers ${fmtDur(x.co)} (${pct(x.co)}%)${x.side||x.sideUp ? ` · side machine pauses ${fmtDur(x.side+x.sideUp)} (${fmtDur(x.side)} internal, ${pct(x.side)}%)` : ''}.${delta!=null ? ` <b style="color:${delta>0?'#c0392b':'#2e9e5b'};">${delta>0?'▲ up':'▼ down'} ${fmtDur(Math.abs(delta))}</b> on the ${days===1?'day':days+' days'} before (${fmtDur(p.total)}).` : ''}</div>`);
     const AO = ['Machine / Equipment','Changeovers','Materials / Warehouse','Labour / Operational','Cleaning / Sanitation','QA / Pre-Op','Other'], aKeys = Object.keys(x.areas).sort((a,b)=>x.areas[b].min-x.areas[a].min);
     H.push(hd('1 · By area'));
     H.push(`<table style="width:100%;border-collapse:collapse;"><tr><td style="${th}">Area</td><td style="${th}text-align:right;">Time</td><td style="${th}text-align:right;">Stops</td><td style="${th}text-align:right;">Share</td></tr>${aKeys.map(a=>`<tr><td style="${td}font-weight:700;">${escapeHtml(a)}</td><td style="${tn}">${fmtDur(x.areas[a].min)}</td><td style="${tn}">${x.areas[a].n}</td><td style="${tn}">${Math.round(x.areas[a].min/x.total*100)}%</td></tr>`).join('')}</table>`);
     H.push(hd('2 · Top reasons'));
     H.push(`<table style="width:100%;border-collapse:collapse;"><tr><td style="${th}">Reason</td><td style="${th}text-align:right;">Time</td><td style="${th}text-align:right;">Times</td><td style="${th}text-align:right;">Avg</td></tr>${x.reasons.slice(0,10).map((g,i)=>`<tr><td style="${td}"><b>${i+1}. ${escapeHtml(g.reason)}</b><div style="font-size:11px;color:#777;">${escapeHtml(g.area)} · ${escapeHtml(g.machines.join(', '))}</div>${g.notes.map(n=>`<div style="font-size:11px;color:#555;font-style:italic;">“${escapeHtml(n)}”</div>`).join('')}</td><td style="${tn}">${fmtDur(g.min)}</td><td style="${tn}">${g.n}</td><td style="${tn}">${fmtDur(Math.round(g.min/g.n))}</td></tr>`).join('')}</table>${x.reasons.length>10?`<div style="font-size:11px;color:#777;margin-top:4px;">+ ${x.reasons.length-10} smaller reasons</div>`:''}`);
     H.push(hd('3 · By machine'));
-    H.push(`<table style="width:100%;border-collapse:collapse;"><tr><td style="${th}"></td><td style="${th}text-align:right;">Internal waiting</td><td style="${th}text-align:right;">Changeovers</td><td style="${th}text-align:right;">Total</td></tr>${MACHINES.filter(m=>x.mach[m]).map(m=>{ const v = x.mach[m]; return `<tr><td style="${td}font-weight:700;white-space:nowrap;">${escapeHtml(m)}</td><td style="${tn}">${fmtDur(v.wait)}</td><td style="${tn}">${fmtDur(v.co)}</td><td style="${tn}font-weight:700;">${fmtDur(v.wait+v.co)}</td></tr>`; }).join('')}</table>`);
+    H.push(`<table style="width:100%;border-collapse:collapse;"><tr><td style="${th}"></td><td style="${th}text-align:right;">Internal waiting</td><td style="${th}text-align:right;">Changeovers</td><td style="${th}text-align:right;">Total</td></tr>${MACHINES.concat(SIDE_MACHINES.map(z=>z.name)).filter(m=>x.mach[m]).map(m=>{ const v = x.mach[m]; return `<tr><td style="${td}font-weight:700;white-space:nowrap;">${escapeHtml(m)}</td><td style="${tn}">${fmtDur(v.wait)}</td><td style="${tn}">${fmtDur(v.co)}</td><td style="${tn}font-weight:700;">${fmtDur(v.wait+v.co)}</td></tr>`; }).join('')}</table>`);
     const ct = Object.keys(x.coTypes).sort((a,b)=>x.coTypes[b].min-x.coTypes[a].min);
     if(ct.length){ H.push(hd('4 · Changeover times'));
       H.push(`<table style="width:100%;border-collapse:collapse;"><tr><td style="${th}">Type</td><td style="${th}text-align:right;">Times</td><td style="${th}text-align:right;">Average</td><td style="${th}text-align:right;">Total</td></tr>${ct.map(k=>{ const g = x.coTypes[k], pg = p.coTypes[k]; const pa = pg ? Math.round(pg.min/pg.n) : null, a = Math.round(g.min/g.n); return `<tr><td style="${td}">${escapeHtml(k)}</td><td style="${tn}">${g.n}</td><td style="${tn}font-weight:700;">${fmtDur(a)}${pa!=null && pa!==a ? `<div style="font-size:10.5px;font-weight:400;color:${a<pa?'#2e9e5b':'#c0392b'};">was ${fmtDur(pa)}</div>` : ''}</td><td style="${tn}">${fmtDur(g.min)}</td></tr>`; }).join('')}</table><div style="font-size:11px;color:#777;margin-top:4px;">Average per changeover — the number quick-changeover work should bring down. "was" = the same length of time before.</div>`); }
     if(start!==end){ const ds = Object.keys(x.days).sort(); H.push(hd(`${ct.length?5:4} · Day by day`));
-      H.push(`<table style="width:100%;border-collapse:collapse;"><tr><td style="${th}">Day</td><td style="${th}text-align:right;">Internal waiting</td><td style="${th}text-align:right;">Changeovers</td><td style="${th}text-align:right;">Total</td></tr>${ds.map(d=>{ const v = x.days[d]; return `<tr><td style="${td}white-space:nowrap;">${new Date(d+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}</td><td style="${tn}">${fmtDur(v.wait)}</td><td style="${tn}">${fmtDur(v.co)}</td><td style="${tn}font-weight:700;">${fmtDur(v.wait+v.co)}</td></tr>`; }).join('')}</table>`); }
+      H.push(`<table style="width:100%;border-collapse:collapse;"><tr><td style="${th}">Day</td><td style="${th}text-align:right;">Internal waiting</td><td style="${th}text-align:right;">Changeovers</td>${x.side?`<td style="${th}text-align:right;">Side machines</td>`:''}<td style="${th}text-align:right;">Total</td></tr>${ds.map(d=>{ const v = x.days[d]; return `<tr><td style="${td}white-space:nowrap;">${new Date(d+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}</td><td style="${tn}">${fmtDur(v.wait)}</td><td style="${tn}">${fmtDur(v.co)}</td>${x.side?`<td style="${tn}">${fmtDur(v.side||0)}</td>`:''}<td style="${tn}font-weight:700;">${fmtDur(v.wait+v.co+(v.side||0))}</td></tr>`; }).join('')}</table>`); }
   }
-  H.push(`<div style="margin-top:12px;font-size:11.5px;color:#555;line-height:1.5;">Internal = waiting caused inside packaging or its own supplies (machine / equipment, materials, labour, cleaning, QA) plus changeovers. Waiting caused by MAREL, trimmers and other departments is in the Upstream Impact Summary. Breaks, planned stops and no-work time are not delays and are left out.</div>`);
+  H.push(`<div style="margin-top:12px;font-size:11.5px;color:#555;line-height:1.5;">Internal = waiting caused inside packaging or its own supplies (machine / equipment, materials, labour, cleaning, QA) plus changeovers. Side machines (Fajita, Cutlet, Slicer, Vacuum Sealer): pauses for a reason packaging can act on — breakdown, cleaning, staff shortage, blade / bag-film change, training — are included; waiting for meat, product or trimmers is upstream and left out. "Internal waiting" covers the Variovacs and Manual only, so it matches the Weekly Summary. Waiting caused by MAREL, trimmers and other departments is in the Upstream Impact Summary. Breaks, planned stops and no-work time are not delays and are left out.</div>`);
   H.push(`<div style="border-top:1px solid #ddd;margin-top:14px;padding-top:8px;font-size:10px;color:#999;display:flex;justify-content:space-between;gap:10px;"><span>Internal Delay Report — ${span}</span><span>${PREPARED_BY}</span></div></div>`);
   return H.join(''); }
 function renderInternalView(){
