@@ -242,7 +242,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.97 - 2026-11-29 (Stops added or edited in History inside a run no longer double-count — the run gives up that time, Fix button for older days; box swaps automatic — ran out from a time until back in stock, mid-run split)';
+const APP_VERSION = 'v205.98 - 2026-11-29 (D1: a stop inside a run shortened, moved or deleted in History gives its freed minutes back to the run — labour and PLH worked out again)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -6958,6 +6958,41 @@ function changeLogHTML(date){ const L = ((dayLogFor(date)||{}).changes)||[]; if(
   return `<div class="card"><div onclick="const x=this.nextElementSibling; x.style.display = x.style.display==='none' ? 'block' : 'none';" style="cursor:pointer;"><b>✎ Edit history · ${L.length} change${L.length===1?'':'s'} made in History</b><div style="font-size:12px;color:var(--muted);">tap to see · only you see this</div></div><div style="display:none;margin-top:6px;">${L.slice().reverse().map(c=>`<div style="font-size:12.5px;padding:4px 0;border-top:1px solid var(--line);"><span style="color:var(--muted);">${new Date(c.at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</span> · <b>${{edit:'Edited',delete:'Deleted',weight:'Weight entered'}[c.act]||escapeHtml(c.act)}</b> ${c.act==='delete' ? f(c.before) : c.act==='weight' ? `${f(c.after)}` : `${f(c.before)} → ${f(c.after)}`}</div>`).join('')}</div></div>`; }
 /* v205.63 (audit): a stop (waiting / changeover / break / planned) saved from a Live Floor run is also inside that run's labour (plh.downtimeSegments).
    When the stop is edited or deleted in History, the run's copy follows and its gross labour + PLH are worked out again — so History, PLH and the reports never disagree. */
+/* v205.98 (D1): a stop inside a Live Floor run that is shortened, moved or deleted in History gives its freed minutes back to the run's running time
+   (same crew as the running piece next to it), then labour and PLH are worked out again. Before: the freed minutes were counted nowhere
+   → net + gross labour too low, PLH too high, report check red "crew minutes running = PLH net labour". Only the edited run changes. */
+function runRecalc(run){ const p = {...run.plh}, segs = (p.segments||[]).slice().sort((x,y)=>toMin(x.start)-toMin(y.start)); p.segments = segs;
+  const lab = runLabourMinutes(segs, p.downtimeSegments||[], null, p.garbageMin);
+  p.netLaborHours = lab.net/60; p.grossLaborHours = lab.gross/60;
+  p.netPLH = p.weightLbs>0 && p.netLaborHours>0 ? p.weightLbs/p.netLaborHours : null;
+  p.grossPLH = p.weightLbs>0 && p.grossLaborHours>0 ? p.weightLbs/p.grossLaborHours : null;
+  const live = segs.filter(sg=>sg.start && sg.end && duration(sg.start, sg.end)>0);
+  const out = {...run, plh:p, durationMin: live.reduce((a,sg)=>a+duration(sg.start,sg.end),0), ...(live.length ? {startTime: live[0].start, endTime: live[live.length-1].end} : {})};
+  if(/Labour: |PLH: /.test(out.notes||'')) out.notes = refreshPlhNote(out.notes, p);
+  return out; }
+/* call BEFORE syncStopIntoRun (the run is found by the stop still listed in its downtimeSegments). Returns {id, min} or null. */
+function restoreFreedToRun(oldRec, newRec){
+  if(!oldRec || oldRec.status==='RUNNING' || oldRec.status==='NO_WORK' || oldRec.side || !oldRec.startTime || !oldRec.endTime) return null;
+  const run = Store.records.find(r=>r.date===oldRec.date && r.machine===oldRec.machine && r.status==='RUNNING' && !r.side && r.plh && Array.isArray(r.plh.segments) && r.plh.segments.length && Array.isArray(r.plh.downtimeSegments) && r.plh.downtimeSegments.some(d=>d.start===oldRec.startTime && d.end===oldRec.endTime && d.status===oldRec.status));
+  if(!run) return null;
+  const a0 = toMin(oldRec.startTime), b0 = toMin(oldRec.endTime);
+  // the edited record keeps its own minutes whatever it became (a stop, No Work, …) — only minutes it no longer covers are freed
+  const keep = newRec && newRec.date===oldRec.date && newRec.machine===oldRec.machine && newRec.startTime && newRec.endTime;
+  const ns = keep ? toMin(newRec.startTime) : null, ne = keep ? toMin(newRec.endTime) : null;
+  const segs = run.plh.segments.filter(sg=>sg.start && sg.end);
+  const otherStops = Store.records.filter(r=>r.id!==oldRec.id && r.date===oldRec.date && r.machine===oldRec.machine && r.status!=='RUNNING' && !r.side && r.startTime && r.endTime).map(r=>[toMin(r.startTime), toMin(r.endTime)]);
+  const free = m=>!(keep && m>=ns && m<ne) && !segs.some(sg=>m>=toMin(sg.start) && m<toMin(sg.end)) && !otherStops.some(([x,y])=>m>=x && m<y);
+  const pieces = []; let cur = null;
+  for(let m=a0; m<b0; m++){ if(free(m)){ if(cur && cur[1]===m) cur[1] = m+1; else { cur = [m, m+1]; pieces.push(cur); } } }
+  if(!pieces.length) return null;
+  const sorted = segs.slice().sort((x,y)=>toMin(x.start)-toMin(y.start)); let added = 0;
+  const nsegs = run.plh.segments.map(sg=>({...sg}));
+  pieces.forEach(([x,y])=>{ const before = sorted.filter(sg=>toMin(sg.end)<=x).pop(), after = sorted.find(sg=>toMin(sg.start)>=y), src = before || after || {};
+    const pc = {...src, start: hhmm(x), end: hhmm(y)}; delete pc.id; nsegs.push(pc); added += y-x; });
+  const i = Store.records.findIndex(r=>r.id===run.id); Store.records[i] = {...run, plh:{...run.plh, segments: nsegs}};
+  return {id: run.id, min: added, before: run}; }
+function finishRestore(res){ if(!res) return; const i = Store.records.findIndex(r=>r.id===res.id); if(i<0) return; const nr = runRecalc(Store.records[i]);
+  logChange(nr.date, 'edit', res.before, nr); Store.records[i] = nr; applyPaidBreakRule(Store.records.filter(r=>r.date===nr.date && r.machine===nr.machine)); }
 function syncStopIntoRun(oldRec, newRec){
   if(!oldRec || oldRec.status==='RUNNING') return false;
   const runs = Store.records.filter(r=>r.date===oldRec.date && r.machine===oldRec.machine && r.status==='RUNNING' && r.plh && Array.isArray(r.plh.downtimeSegments));
@@ -6975,7 +7010,7 @@ async function deleteRecord(id){
   { const r = Store.records.find(x=>x.id===id); if(r && r.side && String(id).startsWith('side-')){ await cancelSideJob(id.slice(5), r.date); return; } } // v205.22: a side job goes with its time and crew hours
   if(!confirm('Delete this record?')) return;
   await Store.refreshRecords();
-  { const gone = Store.records.find(r=>r.id===id); Store.records = Store.records.filter(r=>r.id!==id); if(gone){ syncStopIntoRun(gone, null); logChange(gone.date, 'delete', gone, null);
+  { const gone = Store.records.find(r=>r.id===id); const freed = gone ? restoreFreedToRun(gone, null) : null; Store.records = Store.records.filter(r=>r.id!==id); if(gone){ syncStopIntoRun(gone, null); finishRestore(freed); logChange(gone.date, 'delete', gone, null);
       const nm = gone.status==='RUNNING' && gone.plh ? runCrewNames(gone.plh.segments) : []; // v205.72: accidental run — take its crew time out too
       if(nm.length && confirm(`Also remove ${nm.join(', ')}'s time on ${gone.machine} ${fmtTime12(gone.startTime)}–${fmtTime12(gone.endTime)} from their crew hours?\n\nChoose OK if this run never really happened.`)){
         Store.records = Store.records.filter(r=>!(r.date===gone.date && r.machine===gone.machine && r.status!=='RUNNING' && !r.side && toMin(r.startTime)>=toMin(gone.startTime) && toMin(r.endTime)<=toMin(gone.endTime)+1 && (gone.plh.downtimeSegments||[]).some(dd=>dd.start===r.startTime && dd.status===r.status))); // its own stops go with it
@@ -7039,8 +7074,10 @@ saveRecord = async function(){
         const cut = upd.status!=='RUNNING' ? carveAsk([upd], draft._editId) : {ok:true, carve:false, runIds:[]}; if(!cut.ok) return; // v205.97
         if(!confirmNoOverlap([upd], draft._editId, cut.runIds)) return;
         Store.records[idx] = upd;
+        const freed = old.status!=='RUNNING' ? restoreFreedToRun(old, upd) : null; // v205.98 (D1): freed minutes go back to the run
         if(old.status!=='RUNNING') syncStopIntoRun(old, upd); // v205.63
         if(cut.carve) carveStops([Store.records[idx]]);
+        finishRestore(freed); if(freed) setTimeout(()=>toast(`${shortM(old.machine)} run: ${freed.min} min back as running time`), 900);
         else [[old.date, old.machine], [upd.date, upd.machine]].forEach(([dt, m])=>applyPaidBreakRule(Store.records.filter(r=>r.date===dt && r.machine===m))); // v205.64: an edited run shares the 30 paid break minutes with the day's other runs, same as when it was saved
         logChange(old.date, 'edit', old, Store.records[idx]);
         await Store.saveRecords(); await Store.saveDayLog();

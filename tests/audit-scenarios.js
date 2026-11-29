@@ -64,18 +64,19 @@ module.exports = [
     const lines=computePLHSummary(plhRecordsInRange(H.T,H.T)); const byM=MACHINES.map(m=>computePLHSummary(plhRecordsInRange(H.T,H.T).filter(r=>r.machine===m)).totalWeight); const sideRecs=Store.records.filter(r=>r.date===H.T && r.side); return {dept:lines.totalWeight, sum:byM.reduce((a,b)=>a+b,0), sideInLines: plhRecordsInRange(H.T,H.T).filter(r=>r.side).length, sideJobs: sideRecs.length};`,
   expect:[['Lines department lbs',3100,'dept'],['Sum of machines',3100,'sum'],['Side jobs not mixed into line totals',0,'sideInLines']] },
 { id:'O', name:'Edited records recalculate', input:'Run of test H · then (1) waiting 9:00–9:45 edited to 9:00–9:30 · (2) run finish 10:00 edited to 9:50',
-  // (1) waiting 30 · run gross must become 150 + 30×2 = 210 → PLH 1000/3.5 = 285.71
-  // (2) running 75 → 65 · net 130 · gross 130 + 30×2 = 190 → 315.79
+  // v205.98 (D1): the 15 minutes the waiting gives up (9:30–9:45) go back to the run as running time
+  // (1) waiting 30 · running 60 + 30 = 90 → net 180 · gross 180 + 30×2 = 240 → PLH 1000/4 = 250
+  // (2) finish 10:00 → 9:50: running 90 → 80 · net 160 · gross 160 + 30×2 = 220 → 272.73
   code:`await H.start('Variovac 1',['Mandy','Harpreet']); H.at('09:00'); await H.down('Variovac 1','WAITING','Meat Still Thawing'); H.at('09:45'); await H.resume('Variovac 1'); H.at('10:00'); await H.fin('Variovac 1',1000,1);
     const ed=async(id,s,e)=>{ editRecord(id); render(); draft.startTime=s; draft.endTime=e; const a=document.getElementById('startTimeInput'), b=document.getElementById('endTimeInput'); if(a) a.value=s; if(b) b.value=e; await saveRecord(); };
     const w=H.recs('Variovac 1','WAITING')[0]; await ed(w.id,'09:00','09:30'); const r1=H.run('Variovac 1')[0]; const w1=H.recs('Variovac 1','WAITING')[0].durationMin;
     await ed(r1.id,'08:00','09:50'); const r2=H.run('Variovac 1')[0]; return {w1, g1:r1.gross, p1:r1.gPLH, d2:r2.dur, n2:r2.net, g2:r2.gross, p2:r2.gPLH};`,
-  expect:[['Waiting after edit',30,'w1'],['Run gross after stop edit',210,'g1'],['PLH after stop edit',285.7143,'p1',0.01],['Running after finish edit',65,'d2'],['Net after finish edit',130,'n2'],['Gross after finish edit',190,'g2'],['PLH after finish edit',315.7895,'p2',0.01]] },
+  expect:[['Waiting after edit',30,'w1'],['Run gross after stop edit',240,'g1'],['PLH after stop edit',250,'p1',0.01],['Running after finish edit',80,'d2'],['Net after finish edit',160,'n2'],['Gross after finish edit',220,'g2'],['PLH after finish edit',272.7273,'p2',0.01]] },
 { id:'P', name:'Deleted record leaves every total', input:'Run of test H · delete the 45-min waiting record',
-  // waiting 0 · run gross back to running labour only = 150 → PLH 400 · weekly waiting 0
+  // v205.98 (D1): the deleted waiting's 45 minutes go back to the run → running 120 · net = gross = 240 → PLH 250 · weekly waiting 0
   code:`await H.start('Variovac 1',['Mandy','Harpreet']); H.at('09:00'); await H.down('Variovac 1','WAITING','Meat Still Thawing'); H.at('09:45'); await H.resume('Variovac 1'); H.at('10:00'); await H.fin('Variovac 1',1000,1);
     const w=H.recs('Variovac 1','WAITING')[0]; await deleteRecord(w.id); const r=H.run('Variovac 1')[0]; const rep=buildRangeReport(H.T,H.T); return {wait:rep.totals.WAITING, g:r.gross, p:r.gPLH};`,
-  expect:[['Weekly waiting after delete',0,'wait'],['Run gross after delete',150,'g'],['PLH after delete',400,'p']] },
+  expect:[['Weekly waiting after delete',0,'wait'],['Run gross after delete',240,'g'],['PLH after delete',250,'p']] },
 { id:'Q', name:'Duplicate / overlapping records', input:'(1) a manual waiting entry on top of a logged run — answer No to "Save anyway?" · (2) import the same backup twice',
   code:`await H.start('Variovac 1',['Mandy','Harpreet']); H.at('10:00'); await H.fin('Variovac 1',1000,1); const n0=Store.records.length;
     window.confirm=()=>false; draft=freshDraft(); draft.date=H.T; draft.machine='Variovac 1'; draft.status='WAITING'; draft.waitCategory=Object.keys(WAITING_CATEGORIES)[0]; draft.startTime='09:00'; draft.endTime='09:20'; Router.go('new'); render(); const a=document.getElementById('startTimeInput'), b=document.getElementById('endTimeInput'); if(a) a.value='09:00'; if(b) b.value='09:20'; await saveRecord(); const n1=Store.records.length;
@@ -97,13 +98,13 @@ module.exports = [
   expect:[['CSV minutes for V1',240,'sum']] },
 { id:'U', name:'Two runs share the 30 paid break minutes; a break edit moves them', input:'V1 2 people · run 1 8:00–11:00 with break 10:00–10:30, 1,000 lbs · run 2 11:00–13:00 with break 12:00–12:20, 800 lbs · then break 1 edited to 10:00–10:15',
   // run1: running 150 → net 300 · gross 300 + 30×2 = 360 → 166.67 · run2: running 100 → net 200 · break 20 unpaid (30 used) → gross 200 → 240
-  // after edit: run1 paid 15 → gross 330 → 181.82 · run2 gets the other 15 paid → gross 230 → 208.70
+  // after edit (v205.98 D1: 10:15–10:30 goes back to running): run1 running 165 → net 330 + paid 15×2 = 360 → 166.67 · run2 gets the other 15 paid → gross 230 → 208.70
   code:`await H.start('Variovac 1',['Mandy','Harpreet']); H.at('10:00'); await startBreakAll(); await H.sync(); H.at('10:30'); await endBreakAll(); await H.sync(); H.at('11:00'); await H.fin('Variovac 1',1000,1);
     await H.start('Variovac 1',['Mandy','Harpreet']); H.at('12:00'); await startBreakAll(); await H.sync(); H.at('12:20'); await endBreakAll(); await H.sync(); H.at('13:00'); await H.fin('Variovac 1',800,1);
     const R0=H.run('Variovac 1').sort((a,b)=>a.start.localeCompare(b.start)); const b1=H.recs('Variovac 1','BREAK').find(r=>r.startTime==='10:00');
     editRecord(b1.id); render(); draft.startTime='10:00'; draft.endTime='10:15'; const a=document.getElementById('startTimeInput'), b=document.getElementById('endTimeInput'); if(a) a.value='10:00'; if(b) b.value='10:15'; await saveRecord();
     const R1=H.run('Variovac 1').sort((a,b)=>a.start.localeCompare(b.start)); return {g1:R0[0].gross, p1:R0[0].gPLH, g2:R0[1].gross, p2:R0[1].gPLH, g1b:R1[0].gross, p1b:R1[0].gPLH, g2b:R1[1].gross, p2b:R1[1].gPLH};`,
-  expect:[['Run 1 gross',360,'g1'],['Run 1 PLH',166.6667,'p1',0.01],['Run 2 gross (break unpaid)',200,'g2'],['Run 2 PLH',240,'p2',0.01],['Run 1 gross after edit',330,'g1b'],['Run 1 PLH after edit',181.8182,'p1b',0.01],['Run 2 gross after edit',230,'g2b'],['Run 2 PLH after edit',208.6957,'p2b',0.01]] },
+  expect:[['Run 1 gross',360,'g1'],['Run 1 PLH',166.6667,'p1',0.01],['Run 2 gross (break unpaid)',200,'g2'],['Run 2 PLH',240,'p2',0.01],['Run 1 gross after edit',360,'g1b'],['Run 1 PLH after edit',166.6667,'p1b',0.01],['Run 2 gross after edit',230,'g2b'],['Run 2 PLH after edit',208.6957,'p2b',0.01]] },
 { id:'V', name:'A stop changed to No Work leaves gross labour', input:'Run of test H · waiting 9:00–9:45 changed to No Work Scheduled',
   // No Work is never paid labour → gross = net = 150 → PLH 400
   code:`await H.start('Variovac 1',['Mandy','Harpreet']); H.at('09:00'); await H.down('Variovac 1','WAITING','Meat Still Thawing'); H.at('09:45'); await H.resume('Variovac 1'); H.at('10:00'); await H.fin('Variovac 1',1000,1);
