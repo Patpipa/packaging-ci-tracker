@@ -242,7 +242,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.103 - 2026-11-29 (Side-machine pauses for training count as planned — left out of the Internal Delay report)';
+const APP_VERSION = 'v205.104 - 2026-11-29 (Pristine Condition Training added to the planned-stop reasons and to the side-machine pause reasons — no typing needed)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -268,7 +268,7 @@ function filmUsage(start, end){ const M = {}; let any = false;
   filmAddsIn(start, end).forEach(a=>{ any = true; const m = M[a.machine] || (M[a.machine] = {f:0, n:0, changes:0, min:0, unknown:0, byHand:0}); const k = filmRolls(a.film), c = Math.max(1, parseInt(a.count)||1); m.f += k.f*c; m.n += k.n*c; m.changes += c; m.byHand += c; }); // v205.77: added by hand — rolls only, no downtime
   if(!any) return null; const T = {f:0, n:0, changes:0, min:0, unknown:0, byHand:0}; Object.values(M).forEach(m=>Object.keys(T).forEach(k=>T[k]+=m[k])); return {M, T}; }
 /* v98: Planned stops (stretching, crew talk, town hall…) — recorded and shown in reports as their own line, but like Break / No Work they are NOT counted against efficiency, NOT in bottleneck rankings or the Upstream report, and never trigger the red downtime alarm. They still count as paid labour time, so PLH gross includes them and PLH net excludes them, same as any stop. */
-const PLANNED_REASONS = ['Scheduled Stretching','Crew Talk','Town Hall Meeting','QA Crew Talk','Metal Detector Test'];
+const PLANNED_REASONS = ['Scheduled Stretching','Crew Talk','Town Hall Meeting','QA Crew Talk','Metal Detector Test','Pristine Condition Training']; // v205.104: training added
 const METAL_DETECTOR_MACHINES = ['Variovac 1','Variovac 2','Variovac 3']; // v100: one-tap Metal Detector button shows on these lines
 const WAITING_CATEGORIES = {
   'Upstream / Product': {cls:'upstream', reasons:['MAREL - Meat Being Cut, Not Ready Yet','MAREL - Meat Ready, but Cutting for Variovac 1','MAREL - Meat Ready, but Cutting for Variovac 2','MAREL - Meat Ready, but Cutting Chicken Muscle for Variovac 3','MAREL - Chicken Muscle Being Cut, Not Ready Yet','MAREL - Switching Product','MAREL - Operator on Break','MAREL - Waiting for Trimmed Meat','TRIMMERS - Not Started Yet','TRIMMERS - Waiting for Trimmed Meat (Direct, Not Through MAREL)','TRIMMERS - Cutting Chicken Muscle by Hand','TRIMMERS - Waiting for Byproduct','TRIMMERS - Waiting for Tenderloin Byproduct','TRIMMERS - Waiting for End Cut','TRIMMERS - Schedule Change: Trimming Moved to After Lunch / Afternoon','TRIMMERS - Schedule Change: Order for Tomorrow Pick-up','TRIMMERS - Schedule Change: Working on a Priority Order','TRIMMERS - On Break','Waiting for Ground Meat','Waiting for Diced Meat','Waiting for Diced Chicken','Waiting for Bison','Waiting for Venison','Waiting for Band Saw Product','Waiting for Band Saw Cut Meat (for Slicer)','Waiting for Fajita','Waiting for Cutlet','Waiting for Slicer','Waiting for Product','Waiting for Burger Room Product','Product Not Thawed/Ready','Waiting for Rework','Waiting for Rebox','Waiting for Warehouse to Scan In Product','Product Shortage','Production Department Behind Schedule']},
@@ -3816,10 +3816,10 @@ async function endPlannedPeople(){ for(const n of openPlannedPeople()){ placeSet
 
 /* ============ v167 D: SIDE MACHINES — stop reasons · set up · dismantle / clean · finish without QTY · output from the Variovac ============ */
 const SIDE_STOP_REASONS = {
-  'Fajita': ['Waiting for strogi meat','Meat still frozen','Waiting for trimmer','Cleaning / changeover','Employee shortage','Machine breakdown'],
-  'Cutlet': ['Waiting for meat','Meat still frozen','Waiting for trimmer','Cleaning / changeover','Employee shortage','Machine breakdown'],
-  'Slicer': ['Waiting for product','Meat still frozen','Blade change','Cleaning / changeover','Employee shortage','Machine breakdown'],
-  'Vacuum Sealer': ['Waiting for product','Bag / film change','Cleaning / changeover','Employee shortage','Machine breakdown']
+  'Fajita': ['Waiting for strogi meat','Meat still frozen','Waiting for trimmer','Cleaning / changeover','Employee shortage','Machine breakdown','Pristine Condition Training'],
+  'Cutlet': ['Waiting for meat','Meat still frozen','Waiting for trimmer','Cleaning / changeover','Employee shortage','Machine breakdown','Pristine Condition Training'],
+  'Slicer': ['Waiting for product','Meat still frozen','Blade change','Cleaning / changeover','Employee shortage','Machine breakdown','Pristine Condition Training'],
+  'Vacuum Sealer': ['Waiting for product','Bag / film change','Cleaning / changeover','Employee shortage','Machine breakdown','Pristine Condition Training']
 };
 const SIDE_PREP = ['Fajita','Cutlet','Slicer']; // set up before, dismantle after
 /* v191: packaging crew dismantles AND cleans the Fajita — one combined label */
