@@ -14,14 +14,14 @@ const { chromium } = require('playwright'); const fs=require('fs'); const path=r
       {id:'s4', machine:'Slicer', start:'12:00', end:'13:00', pack:1, names:['Mohamad'], waits:[{start:'12:00', end:'12:15', reason:'Blade change'}, {start:'12:30', end:'12:45', reason:'Meat still frozen'}, {start:'12:50', end:'12:55', reason:'PRISTINE CONDITION TRAINING'}]} ];
     const x = computeInternalDelay(T,T);
     ok('linesSame', x.intWait===before.intWait && x.co===before.co && x.up===before.up, [x.intWait, x.co, x.up]);
-    ok('sideInternal', x.side===20+20+15+5, x.side);            // breakdown 20 + shortage 20 (once) + blade 15 + training 5
+    ok('sideInternal', x.side===20+20+15, x.side);            // breakdown 20 + shortage 20 (once) + blade 15 · training 5 is planned (v205.103) → out
     ok('sideUpstream', x.sideUp===10+15, x.sideUp);             // waiting for product 10 + meat still frozen 15
-    ok('total', x.total===before.total+60, [x.total, before.total]);
-    ok('allStops', x.allStops===before.allStops+85, [x.allStops, before.allStops]);
-    const am = k=>((x.areas[k]||{}).min||0) - ((before.areas[k]||{}).min||0); ok('areas', am('Machine / Equipment')===20 && am('Labour / Operational')===25 && am('Changeovers')===15, x.areas);
-    ok('byMachine', x.mach['Fajita'].wait===20 && x.mach['Slicer'].co===15 && x.mach['Slicer'].wait===5 && x.mach['Vacuum Sealer'].wait===20, x.mach);
+    ok('total', x.total===before.total+55, [x.total, before.total]);
+    ok('allStops', x.allStops===before.allStops+80, [x.allStops, before.allStops]);
+    const am = k=>((x.areas[k]||{}).min||0) - ((before.areas[k]||{}).min||0); ok('areas', am('Machine / Equipment')===20 && am('Labour / Operational')===20 && am('Changeovers')===15, x.areas);
+    ok('byMachine', x.mach['Fajita'].wait===20 && x.mach['Slicer'].co===15 && !x.mach['Slicer'].wait && x.mach['Vacuum Sealer'].wait===20, x.mach);
     const mb = k=>((k.reasons.find(g=>g.reason.toLowerCase()==='machine breakdown')||{}).min||0); ok('mergedReason', mb(x)-mb(before)===20, x.reasons);
-    const t = H.txt(internalReportHTML(T,T,true)); ok('report', /Side machines/i.test(t) && /Vacuum Sealer/.test(t) && /side machine pauses 1h 25m \(1h 0m internal/.test(t) && !/Mandy|Harpreet|Sandeep|Jeevan|Mohamad|Winston/.test(t), t.slice(0,600));
-    ok('class', sidePauseClass('No electric outlet/slicer running')[0]==='internal' && sidePauseClass('Waiting for strogi meat')[0]==='upstream' && sidePauseClass('')[0]==='upstream' && sidePauseClass('Ailen on Break')[1]==='Labour / Operational');
+    const t = H.txt(internalReportHTML(T,T,true)); ok('report', /Side machines/i.test(t) && /Vacuum Sealer/.test(t) && /side machine pauses 1h 20m \(55m internal/.test(t) && !/Mandy|Harpreet|Sandeep|Jeevan|Mohamad|Winston/.test(t), t.slice(0,600));
+    ok('class', sidePauseClass('No electric outlet/slicer running')[0]==='internal' && sidePauseClass('Waiting for strogi meat')[0]==='upstream' && sidePauseClass('')[0]==='upstream' && sidePauseClass('Ailen on Break')[1]==='Labour / Operational' && sidePauseClass('PRISTINE CONDITION TRAINING')[0]==='planned' && !/PRISTINE/.test(t));
     return {bad}; });
   console.log(JSON.stringify(R)); console.log(errs.join('|')||'no page errors'); console.log(!R.bad.length && !errs.length ? 'PASS':'FAIL'); await b.close(); })();

@@ -242,7 +242,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.102 - 2026-11-29 (Internal Delay report: side-machine pauses with an internal reason are copied in — breakdown, cleaning, staff shortage, blade / bag-film change, training)';
+const APP_VERSION = 'v205.103 - 2026-11-29 (Side-machine pauses for training count as planned — left out of the Internal Delay report)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -8390,7 +8390,8 @@ function sidePauseClass(reason){ const r = String(reason||'Waiting for trimmers'
   if(SIDE_PAUSE_CLASS[k]) return SIDE_PAUSE_CLASS[k];
   /* a reason typed under "Other…": sorted by its words */
   if(/strogi|frozen|thaw|marel|trimm|waiting for (meat|product)/.test(k)) return ['upstream'];
-  if(/train|break\b|on break|shortage|operator|staff|crew|reassign/.test(k)) return ['internal','Labour / Operational'];
+  if(/train/.test(k)) return ['planned']; // v205.103: training is planned (e.g. Pristine Condition training) — not a delay, left out like planned stops
+  if(/break\b|on break|shortage|operator|staff|crew|reassign/.test(k)) return ['internal','Labour / Operational'];
   if(/clean|sanit|wash/.test(k)) return ['internal','Cleaning / Sanitation'];
   if(/blade|film|bag|changeover/.test(k)) return ['internal','Changeovers'];
   if(/qa\b|inspect|pre-?op/.test(k)) return ['internal','QA / Pre-Op'];
@@ -8409,7 +8410,7 @@ function computeInternalDelay(start, end){
   const recs = Store.records.filter(r=>!r.side && r.date>=start && r.date<=end);
   const wait = recs.filter(r=>r.status==='WAITING'), co = recs.filter(r=>r.status==='CHANGEOVER');
   const intW = wait.filter(r=>r.classification!=='upstream'), upW = wait.filter(r=>r.classification==='upstream');
-  const sp = sidePauses(start, end), spInt = sp.filter(r=>r.classification==='internal'), spUp = sp.filter(r=>r.classification!=='internal'); // v205.102
+  const sp = sidePauses(start, end), spInt = sp.filter(r=>r.classification==='internal'), spUp = sp.filter(r=>r.classification==='upstream'); // v205.102 · v205.103: planned (training) is in neither
   const items = intW.concat(co, spInt), sum = l=>l.reduce((t,r)=>t+(r.durationMin||0),0);
   const areas = {}, reasons = {}, mach = {}, days = {};
   items.forEach(r=>{ const a = r.sidePause ? r.reasonCategory : internalAreaOf(r), m = r.durationMin||0;
@@ -8418,7 +8419,7 @@ function computeInternalDelay(start, end){
     (mach[r.machine] = mach[r.machine] || {wait:0, co:0}); if(r.status==='CHANGEOVER') mach[r.machine].co += m; else mach[r.machine].wait += m;
     (days[r.date] = days[r.date] || {wait:0, co:0, side:0}); if(r.sidePause) days[r.date].side += m; else if(r.status==='CHANGEOVER') days[r.date].co += m; else days[r.date].wait += m; });
   const coTypes = {}; co.forEach(r=>{ const k = r.reason==='Film Change' && r.film ? `Film Change — ${r.film==='Both'?'both films':r.film.toLowerCase()}` : (effectiveReasonLabel(r) || 'Changeover'); const g = coTypes[k] || (coTypes[k] = {min:0, n:0}); g.min += r.durationMin||0; g.n++; });
-  return {intWait: sum(intW), co: sum(co), up: sum(upW), side: sum(spInt), sideUp: sum(spUp), total: sum(items), allStops: sum(wait)+sum(co)+sum(sp), n: items.length, areas, reasons: Object.values(reasons).map(g=>({...g, machines:[...g.machines].sort()})).sort((a,b)=>b.min-a.min), mach, days, coTypes}; }
+  return {intWait: sum(intW), co: sum(co), up: sum(upW), side: sum(spInt), sideUp: sum(spUp), total: sum(items), allStops: sum(wait)+sum(co)+sum(spInt)+sum(spUp), n: items.length, areas, reasons: Object.values(reasons).map(g=>({...g, machines:[...g.machines].sort()})).sort((a,b)=>b.min-a.min), mach, days, coTypes}; }
 function internalReportHTML(start, end, forPdf){
   const td = 'padding:6px 8px;border-bottom:1px solid #e3e7ec;font-size:12.5px;vertical-align:top;', tn = td+'text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;', th = 'padding:6px 8px;border-bottom:2px solid #1e3a5f;font-size:10.5px;color:#555;text-transform:uppercase;';
   const hd = t=>`<div style="font-size:13px;font-weight:800;color:#1e3a5f;margin:18px 0 6px;text-transform:uppercase;letter-spacing:.04em;">${t}</div>`;
@@ -8444,7 +8445,7 @@ function internalReportHTML(start, end, forPdf){
     if(start!==end){ const ds = Object.keys(x.days).sort(); H.push(hd(`${ct.length?5:4} · Day by day`));
       H.push(`<table style="width:100%;border-collapse:collapse;"><tr><td style="${th}">Day</td><td style="${th}text-align:right;">Internal waiting</td><td style="${th}text-align:right;">Changeovers</td>${x.side?`<td style="${th}text-align:right;">Side machines</td>`:''}<td style="${th}text-align:right;">Total</td></tr>${ds.map(d=>{ const v = x.days[d]; return `<tr><td style="${td}white-space:nowrap;">${new Date(d+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}</td><td style="${tn}">${fmtDur(v.wait)}</td><td style="${tn}">${fmtDur(v.co)}</td>${x.side?`<td style="${tn}">${fmtDur(v.side||0)}</td>`:''}<td style="${tn}font-weight:700;">${fmtDur(v.wait+v.co+(v.side||0))}</td></tr>`; }).join('')}</table>`); }
   }
-  H.push(`<div style="margin-top:12px;font-size:11.5px;color:#555;line-height:1.5;">Internal = waiting caused inside packaging or its own supplies (machine / equipment, materials, labour, cleaning, QA) plus changeovers. Side machines (Fajita, Cutlet, Slicer, Vacuum Sealer): pauses for a reason packaging can act on — breakdown, cleaning, staff shortage, blade / bag-film change, training — are included; waiting for meat, product or trimmers is upstream and left out. "Internal waiting" covers the Variovacs and Manual only, so it matches the Weekly Summary. Waiting caused by MAREL, trimmers and other departments is in the Upstream Impact Summary. Breaks, planned stops and no-work time are not delays and are left out.</div>`);
+  H.push(`<div style="margin-top:12px;font-size:11.5px;color:#555;line-height:1.5;">Internal = waiting caused inside packaging or its own supplies (machine / equipment, materials, labour, cleaning, QA) plus changeovers. Side machines (Fajita, Cutlet, Slicer, Vacuum Sealer): pauses for a reason packaging can act on — breakdown, cleaning, staff shortage, blade / bag-film change — are included; waiting for meat, product or trimmers is upstream and left out; training is planned and left out. "Internal waiting" covers the Variovacs and Manual only, so it matches the Weekly Summary. Waiting caused by MAREL, trimmers and other departments is in the Upstream Impact Summary. Breaks, planned stops and no-work time are not delays and are left out.</div>`);
   H.push(`<div style="border-top:1px solid #ddd;margin-top:14px;padding-top:8px;font-size:10px;color:#999;display:flex;justify-content:space-between;gap:10px;"><span>Internal Delay Report — ${span}</span><span>${PREPARED_BY}</span></div></div>`);
   return H.join(''); }
 function renderInternalView(){
