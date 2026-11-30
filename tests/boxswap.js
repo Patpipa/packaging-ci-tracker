@@ -10,12 +10,12 @@ const { chromium } = require('playwright'); const fs=require('fs'); const path=r
     H.at('13:00'); await st('Variovac 1',['Mandy','Harpreet'],'603630','Earls Sirloin'); await st('Manual Pack',['Sandeep'],'605201','Stew Trim');
     // 1:30 — Plain #3 runs out; V1 has packed 20 so far, V2 / Manual skipped
     H.at('13:30'); openBoxes(); render(); Object.assign(boxEdit.swap,{out:'s3-plain', used:'s3-buckhead', reason:'__other', note:'order not in yet'}); render(); ok('otherBox', !!document.querySelector('input[placeholder="Type the reason"]'));
-    ok('soFarList', /Running now in Steak #3 · Plain/i.test(document.body.innerText) && /V1 · 603630/.test(document.body.innerText) && /V2 · 605201/.test(document.body.innerText));
+    ok('soFarList', /Running now in Steak #10 · Plain/i.test(document.body.innerText) && /V1 · 603630/.test(document.body.innerText) && /V2 · 605201/.test(document.body.innerText));
     boxEdit.swap.soFar['Variovac 1'] = '20'; await addBoxSwap();
     const sw = (dayLogFor(T).boxSwaps||[])[0]; ok('swapSaved', sw && sw.from==='13:30' && !sw.to && sw.split['Variovac 1|13:00'].soFar===20, sw);
     Object.assign(boxEdit.swap,{out:'s3-plain', used:'s3-buckhead', from:'14:00'}); await addBoxSwap(); ok('noDouble', dayLogFor(T).boxSwaps.length===1);
     // Finish card on Manual asks for the split; typed 6
-    H.at('14:00'); Router.go('live'); openFinishSetup('Manual Pack'); render(); ok('finishAsk', /Ran out of Steak #3 · Plain at 1:30 PM during this run/i.test(document.body.innerText)); liveFinishSetup.weight='200'; liveFinishSetup.quantity='10'; liveFinishSetup.boxUsed='6'; await confirmFinishProduct(); await H.sync();
+    H.at('14:00'); Router.go('live'); openFinishSetup('Manual Pack'); render(); ok('finishAsk', /Ran out of Steak #10 · Plain at 1:30 PM during this run/i.test(document.body.innerText)); liveFinishSetup.weight='200'; liveFinishSetup.quantity='10'; liveFinishSetup.boxUsed='6'; await confirmFinishProduct(); await H.sync();
     await H.fin('Variovac 2', 600, 30);                       // 12:00–14:00, no number → 30 × 30/120 = 7.5 → 8 est.
     H.at('14:30'); await H.fin('Variovac 1', 1200, 60);      // 20 so far → 40 in Buckhead
     H.at('14:00'); await st('Variovac 3',['Sandeep','Mohamad'],'605201','Stew Trim'); H.at('15:00'); await H.fin('Variovac 3', 500, 25); // all inside → 25
@@ -26,10 +26,10 @@ const { chromium } = require('playwright'); const fs=require('fs'); const path=r
     // summary: 603630 typed 72 (runs 70) → 72 × 40/70 = 41 est.; 601111 summary only → needs a split → 5
     openBoxes(); Object.assign(boxEdit.add,{code:'603630',qty:'72'}); boxAddCheck(); await boxAddDo('603630',72,'replace');
     ok('typedSplit', L('603630').swap.moved===41 && L('603630').swap.est, L('603630').swap);
-    Object.assign(boxEdit.add,{code:'601111',qty:'12'}); boxAddCheck(); await boxAddDo('601111',12,'new'); ok('needs', L('601111').swap.needs && /tap to say how many went in Steak #3 · Buckhead/i.test(document.body.innerText));
+    Object.assign(boxEdit.add,{code:'601111',qty:'12'}); boxAddCheck(); await boxAddDo('601111',12,'new'); ok('needs', L('601111').swap.needs && /tap to say how many went in Steak #10 · Buckhead/i.test(document.body.innerText));
     boxOpen('601111'); boxEdit.swapVal='5'; await boxSetSwapUsed('601111', 12); ok('split5', L('601111').swap.moved===5 && !L('601111').swap.needs);
     const x = boxDay(T); o.fin = x.fin; o.ip = x.auto.inPlace; ok('totals', x.fin['s3-plain']===64 && x.fin['s3-buckhead']===85 && x.total===149 && x.auto.inPlace['s3-buckhead']===85, [x.fin, x.total]);
-    render(); ok('pageFlags', /→ 41 in Steak #3 · Buckhead \(ran out of Steak #3 · Plain\) · est\./.test(document.body.innerText) && /incl\. 85 used in place/.test(document.body.innerText) && /1:30 PM – 3:30 PM/.test(document.body.innerText));
+    render(); ok('pageFlags', /→ 41 in Steak #10 · Buckhead \(ran out of Steak #10 · Plain\) · est\./.test(document.body.innerText) && /incl\. 85 used in place/.test(document.body.innerText) && /1:30 PM – 3:30 PM/.test(document.body.innerText));
     const txt = H.txt(boxReportHTML(T,T,true)); o.rep = txt.slice(txt.search(/Box swaps/i), txt.search(/Box swaps/i)+700);
     ok('report', /incl\. 85 used in place of another box/.test(txt) && /estimated/.test(txt) && /packed in a different box than usual/.test(txt) && /order not in yet/.test(txt) && !/Mandy|Harpreet|Stanley|Winston|Sandeep|Mohamad/.test(txt));
     // v205.100: reason from the list; cancel with ✕ leaves nothing behind

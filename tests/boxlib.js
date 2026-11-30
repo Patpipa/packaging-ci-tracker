@@ -10,7 +10,7 @@ const { chromium } = require('playwright'); const fs=require('fs');
     // ask once on finish
     Router.go('live'); H.at('08:00'); await H.start('Variovac 1',['Mandy','Harpreet']); Store.liveRuns['Variovac 1'].product='603630 Earls Sirloin'; Store.liveRuns['Variovac 1'].productId='603630';
     openFinishSetup('Variovac 1'); render(); o.ask = /What box is 603630/.test(document.body.innerText);
-    await setProductBox('603630','s3-buckhead'); o.askGone = !/What box is 603630/.test(document.body.innerText) && /Steak Box #3 · Buckhead/.test(document.body.innerText);
+    await setProductBox('603630','s3-buckhead'); o.askGone = !/What box is 603630/.test(document.body.innerText) && /Steak Box #10 · Buckhead/.test(document.body.innerText);
     H.at('10:00'); liveFinishSetup.weight='1000'; liveFinishSetup.quantity='44'; await confirmFinishProduct(); await H.sync();
     // edit keeps box
     editLibraryProduct(0); liveProductPicker.newTargetPLH='320'; await confirmAddProduct(); o.editKeeps = Store.productLibrary[0].box==='s3-buckhead' && Store.productLibrary[0].targetPLH===320;
@@ -18,7 +18,7 @@ const { chromium } = require('playwright'); const fs=require('fs');
     openProductPicker('library'); Object.assign(liveProductPicker,{newId:'604880',newName:'Fireriver Ribeye',newBox:'s3-fireriver'}); await confirmAddProduct();
     o.added = (Store.productLibrary.find(x=>x.id==='604880')||{}).box==='s3-fireriver';
     // PLH add-later form shows box
-    const rec = Store.records.find(r=>r.machine==='Variovac 1' && r.status==='RUNNING'); plhDataFormId=rec.id; Router.go('addPLHData'); render(); o.plhForm = /Box: Steak Box #3 · Buckhead/.test(document.body.innerText);
+    const rec = Store.records.find(r=>r.machine==='Variovac 1' && r.status==='RUNNING'); plhDataFormId=rec.id; Router.go('addPLHData'); render(); o.plhForm = /Box: Steak Box #10 · Buckhead/.test(document.body.innerText);
     // persisted to cloud doc
     const doc = await Store.db.collection('tracker').doc('productLibrary').get(); const saved = JSON.parse(doc.data().data); o.cloud = saved.filter(x=>x.box).length===3;
     o.numbersSame = rec.plh.weightLbs===1000 && rec.plh.quantity===44;
