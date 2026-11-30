@@ -242,7 +242,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.105 - 2026-11-30 (Box name corrected: Steak Box #3 → Steak Box #10 — name only, saved counts and product tags unchanged)';
+const APP_VERSION = 'v205.106 - 2026-11-30 (Runs with no product: Finish card asks to pick it even when not measured; Boxes page shows No product picked with the run and a button to pick it; a line with no code can be removed)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -5777,6 +5777,11 @@ async function applyPickedProduct(display, id){
     Store.liveRuns[p.machine].product = display;
     Store.liveRuns[p.machine].productId = id||'';
     await Store.saveLiveRuns();
+  } else if(p.target==='boxRun'){ // v205.106: product picked for a finished run from the Boxes page
+    await Store.refreshRecords();
+    const idx = Store.records.findIndex(rec=>rec.id===p.machine);
+    if(idx>-1){ const old = Store.records[idx], rec = {...old, product: display, plh: {...(old.plh||{}), product: display, productId: id||''}};
+      Store.records[idx] = rec; logChange(rec.date, 'edit', old, rec); await Store.saveRecords(); toast(`${shortM(rec.machine)} ${fmtTime12(rec.startTime)}: ${display}`); }
   } else if(p.target==='addPLHData'){
     await Store.refreshRecords();
     const idx = Store.records.findIndex(rec=>rec.id===p.machine);
@@ -6246,7 +6251,8 @@ function renderLiveFinishCard(live){
   return `<div class="live-card running">
     <h3 style="font-family:'Oswald';font-size:16px;margin-bottom:14px;">Finish Run — ${s.machine}</h3>
     <div class="field"><label>Product</label>
-      <button class="btn btn-secondary" style="justify-content:flex-start;" onclick="openProductPicker('active','${s.machine}')">${live.product ? escapeHtml(live.product) : 'No product selected yet'}</button>
+      <button class="btn btn-secondary" style="justify-content:flex-start;${live.product?'':'border-color:var(--amber);color:var(--amber);'}" onclick="openProductPicker('active','${s.machine}')">${live.product ? escapeHtml(live.product) : '📋 No product picked — tap to pick'}</button>
+      ${live.product ? '' : `<div style="font-size:11.5px;color:var(--amber);margin-top:5px;">Pick it even when not measured — the box count and the end-of-day summary check match runs by product code.</div>`}
     </div>
     <div style="font-size:11.5px;color:var(--muted);margin:-6px 0 12px;">${target && target.targetPLH ? `Target ${target.targetPLH} PLH` : 'No target set for this product'}</div>
     ${boxAskHTML(target)}
@@ -8513,7 +8519,7 @@ function boxRunLines(date){ const L = {}; let runs = 0, withQty = 0;
 /* every code for the day, with the number used */
 function boxLines(date){ const d = dayLogFor(date) || {}, C = ((d.boxes||{}).codes) || {}, R = boxRunLines(date), out = {};
   Object.entries(R.L).forEach(([k,l])=>{ out[k] = {...l}; });
-  Object.entries(C).forEach(([k,c])=>{ out[k] = out[k] || {code:k, name:'', runsQty:0, runs:[]}; out[k].sum = c; });
+  Object.entries(C).forEach(([k,c])=>{ const noCode = k.startsWith('~'); out[k] = out[k] || {code: noCode ? '' : k, name: noCode ? k.slice(1) : '', runsQty:0, runs:[]}; out[k].sum = c; }); // v205.106: a line saved for a run with no product keeps no code (was showing "~")
   const SW = boxSwapsFor(date);
   const lines = Object.values(out).map(l=>{ const it = boxProductOf(l.code), c = l.sum || {}, typed = c.qty!=null && c.qty!=='';
       const qty = typed ? (parseInt(c.qty,10)||0) : l.runsQty, box = it && it.box && BOX_TYPES.some(b=>b.key===it.box) ? it.box : '';
@@ -8569,7 +8575,7 @@ async function boxUseNumber(key){ const e = boxEdit, v = String(e.val||'').trim(
   const C = boxCodesOf(e.date); C[key] = {...(C[key]||{}), qty:n, checked:true}; e.open = null;
   logChange(e.date, 'edit', null, {status:'BOXES', machine:'', startTime:'', endTime:'', durationMin:0, reason:`Boxes ${key}: ${n} from the summary`}); await boxSaveDay(`${key}: ${n} boxes`); }
 async function boxBackToRuns(key){ const C = boxCodesOf(boxEdit.date); if(C[key]){ delete C[key].qty; C[key].checked = false; if(!C[key].added) delete C[key]; } boxEdit.open = null; await boxSaveDay('Back to the runs number'); }
-async function boxRemoveLine(key){ if(!confirm(`Remove ${key} from this day's box count?`)) return; const C = boxCodesOf(boxEdit.date); delete C[key]; boxEdit.open = null; await boxSaveDay('Removed'); }
+async function boxRemoveLine(key){ if(!confirm(`Remove ${String(key).startsWith('~') ? 'this line' : key} from this day's box count?`)) return; const C = boxCodesOf(boxEdit.date); delete C[key]; boxEdit.open = null; await boxSaveDay('Removed'); }
 async function boxPickLineBox(code, k){ if(!k) return; await setProductBox(code, k); }
 /* ＋ Add a code from the summary — warns before anything is counted twice */
 function boxAddCheck(){ const e = boxEdit, a = e.add, code = String(a.code||'').trim(), q = String(a.qty||'').trim(), n = Number(q);
@@ -8591,22 +8597,24 @@ async function boxAddNewProduct(){ const e = boxEdit, a = e.add, code = String(a
   await boxAddDo(code, n, 'new'); }
 function boxLineHTML(l){ const e = boxEdit, k = boxJs(l.key), open = e.open===l.key;
   const tag = l.typed ? (l.runs.length ? `<span class="pill" style="background:#4FB3C222;color:#4FB3C2;">summary · runs ${l.runsQty}</span>` : `<span class="pill" style="background:#4FB3C222;color:#4FB3C2;">summary only</span>`) : l.runsQty ? `<span class="pill" style="background:#3FA35B22;color:#3FA35B;">from runs</span>` : `<span class="pill" style="background:#E0A03022;color:var(--amber);">no QTY in run</span>`;
-  const sub = l.box ? `${escapeHtml(boxShort(l.box))}` : `<span style="color:var(--wait);">Box not set — tap to pick</span>`;
+  const noProd = !l.code && !l.name; // v205.106: a run finished with no product picked
+  const sub = noProd ? `<span style="color:var(--amber);">No product picked${l.runs.length ? ' · '+l.runs.map(r=>`${escapeHtml(shortM(r.machine))} ${fmtTime12(r.start)}–${fmtTime12(r.end)}`).join(', ') : ''} — tap to pick</span>` : l.box ? `${escapeHtml(boxShort(l.box))}` : `<span style="color:var(--wait);">Box not set — tap to pick</span>`;
   const nruns = l.runs.length ? ` · ${l.runs.length} run${l.runs.length===1?'':'s'}` : (l.added ? ' · added from summary' : '');
   const swl = l.swap ? (l.swap.needs ? `<div style="font-size:11.5px;color:var(--amber);margin-top:3px;">⚠ Ran out of ${escapeHtml(boxShort(l.swap.out))} at ${fmtTime12(l.swap.from)} — tap to say how many went in ${escapeHtml(boxShort(l.swap.used))}</div>` : l.swap.moved ? `<div style="font-size:11.5px;color:var(--amber);margin-top:3px;">→ ${l.swap.moved} in ${escapeHtml(boxShort(l.swap.used))} (ran out of ${escapeHtml(boxShort(l.swap.out))})${l.swap.est?' · est.':''}</div>` : '') : '';
   let panel = '';
   if(open){ const rl = l.runs.map(r=>`${shortM(r.machine)} ${fmtTime12 ? fmtTime12(r.start) : r.start}–${fmtTime12 ? fmtTime12(r.end) : r.end} · ${r.qty||'no QTY'}`).join(', ');
     panel = `<div style="padding:10px 2px 2px;" onclick="event.stopPropagation()">
       ${l.runs.length ? `<div class="cb-mut" style="font-size:12px;">Runs counted <b style="color:var(--text);">${l.runsQty}</b> (${escapeHtml(rl)})</div>` : `<div class="cb-mut" style="font-size:12px;">Not in today's runs — typed from the summary.</div>`}
+      ${noProd ? (l.runs.length ? l.runs.map(r=>`<button class="btn btn-secondary" style="margin-top:8px;padding:10px;border-color:var(--amber);" onclick="openProductPicker('boxRun','${r.rec.id}')">📋 Pick the product for ${escapeHtml(shortM(r.machine))} ${fmtTime12(r.start)}–${fmtTime12(r.end)}</button>`).join('') : `<div class="cb-mut" style="font-size:12px;margin-top:8px;">This line has no product code. Remove it, then add the boxes with ＋ Add a code from the summary using the product code.</div>`) : ''}
       ${!l.box && l.code ? `<div style="display:flex;gap:6px;align-items:center;margin-top:8px;"><span class="cb-mut" style="width:90px;font-size:12px;">Box</span>${boxSel('', `boxPickLineBox('${boxJs(l.code)}', this.value)`, 'Pick its box (saved to library)')}</div>` : ''}
       <div style="display:flex;gap:8px;align-items:center;margin-top:8px;"><span class="cb-mut" style="width:90px;font-size:12px;">Summary says</span><input type="number" inputmode="numeric" min="0" step="1" value="${escapeHtml(String(e.val||''))}" placeholder="0" oninput="boxEdit.val=this.value" style="width:110px;padding:10px;font-size:17px;font-weight:800;text-align:right;"></div>
       <button class="btn btn-primary" style="margin-top:8px;padding:11px;" onclick="boxUseNumber('${k}')">✓ Use this number · mark checked</button>
       ${l.swap ? `<div style="margin-top:10px;border:1px solid var(--amber);border-radius:9px;padding:9px;"><div style="font-size:12px;color:var(--amber);font-weight:700;">Ran out of ${escapeHtml(boxShort(l.swap.out))} ${fmtTime12(l.swap.from)}${l.swap.to?'–'+fmtTime12(l.swap.to):' on'}</div><div style="display:flex;gap:8px;align-items:center;margin-top:6px;"><span class="cb-mut" style="font-size:12px;flex:1;">How many of the ${l.qty} went in <b style="color:var(--text);">${escapeHtml(boxShort(l.swap.used))}</b>?</span><input type="number" inputmode="numeric" min="0" value="${l.swap.needs?'':l.swap.moved}" oninput="boxEdit.swapVal=this.value" style="width:80px;padding:9px;font-size:16px;text-align:right;"></div><button class="btn btn-secondary" style="margin-top:6px;padding:9px;" onclick="boxSetSwapUsed('${k}', ${l.qty})">✓ Save split</button>${l.swap.est?`<div class="cb-mut" style="font-size:11px;margin-top:4px;">${l.swap.moved} is an estimate — type the real number if you know it.</div>`:''}</div>` : ''}
       ${l.typed && l.runs.length ? `<button class="btn btn-secondary" style="margin-top:6px;padding:10px;" onclick="boxBackToRuns('${k}')">↺ Back to runs (${l.runsQty})</button>` : ''}
-      ${l.added ? `<button class="btn btn-secondary" style="margin-top:6px;padding:10px;color:var(--wait);" onclick="boxRemoveLine('${k}')">Remove this code</button>` : ''}</div>`; }
+      ${l.added || (noProd && !l.runs.length) ? `<button class="btn btn-secondary" style="margin-top:6px;padding:10px;color:var(--wait);" onclick="boxRemoveLine('${k}')">Remove this ${noProd?'line':'code'}</button>` : ''}</div>`; }
   return `<div style="border:1px solid ${open?'var(--amber)':!l.box?'var(--wait)':l.added?'#4FB3C2':'var(--line)'};border-radius:10px;padding:10px;margin-top:7px;background:var(--panel2);cursor:pointer;" onclick="boxOpen('${k}')">
     <div style="display:flex;gap:10px;align-items:center;"><div onclick="event.stopPropagation();boxToggle('${k}')" style="width:28px;height:28px;flex:0 0 auto;border-radius:7px;border:2px solid ${l.checked?'var(--run)':'var(--line)'};background:${l.checked?'var(--run)':'transparent'};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;">${l.checked?'✓':''}</div>
-    <div style="flex:1;min-width:0;"><div style="font-weight:700;font-size:13.5px;">${escapeHtml(l.code||'')} ${escapeHtml(l.name||'')}</div><div class="cb-mut" style="font-size:11px;">${sub}${nruns}</div>${swl}</div>
+    <div style="flex:1;min-width:0;"><div style="font-weight:700;font-size:13.5px;">${noProd ? 'No product picked' : `${escapeHtml(l.code||'')} ${escapeHtml(l.name||'')}`}</div><div class="cb-mut" style="font-size:11px;">${sub}${nruns}</div>${swl}</div>
     <div style="text-align:right;flex:0 0 auto;"><div style="font-size:19px;font-weight:800;">${l.qty}</div>${tag}</div></div>${panel}</div>`; }
 function boxAddHTML(){ const a = boxEdit.add, w = a.warn; let warn = '';
   if(w && w.kind==='runs') warn = `<div style="margin-top:8px;border:1px solid var(--amber);background:#3a2e14;border-radius:10px;padding:10px;font-size:12.5px;"><b style="color:var(--amber);">${escapeHtml(w.line.code)} ${escapeHtml(w.line.name)} is already counted — ${w.line.runsQty} from ${w.line.runs.length} run${w.line.runs.length===1?'':'s'}.</b><div class="cb-mut" style="margin-top:3px;">Adding it again would count it twice.</div>
