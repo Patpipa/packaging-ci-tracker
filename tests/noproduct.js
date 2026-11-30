@@ -15,7 +15,7 @@ const { chromium } = require('playwright'); const fs=require('fs'); const path=r
     const L1 = boxAuto(T).lines; ok('nowCode', L1.length===1 && L1[0].code==='401542' && L1[0].box==='s3-plain', L1.map(l=>l.code));
     const rec = Store.records.find(r=>r.id===rid); ok('recSaved', rec.product==='401542 BACON SLAB SMKD RBX' && rec.plh.productId==='401542' && rec.plh.notMeasured===true);
     // an orphan "~" line typed earlier → can be removed
-    const C = boxCodesOf(T); C['~'] = {qty:1, checked:true}; await Store.saveDayLog(); openBoxes(); render(); const L2 = boxAuto(T).lines.find(l=>l.key==='~'); ok('orphanShown', L2 && L2.qty===1);
-    boxOpen('~'); ok('orphanRemoveBtn', /Remove this line/i.test(document.body.innerText), [boxEdit.open, document.body.innerText.slice(0, 400), Router.current||location.hash]); await boxRemoveLine('~'); ok('orphanGone', !boxAuto(T).lines.some(l=>l.key==='~'));
+    const C = boxCodesOf(T); C['~'] = {qty:1, checked:true}; await Store.saveDayLog(); openBoxes(); render(); const L2 = boxAuto(T).lines.find(l=>l.key==='~'); ok('orphanShown', L2 && L2.orphan && L2.orphanQty===1 && L2.qty===0); // v205.107: its run now has a product → not counted twice
+    boxOpen('~'); ok('orphanRemoveBtn', /Remove — the run is counted under its new product/i.test(document.body.innerText), [boxEdit.open, document.body.innerText.slice(0, 400), Router.current||location.hash]); await boxRemoveLine('~'); ok('orphanGone', !boxAuto(T).lines.some(l=>l.key==='~'));
     return {bad, o_dbg1}; });
   console.log(JSON.stringify(R)); console.log(errs.join('|')||'no page errors'); console.log(!R.bad.length && !errs.length ? 'PASS':'FAIL'); await b.close(); })();

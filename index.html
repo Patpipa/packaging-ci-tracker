@@ -242,7 +242,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.106 - 2026-11-30 (Runs with no product: Finish card asks to pick it even when not measured; Boxes page shows No product picked with the run and a button to pick it; a line with no code can be removed)';
+const APP_VERSION = 'v205.107 - 2026-11-30 (Boxes page follows History edits: a ticked number that matched the runs follows them; a code whose run was changed to another product is no longer counted twice)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -8521,8 +8521,15 @@ function boxLines(date){ const d = dayLogFor(date) || {}, C = ((d.boxes||{}).cod
   Object.entries(R.L).forEach(([k,l])=>{ out[k] = {...l}; });
   Object.entries(C).forEach(([k,c])=>{ const noCode = k.startsWith('~'); out[k] = out[k] || {code: noCode ? '' : k, name: noCode ? k.slice(1) : '', runsQty:0, runs:[]}; out[k].sum = c; }); // v205.106: a line saved for a run with no product keeps no code (was showing "~")
   const SW = boxSwapsFor(date);
-  const lines = Object.values(out).map(l=>{ const it = boxProductOf(l.code), c = l.sum || {}, typed = c.qty!=null && c.qty!=='';
-      const qty = typed ? (parseInt(c.qty,10)||0) : l.runsQty, box = it && it.box && BOX_TYPES.some(b=>b.key===it.box) ? it.box : '';
+  const lines = Object.values(out).map(l=>{ const it = boxProductOf(l.code), c = l.sum || {}, typedRaw = c.qty!=null && c.qty!=='';
+      /* v205.107: History edits reach the box count.
+         • a number that only confirmed the runs (same as the runs then) follows the runs when a run is edited later
+         • a code whose runs were all changed to another product / deleted in History is not counted again (was: counted twice) */
+      const orphan = typedRaw && !c.added && !l.runs.length;
+      const follow = typedRaw && !orphan && c.runsAt!=null && (parseInt(c.qty,10)||0)===c.runsAt && l.runsQty!==c.runsAt;
+      const typed = typedRaw && !orphan && !follow;
+      const runsChangedFrom = follow ? c.runsAt : (!typedRaw && c.checked && c.checkedRuns!=null && l.runsQty!==c.checkedRuns ? c.checkedRuns : null);
+      const qty = orphan ? 0 : typed ? (parseInt(c.qty,10)||0) : l.runsQty, box = it && it.box && BOX_TYPES.some(b=>b.key===it.box) ? it.box : '';
       /* v205.97: boxes counted in the other box because this product's box ran out */
       const sw = box ? SW.find(s=>s.out===box) : null; let moved = 0, est = false, needs = false;
       if(sw){ let runMoved = 0, runEst = false; l.runs.forEach(rr=>{ const mv = runSwapMoved(rr.rec, rr.qty, sw); runMoved += mv.qty; runEst = runEst || mv.est; });
@@ -8530,9 +8537,9 @@ function boxLines(date){ const d = dayLogFor(date) || {}, C = ((d.boxes||{}).cod
         else if(!typed){ moved = runMoved; est = runEst; }
         else if(l.runsQty>0){ moved = Math.min(qty, Math.round(qty*runMoved/l.runsQty)); est = runMoved>0 && (runEst || qty!==l.runsQty); }
         else { needs = true; } }
-      return {key: l.code || ('~'+l.name), code: l.code, name: (it && it.name) || l.name || '', box, runsQty: l.runsQty, runs: l.runs, typed, qty, checked: !!c.checked, added: !!c.added, inLib: !!it,
+      return {key: l.code || ('~'+l.name), code: l.code, name: (it && it.name) || l.name || '', box, runsQty: l.runsQty, runs: l.runs, typed, qty, checked: !!c.checked && runsChangedFrom==null && !orphan, added: !!c.added, inLib: !!it, orphan, orphanQty: orphan ? (parseInt(c.qty,10)||0) : 0, runsChangedFrom,
         swap: sw ? {id: sw.id, out: sw.out, used: sw.used, from: sw.from, to: sw.to||null, moved, est, needs} : null}; })
-    .filter(l=>l.qty>0 || l.runs.length || l.typed)
+    .filter(l=>l.qty>0 || l.runs.length || l.typed || l.orphan)
     .sort((a,b)=> String(a.code||'z'+a.name).localeCompare(String(b.code||'z'+b.name)));
   return {lines, runs: R.runs, withQty: R.withQty}; }
 function boxAuto(date){ const X = boxLines(date), by = {}, unset = {}, swapsDone = [];
@@ -8565,15 +8572,21 @@ const boxShort = k=>boxName(k).replace('Steak Box','Steak').replace('Trim Box','
 const boxJs = k=>String(k).replace(/\\/g,'\\\\').replace(/'/g,"\\'");
 function boxCodesOf(date){ const d = ensureDayLog(date); d.boxes = d.boxes || {}; d.boxes.codes = d.boxes.codes || {}; return d.boxes.codes; }
 async function boxSaveDay(msg){ const ok = await Store.saveDayLog(); if(ok && msg) toast(msg); render(); return ok; }
-async function boxToggle(key){ const e = boxEdit, C = boxCodesOf(e.date); C[key] = C[key] || {}; C[key].checked = !C[key].checked; if(!C[key].checked && C[key].qty==null && !C[key].added) delete C[key]; await boxSaveDay(); }
+async function boxToggle(key){ const e = boxEdit, C = boxCodesOf(e.date); C[key] = C[key] || {}; const L = boxAuto(e.date).lines.find(x=>x.key===key);
+  const wasShownChecked = !!(L && L.checked); C[key].checked = !wasShownChecked; if(C[key].checked){ const r = boxRunsNow(key); if(r!=null) C[key].checkedRuns = r; if(L && L.runsChangedFrom!=null && C[key].runsAt!=null){ delete C[key].qty; delete C[key].runsAt; } } if(!C[key].checked && C[key].qty==null && !C[key].added) delete C[key]; await boxSaveDay(); }
 async function boxSetSwapUsed(key, max){ const v = String(boxEdit.swapVal!=null ? boxEdit.swapVal : '').trim(), n = Number(v);
   if(v==='' || !Number.isInteger(n) || n<0 || n>max){ toast(`A number from 0 to ${max}`); return; }
   const C = boxCodesOf(boxEdit.date); C[key] = {...(C[key]||{}), swapUsed:n}; boxEdit.swapVal = null; boxEdit.open = null; await boxSaveDay('Split saved'); }
 function boxOpen(key){ boxEdit.swapVal = null; boxEdit.open = boxEdit.open===key ? null : key; const l = boxAuto(boxEdit.date).lines.find(x=>x.key===key); boxEdit.val = l ? String(l.typed ? l.qty : (l.runsQty || '')) : ''; render(); }
+function boxRunsNow(key){ const l = boxAuto(boxEdit.date).lines.find(x=>x.key===key); return l && l.runs.length ? l.runsQty : null; }
+function boxSetNumber(C, key, n, extra){ const r = boxRunsNow(key), cur = {...(C[key]||{}), ...(extra||{})};
+  if(r!=null && n===r && !cur.added){ delete cur.qty; delete cur.runsAt; C[key] = {...cur, checked:true, checkedRuns:r}; } // same as the runs → just a tick, keeps following the runs
+  else C[key] = {...cur, qty:n, checked:true, ...(r!=null ? {runsAt:r} : {})}; }
 async function boxUseNumber(key){ const e = boxEdit, v = String(e.val||'').trim(), n = Number(v);
   if(v==='' || !Number.isInteger(n) || n<0 || n>5000){ toast('Type the summary number: 0 – 5000'); return; }
-  const C = boxCodesOf(e.date); C[key] = {...(C[key]||{}), qty:n, checked:true}; e.open = null;
+  const C = boxCodesOf(e.date); boxSetNumber(C, key, n); e.open = null;
   logChange(e.date, 'edit', null, {status:'BOXES', machine:'', startTime:'', endTime:'', durationMin:0, reason:`Boxes ${key}: ${n} from the summary`}); await boxSaveDay(`${key}: ${n} boxes`); }
+async function boxKeepOrphan(key){ const C = boxCodesOf(boxEdit.date); if(C[key]){ C[key].added = true; C[key].checked = true; } boxEdit.open = null; await boxSaveDay('Kept as a summary number'); }
 async function boxBackToRuns(key){ const C = boxCodesOf(boxEdit.date); if(C[key]){ delete C[key].qty; C[key].checked = false; if(!C[key].added) delete C[key]; } boxEdit.open = null; await boxSaveDay('Back to the runs number'); }
 async function boxRemoveLine(key){ if(!confirm(`Remove ${String(key).startsWith('~') ? 'this line' : key} from this day's box count?`)) return; const C = boxCodesOf(boxEdit.date); delete C[key]; boxEdit.open = null; await boxSaveDay('Removed'); }
 async function boxPickLineBox(code, k){ if(!k) return; await setProductBox(code, k); }
@@ -8582,16 +8595,18 @@ function boxAddCheck(){ const e = boxEdit, a = e.add, code = String(a.code||'').
   if(!/^\d{4,8}$/.test(code)){ toast('Type the product code — numbers only'); return; }
   if(q==='' || !Number.isInteger(n) || n<1 || n>5000){ toast('QTY: 1 – 5000'); return; }
   const L = boxAuto(e.date).lines.find(l=>l.code===code);
+  if(L && L.orphan){ boxAddDo(code, n, 'new'); return; } // v205.107: a code left behind by a History edit — the summary number replaces it
   if(L){ a.warn = {kind: L.typed ? (L.runs.length ? 'typedRuns' : 'typed') : 'runs', line:L, n}; render(); return; }
   if(!boxProductOf(code)){ a.warn = {kind:'new', n}; render(); return; }
   boxAddDo(code, n, 'new'); }
 async function boxAddDo(code, n, how){ const e = boxEdit, C = boxCodesOf(e.date), cur = C[code] || {};
-  if(how==='add'){ const L = boxAuto(e.date).lines.find(l=>l.code===code); C[code] = {...cur, qty: (L ? L.qty : 0) + n, checked:true}; }
-  else if(how==='replace'){ C[code] = {...cur, qty:n, checked:true}; }
+  if(how==='add'){ const L = boxAuto(e.date).lines.find(l=>l.code===code); const r = boxRunsNow(code); C[code] = {...cur, qty: (L ? L.qty : 0) + n, checked:true, ...(r!=null ? {runsAt:r} : {})}; }
+  else if(how==='replace'){ boxSetNumber(C, code, n); }
   else { C[code] = {qty:n, checked:true, added:true}; }
   e.add = {code:'', qty:'', name:'', box:'', warn:null};
-  logChange(e.date, 'edit', null, {status:'BOXES', machine:'', startTime:'', endTime:'', durationMin:0, reason:`Boxes ${code}: ${C[code].qty} from the summary`});
-  await boxSaveDay(`${code}: ${C[code].qty} boxes`); setTimeout(()=>{ const el = document.getElementById('boxAddCode'); if(el) el.focus(); }, 60); }
+  const shown = C[code].qty!=null ? C[code].qty : n;
+  logChange(e.date, 'edit', null, {status:'BOXES', machine:'', startTime:'', endTime:'', durationMin:0, reason:`Boxes ${code}: ${shown} from the summary`});
+  await boxSaveDay(`${code}: ${shown} boxes`); setTimeout(()=>{ const el = document.getElementById('boxAddCode'); if(el) el.focus(); }, 60); }
 async function boxAddNewProduct(){ const e = boxEdit, a = e.add, code = String(a.code).trim(), n = a.warn.n, name = String(a.name||'').trim() || code;
   if(!boxProductOf(code)){ Store.productLibrary.push({id:code, name, category:'', targetPLH:null, ...(a.box ? {box:a.box} : {})}); await Store.saveProductLibrary(); }
   await boxAddDo(code, n, 'new'); }
@@ -8600,10 +8615,15 @@ function boxLineHTML(l){ const e = boxEdit, k = boxJs(l.key), open = e.open===l.
   const noProd = !l.code && !l.name; // v205.106: a run finished with no product picked
   const sub = noProd ? `<span style="color:var(--amber);">No product picked${l.runs.length ? ' · '+l.runs.map(r=>`${escapeHtml(shortM(r.machine))} ${fmtTime12(r.start)}–${fmtTime12(r.end)}`).join(', ') : ''} — tap to pick</span>` : l.box ? `${escapeHtml(boxShort(l.box))}` : `<span style="color:var(--wait);">Box not set — tap to pick</span>`;
   const nruns = l.runs.length ? ` · ${l.runs.length} run${l.runs.length===1?'':'s'}` : (l.added ? ' · added from summary' : '');
+  const hist = l.orphan ? `<div style="font-size:11.5px;color:var(--wait);margin-top:3px;">Its run was changed or removed in History — ${l.orphanQty} not counted (no double count). Tap to remove or keep.</div>`
+    : l.runsChangedFrom!=null ? `<div style="font-size:11.5px;color:var(--amber);margin-top:3px;">Changed in History since you checked (was ${l.runsChangedFrom}) — now ${l.qty}. Tick again to confirm.</div>` : '';
   const swl = l.swap ? (l.swap.needs ? `<div style="font-size:11.5px;color:var(--amber);margin-top:3px;">⚠ Ran out of ${escapeHtml(boxShort(l.swap.out))} at ${fmtTime12(l.swap.from)} — tap to say how many went in ${escapeHtml(boxShort(l.swap.used))}</div>` : l.swap.moved ? `<div style="font-size:11.5px;color:var(--amber);margin-top:3px;">→ ${l.swap.moved} in ${escapeHtml(boxShort(l.swap.used))} (ran out of ${escapeHtml(boxShort(l.swap.out))})${l.swap.est?' · est.':''}</div>` : '') : '';
   let panel = '';
   if(open){ const rl = l.runs.map(r=>`${shortM(r.machine)} ${fmtTime12 ? fmtTime12(r.start) : r.start}–${fmtTime12 ? fmtTime12(r.end) : r.end} · ${r.qty||'no QTY'}`).join(', ');
-    panel = `<div style="padding:10px 2px 2px;" onclick="event.stopPropagation()">
+    if(l.orphan) panel = `<div style="padding:10px 2px 2px;" onclick="event.stopPropagation()"><div class="cb-mut" style="font-size:12px;">You saved ${l.orphanQty} for this code, but no run has this product any more (it was changed or deleted in History), so it's not counted.</div>
+      <button class="btn btn-secondary" style="margin-top:8px;padding:10px;color:var(--wait);" onclick="boxRemoveLine('${k}')">Remove — the run is counted under its new product</button>
+      <button class="btn btn-secondary" style="margin-top:6px;padding:10px;" onclick="boxKeepOrphan('${k}')">Keep ${l.orphanQty} — the summary really has this code</button></div>`;
+    else panel = `<div style="padding:10px 2px 2px;" onclick="event.stopPropagation()">
       ${l.runs.length ? `<div class="cb-mut" style="font-size:12px;">Runs counted <b style="color:var(--text);">${l.runsQty}</b> (${escapeHtml(rl)})</div>` : `<div class="cb-mut" style="font-size:12px;">Not in today's runs — typed from the summary.</div>`}
       ${noProd ? (l.runs.length ? l.runs.map(r=>`<button class="btn btn-secondary" style="margin-top:8px;padding:10px;border-color:var(--amber);" onclick="openProductPicker('boxRun','${r.rec.id}')">📋 Pick the product for ${escapeHtml(shortM(r.machine))} ${fmtTime12(r.start)}–${fmtTime12(r.end)}</button>`).join('') : `<div class="cb-mut" style="font-size:12px;margin-top:8px;">This line has no product code. Remove it, then add the boxes with ＋ Add a code from the summary using the product code.</div>`) : ''}
       ${!l.box && l.code ? `<div style="display:flex;gap:6px;align-items:center;margin-top:8px;"><span class="cb-mut" style="width:90px;font-size:12px;">Box</span>${boxSel('', `boxPickLineBox('${boxJs(l.code)}', this.value)`, 'Pick its box (saved to library)')}</div>` : ''}
@@ -8614,7 +8634,7 @@ function boxLineHTML(l){ const e = boxEdit, k = boxJs(l.key), open = e.open===l.
       ${l.added || (noProd && !l.runs.length) ? `<button class="btn btn-secondary" style="margin-top:6px;padding:10px;color:var(--wait);" onclick="boxRemoveLine('${k}')">Remove this ${noProd?'line':'code'}</button>` : ''}</div>`; }
   return `<div style="border:1px solid ${open?'var(--amber)':!l.box?'var(--wait)':l.added?'#4FB3C2':'var(--line)'};border-radius:10px;padding:10px;margin-top:7px;background:var(--panel2);cursor:pointer;" onclick="boxOpen('${k}')">
     <div style="display:flex;gap:10px;align-items:center;"><div onclick="event.stopPropagation();boxToggle('${k}')" style="width:28px;height:28px;flex:0 0 auto;border-radius:7px;border:2px solid ${l.checked?'var(--run)':'var(--line)'};background:${l.checked?'var(--run)':'transparent'};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;">${l.checked?'✓':''}</div>
-    <div style="flex:1;min-width:0;"><div style="font-weight:700;font-size:13.5px;">${noProd ? 'No product picked' : `${escapeHtml(l.code||'')} ${escapeHtml(l.name||'')}`}</div><div class="cb-mut" style="font-size:11px;">${sub}${nruns}</div>${swl}</div>
+    <div style="flex:1;min-width:0;"><div style="font-weight:700;font-size:13.5px;">${noProd ? 'No product picked' : `${escapeHtml(l.code||'')} ${escapeHtml(l.name||'')}`}</div><div class="cb-mut" style="font-size:11px;">${sub}${nruns}</div>${swl}${hist}</div>
     <div style="text-align:right;flex:0 0 auto;"><div style="font-size:19px;font-weight:800;">${l.qty}</div>${tag}</div></div>${panel}</div>`; }
 function boxAddHTML(){ const a = boxEdit.add, w = a.warn; let warn = '';
   if(w && w.kind==='runs') warn = `<div style="margin-top:8px;border:1px solid var(--amber);background:#3a2e14;border-radius:10px;padding:10px;font-size:12.5px;"><b style="color:var(--amber);">${escapeHtml(w.line.code)} ${escapeHtml(w.line.name)} is already counted — ${w.line.runsQty} from ${w.line.runs.length} run${w.line.runs.length===1?'':'s'}.</b><div class="cb-mut" style="margin-top:3px;">Adding it again would count it twice.</div>
