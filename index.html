@@ -242,7 +242,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.107 - 2026-11-30 (Boxes page follows History edits: a ticked number that matched the runs follows them; a code whose run was changed to another product is no longer counted twice)';
+const APP_VERSION = 'v205.108 - 2026-12-14 (Edit break times — fix a crew break started or ended late: Crew Hours, every line on the break, labour and PLH follow; any day)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -883,7 +883,7 @@ function mapTab(v){ if(v==='new'||v==='newRecordDetail') return 'history'; /* v1
 function render(){
   try{ applyPaidBreakRule(Store.records); }catch(e){ console.error(e); }
   const m = document.getElementById('main');
-  const titles = {dashboard:'Dashboard', new:'New Record', history:'History', reports:'Daily Reports', reportView:'Daily Report', weekly:'Weekly Summary', endShift:'End Shift', settings:'Settings', live:'Live Floor', plhLog:'Production Log', products:'Product Library', boxes:'Boxes Used', boxReport:'Box Usage', addPLHData:'Add PLH Data', downtimeAnalysis:'Downtime Analysis', upstreamImpact:'Upstream Impact'};
+  const titles = {dashboard:'Dashboard', new:'New Record', history:'History', reports:'Daily Reports', reportView:'Daily Report', weekly:'Weekly Summary', endShift:'End Shift', settings:'Settings', live:'Live Floor', plhLog:'Production Log', products:'Product Library', boxes:'Boxes Used', breaks:'Break Times', boxReport:'Box Usage', addPLHData:'Add PLH Data', downtimeAnalysis:'Downtime Analysis', upstreamImpact:'Upstream Impact'};
   document.getElementById('pageTitle').textContent = (Router.current==='new' && draft && draft._editId) ? 'Edit Record' : (Router.current==='addPLHData' && (Store.records.find(x=>x.id===plhDataFormId)||{}).side) ? 'Side Machine Output' : (titles[Router.current] || 'CI Tracker');
   updateClock();
   let html = '';
@@ -905,6 +905,7 @@ function render(){
     case 'internalDelay': html += renderInternalView(); break;
     case 'boxReport': html += renderBoxReportView(); break;
     case 'boxes': html += renderBoxesView(); break;
+    case 'breaks': html += renderBreakEditView(); break;
     case 'addPLHData': html += renderAddPLHDataForm(); break;
     case 'live': html += renderLive(); break;
     case 'crew': html += renderCrewTab(); break;
@@ -4417,9 +4418,11 @@ async function removeCrewMove(n, i){ const T = todayStr(), d = dayLogFor(T); if(
   await Store.saveDayLog(); toast(`${n} — move removed`); render(); }
 function crewHistoryHTML(){
   const T = todayStr(), d = dayLogFor(T) || {}, W = d.where || {};
+  const brks = crewBreaksOf(T); // v205.108
+  const brkCard = `<div class="card" style="padding:10px 12px;margin-bottom:8px;cursor:pointer;" onclick="openBreakEdit()"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><div><b>☕ Breaks</b><div class="cb-mut" style="font-size:12px;">${brks.length ? brks.map(b=>`${fmtTime12(b.start)}–${b.end?fmtTime12(b.end):'now'}`).join(' · ') : 'none yet today'}</div></div><span class="cb-link" style="font-size:12.5px;">✎ Edit break times</span></div></div>`;
   const ppl = [...crewRoster(), ...OFFLINE_ROLES].filter(n=>(W[n]||[]).length);
   const und = d.undoLog || [];
-  return `${ppl.length ? ppl.map(n=>`<div class="card" style="padding:10px 12px;margin-bottom:8px;"><div style="display:flex;justify-content:space-between;"><b>${escapeHtml(n)}</b><span class="cb-mut" style="font-size:12px;">${(W[n]||[]).length} move${(W[n]||[]).length===1?'':'s'}</span></div>
+  return `${brkCard}${ppl.length ? ppl.map(n=>`<div class="card" style="padding:10px 12px;margin-bottom:8px;"><div style="display:flex;justify-content:space-between;"><b>${escapeHtml(n)}</b><span class="cb-mut" style="font-size:12px;">${(W[n]||[]).length} move${(W[n]||[]).length===1?'':'s'}</span></div>
       ${personMovesToday(n).map(e=>`<div style="display:flex;gap:10px;font-size:13px;padding:3px 0;align-items:center;"><span class="mono cb-mut" style="min-width:64px;">${fmtTime12(e.at)}</span><span style="flex:1;">→ ${escapeHtml(e.to)}</span>${e.w ? `<span class="cb-link" style="font-size:11.5px;color:var(--wait);" onclick="removeCrewMove('${n.replace(/\\/g,'\\\\').replace(/'/g,"\\'")}', ${e.i})">✕ remove</span>` : ''}</div>`).join('')}</div>`).join('') : '<div class="card"><div class="cb-mut">No crew moves recorded yet today.</div></div>'}
     ${und.length ? `<div class="card" style="padding:10px 12px;"><div class="cb-lbl" style="margin:0 0 6px;">UNDONE TODAY</div>${und.map(u=>`<div style="font-size:13px;padding:3px 0;"><span class="mono cb-mut">${fmtTime12(u.at)}</span> ↩ ${escapeHtml(u.what)}</div>`).join('')}</div>` : ''}
     <div class="cb-mut" style="font-size:11.5px;margin-top:6px;">Full hours by person: Reports → 👥 Crew Hours &amp; Positions.</div>`;
@@ -5270,6 +5273,81 @@ function breakAllCandidates(){
     if(l.status!=='RUNNING' && o && !o.end && (o.status==='NO_WORK' || o.status==='BREAK')) return false;
     return true; });
 }
+/* ============ v205.108: ✎ EDIT BREAK TIMES ============
+   A crew break started or ended late (or early) can be put right afterwards, for any day.
+   One change moves the break everywhere it was recorded: the crew break (Crew Hours: accumulated break), every line that went on that break
+   (finished runs and runs still going), and the edges of whatever ran or stopped right before / right after it on those lines; side machines
+   and Lead / Yield off-line paused by the break follow too. Then labour, PLH and the paid-break rule are worked out again.
+   Worked on copies first — if any piece would run backwards nothing is saved. */
+let brkEdit = null; // {date, id, s, e}
+function openBreakEdit(date){ brkEdit = {date: date || todayStr(), id:null, s:'', e:''}; Router.go('breaks'); }
+function crewBreaksOf(date){ const d = dayLogFor(date); return ((d && d.crewBreaks) || []).slice().sort((a,b)=>toMin(a.start)-toMin(b.start)); }
+/* lines that went on this break: a Break at exactly these times on a finished run / stop record, or the live break with this id */
+function breakLines(date, b){ const M = new Set();
+  Store.records.forEach(r=>{ if(r.date!==date || r.side) return;
+    if(r.status==='BREAK' && r.startTime===b.start && (b.end ? r.endTime===b.end : true)) M.add(r.machine);
+    if(r.status==='RUNNING' && r.plh && (r.plh.downtimeSegments||[]).some(x=>x.status==='BREAK' && x.start===b.start && (!b.end || x.end===b.end))) M.add(r.machine); });
+  if(date===todayStr()) MACHINES.forEach(m=>{ const l = Store.liveRuns[m]; if(l && (l.downtimeSegments||[]).some(x=>x.status==='BREAK' && (x.breakAll===b.id || (x.start===b.start && (!b.end || x.end===b.end))))) M.add(m); });
+  return [...M]; }
+function editBreakPlan(date, id, nS, nE){
+  const d0 = dayLogFor(date); const b = d0 && (d0.crewBreaks||[]).find(x=>x.id===id); if(!b) return {err:'That break is no longer there'};
+  const oS = b.start, oE = b.end || null;
+  if(!/^\d{2}:\d{2}$/.test(nS||'')) return {err:'Pick the start time'};
+  if(oE && !/^\d{2}:\d{2}$/.test(nE||'')) return {err:'Pick the end time'};
+  if(oE && toMin(nE) <= toMin(nS)) return {err:'The break must end after it starts'};
+  if(!oE && date===todayStr() && toMin(nS) > toMin(nowHHMM())) return {err:'A break still going can\'t start in the future'};
+  if(nS===oS && (!oE || nE===oE)) return {err:'Nothing changed'};
+  const M = breakLines(date, b), isBrk = x=>x.status==='BREAK' && x.start===oS && (!oE || x.end===oE);
+  const bad = []; const ok = (a, z, what)=>{ if(a && z && toMin(z) < toMin(a)) bad.push(what); };
+  const shiftPiece = (x, sK, eK, label)=>{ // a piece right before the break ends at its start; one right after starts at its end
+    if(isBrk({status:x.status, start:x[sK], end:x[eK]})){ x[sK] = nS; if(oE) x[eK] = nE; return true; }
+    let ch = false; if(x[eK]===oS){ x[eK] = nS; ch = true; } if(oE && x[sK]===oE){ x[sK] = nE; ch = true; }
+    if(ch) ok(x[sK], x[eK], label); return ch; };
+  // 1) day log: the crew break, work-through, side machines + Lead / Yield paused by it
+  const d = JSON.parse(JSON.stringify(d0)), cb = d.crewBreaks.find(x=>x.id===id); cb.start = nS; if(oE) cb.end = nE;
+  (d.workThrough||[]).forEach(x=>{ if(x.brk!==id) return; if(oE && x.end===oE) x.end = nE; if(x.start && toMin(x.start) < toMin(nS)) x.start = nS; if(x.start && x.end) ok(x.start, x.end, 'someone working through the break'); });
+  (d.side||[]).forEach(x=>{ if(x.breakPaused && x.end===oS){ x.end = nS; ok(x.start, x.end, `${x.machine} before the break`); (x.waits||[]).forEach(w=>{ if(w.end && toMin(w.end) > toMin(nS)) w.end = nS; }); }
+    if(oE && x.start===oE){ x.start = nE; ok(x.start, x.end, `${x.machine} after the break`); (x.waits||[]).forEach(w=>{ if(w.start && toMin(w.start) < toMin(nE)) w.start = nE; }); } });
+  (d.offline||[]).forEach(x=>{ if(x.breakPaused && x.end===oS){ x.end = nS; ok(x.start, x.end, `${x.role} before the break`); } if(oE && x.start===oE){ x.start = nE; ok(x.start, x.end, `${x.role} after the break`); } });
+  if(d.breakPause && d.breakPause.start===oS) d.breakPause.start = nS;
+  // 2) finished records on the lines that took this break
+  const recs = []; Store.records.forEach((r,i)=>{ if(r.date!==date || r.side || !M.includes(r.machine)) return; const n = JSON.parse(JSON.stringify(r)); let ch = false;
+    if(n.status==='RUNNING' && n.plh){ (n.plh.segments||[]).forEach(x=>{ if(shiftPiece(x,'start','end',`${shortM(n.machine)} running`)) ch = true; }); (n.plh.downtimeSegments||[]).forEach(x=>{ if(shiftPiece(x,'start','end',`${shortM(n.machine)} ${x.status.toLowerCase()}`)) ch = true; }); }
+    else if(n.status!=='RUNNING'){ if(shiftPiece(n,'startTime','endTime',`${shortM(n.machine)} ${(statusInfo(n.status)||{label:n.status}).label}`)){ ch = true; n.durationMin = duration(n.startTime, n.endTime); } }
+    if(ch) recs.push({i, old:r, n}); });
+  // 3) runs still going today
+  let live = null; if(date===todayStr()){ live = JSON.parse(JSON.stringify(Store.liveRuns||{})); M.forEach(m=>{ const l = live[m]; if(!l) return;
+    (l.segments||[]).forEach(x=>{ if(x.end===oS){ x.end = nS; ok(x.start, x.end, `${shortM(m)} running`); } if(oE && x.start===oE){ x.start = nE; ok(x.start, x.end, `${shortM(m)} running`); } });
+    (l.downtimeSegments||[]).forEach(x=>{ if(x.status==='BREAK' && (x.breakAll===id || (x.start===oS && (!oE || x.end===oE)))){ x.start = nS; if(oE && x.end) x.end = nE; return; }
+      if(x.end===oS){ x.end = nS; ok(x.start, x.end, `${shortM(m)} ${String(x.status).toLowerCase()}`); } if(oE && x.start===oE){ x.start = nE; ok(x.start, x.end, `${shortM(m)} ${String(x.status).toLowerCase()}`); } }); }); }
+  if(bad.length) return {err:`Can't move the break that far — it would run past: ${[...new Set(bad)].join(', ')}. Fix that first in History.`};
+  return {d, recs, live, M, oS, oE}; }
+async function saveBreakEdit(){ const e = brkEdit; if(!e || !e.id) return; await Store.refreshRecords();
+  const p = editBreakPlan(e.date, e.id, e.s, e.e); if(p.err){ toast(p.err); return; }
+  Object.keys(Store.dayLog[e.date]).forEach(k=>delete Store.dayLog[e.date][k]); Object.assign(Store.dayLog[e.date], p.d);
+  p.recs.forEach(({i, old, n})=>{ const nr = n.status==='RUNNING' ? runRecalc(n) : n; logChange(e.date, 'edit', old, nr); Store.records[i] = nr; });
+  p.M.forEach(m=>applyPaidBreakRule(Store.records.filter(r=>r.date===e.date && r.machine===m)));
+  logChange(e.date, 'edit', null, {status:'BREAK', machine:'Crew', startTime:e.s, endTime:e.e||'', durationMin:0, reason:`Break moved from ${fmtTime12(p.oS)}${p.oE?'–'+fmtTime12(p.oE):''}`});
+  if(p.live){ Store.liveRuns = p.live; if(!(await Store.saveLiveRuns())){ toast('Save failed — check connection'); return; } }
+  if(p.recs.length && !(await Store.saveRecords())){ toast('Save failed — check connection'); return; }
+  if(!(await Store.saveDayLog())){ toast('Save failed — check connection'); return; }
+  toast(`Break saved: ${fmtTime12(e.s)}${e.e?'–'+fmtTime12(e.e):''}${p.M.length?` · ${p.M.map(shortM).join(', ')} updated`:''}`); brkEdit = {date:e.date, id:null, s:'', e:''}; render(); }
+function renderBreakEditView(){
+  if(!brkEdit) brkEdit = {date: todayStr(), id:null, s:'', e:''};
+  const e = brkEdit, B = crewBreaksOf(e.date);
+  const rows = B.map(b=>{ const open = e.id===b.id, M = breakLines(e.date, b), len = b.end ? duration(b.start, b.end) : null;
+    return `<div style="border:1px solid ${open?'var(--amber)':'var(--line)'};border-radius:10px;padding:10px;margin-top:8px;background:var(--panel2);">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><div><div style="font-weight:800;font-size:15px;">☕ ${fmtTime12(b.start)} – ${b.end ? fmtTime12(b.end) : 'on break now'}</div><div class="cb-mut" style="font-size:11.5px;">${len!=null ? fmtDur(len)+' · ' : ''}${M.length ? M.map(shortM).join(', ') : 'crew only (no line running)'}</div></div>
+      ${open ? '' : `<button class="btn btn-secondary" style="width:auto;margin:0;padding:9px 12px;" onclick="brkEdit.id='${b.id}';brkEdit.s='${b.start}';brkEdit.e='${b.end||''}';render()">✎ Edit</button>`}</div>
+      ${open ? `<div style="display:flex;gap:8px;align-items:center;margin-top:10px;"><span class="cb-mut" style="width:44px;font-size:12px;">Start</span><input type="time" value="${e.s}" onchange="brkEdit.s=this.value" style="flex:1;min-width:0;padding:9px;font-size:16px;"></div>
+        ${b.end ? `<div style="display:flex;gap:8px;align-items:center;margin-top:6px;"><span class="cb-mut" style="width:44px;font-size:12px;">End</span><input type="time" value="${e.e}" onchange="brkEdit.e=this.value" style="flex:1;min-width:0;padding:9px;font-size:16px;"></div>` : `<div class="cb-mut" style="font-size:11.5px;margin-top:6px;">Still on break — end it with ▶ Break over, then you can fix the end time here.</div>`}
+        <button class="btn btn-primary" style="margin-top:10px;" onclick="saveBreakEdit()">✓ Save break times</button><button class="btn btn-secondary" style="margin-top:6px;" onclick="brkEdit.id=null;render()">Cancel</button>
+        <div class="cb-mut" style="font-size:11px;margin-top:6px;">Moves the break for the crew (Crew Hours) and on ${M.length ? M.map(shortM).join(', ') : 'no line'}; whatever ran or stopped right before / after it moves with it. Labour and PLH are worked out again.</div>` : ''}</div>`; }).join('');
+  return `<button class="btn btn-ghost" style="margin-bottom:10px;" onclick="Router.go('crew')">← Crew</button>
+  <div class="card"><h3>☕ Edit break times</h3>
+    <input type="date" value="${e.date}" onchange="if(this.value){ brkEdit={date:this.value,id:null,s:'',e:''}; render(); }" style="padding:8px;width:100%;box-sizing:border-box;margin:2px 0 6px;">
+    <div class="cb-mut" style="font-size:12.5px;line-height:1.45;">Started or ended a break late? Put the real times here — Crew Hours, every line on that break, labour and PLH follow.</div>
+    ${B.length ? rows : `<div class="empty" style="padding:14px;">No crew break recorded on this day.</div>`}</div>`; }
 function openBreakAll(){
   const lines = []; let start = null, id = null;
   MACHINES.forEach(m=>{ const l = Store.liveRuns[m]; if(!l || l.status==='RUNNING') return;
@@ -7695,7 +7773,8 @@ function renderReportsList(){
   html += `<button class="btn btn-secondary" style="margin-bottom:14px;" onclick="openCrewHours(todayStr())">👥 Crew Hours & Positions</button>`;
   html += `<button class="btn btn-secondary" style="margin-bottom:14px;" onclick="Router.go('downtimeAnalysis')">🚨 Downtime Analysis</button>`;
   html += `<button class="btn btn-secondary" style="margin-bottom:10px;" onclick="Router.go('upstreamImpact')">🏭 Upstream Impact Summary</button>`;
-  html += `<button class="btn btn-secondary" style="margin-bottom:14px;" onclick="Router.go('internalDelay')">🔧 Internal Delay Report</button>`;
+  html += `<button class="btn btn-secondary" style="margin-bottom:10px;" onclick="Router.go('internalDelay')">🔧 Internal Delay Report</button>`;
+  html += `<button class="btn btn-secondary" style="margin-bottom:14px;" onclick="openBreakEdit()">☕ Edit break times</button>`;
   if(!list.length){ html += '<div class="empty">No daily reports yet. Press End Shift on the dashboard to generate one.</div>'; return html; }
   html += list.map(r=>`
     <div class="card" style="display:flex;justify-content:space-between;align-items:center;">
