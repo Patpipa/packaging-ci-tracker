@@ -242,7 +242,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.110 - 2026-12-15 (Crew status list: Not in yet; when they arrive, pick Here and join the planned stop that is on — stretching, crew talk… — or place them)';
+const APP_VERSION = 'v205.111 - 2026-12-15 (Lent crew: tap their name to move them back — no trip to Setup)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -4274,7 +4274,7 @@ function crewByStationHTML(){
   return `<div class="card">${keys.filter(k=>by[k]).map(k=>{ const li = MACHINES.includes(k) ? lineNowInfo(k) : null; const what = (w=>w && w!=='__none' && !MACHINES.includes(w) && !SIDE_MACHINES.some(x=>x.name===w) ? shortWhere(w) : '');
     return `<div style="border-left:4px solid ${col(k)};padding:6px 10px;margin-bottom:8px;background:var(--panel2,rgba(255,255,255,.03));border-radius:6px;">
       <div style="display:flex;justify-content:space-between;gap:8px;"><b style="color:${col(k)};">${escapeHtml(MACHINES.includes(k)?shortM(k):k)}${li?` <span class="cb-mut" style="font-weight:400;">· ${li.running?'running':(li.word||'stopped')}</span>`:''}</b><b class="mono">${by[k].length}</b></div>
-      <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:5px;">${by[k].map(n=>`<button type="button" class="cb-btn" style="flex:0 0 auto;text-transform:none;font-family:inherit;font-size:13px;padding:6px 10px;" onclick="${k==='Not here'||k==='Lent out'?'':`crewSheet={n:'${js(n)}'};render()`}">${escapeHtml(n)}${what(whereOf(n))?` <span class="cb-mut" style="font-size:11px;">${escapeHtml(what(whereOf(n)))}</span>`:''}${helperDay(T,n)?' <span class="cb-mut" style="font-size:11px;">🤝</span>':''}</button>`).join('')}</div></div>`; }).join('')}
+      <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:5px;">${by[k].map(n=>`<button type="button" class="cb-btn" style="flex:0 0 auto;text-transform:none;font-family:inherit;font-size:13px;padding:6px 10px;" onclick="${k==='Not here'?'':`crewSheet={n:'${js(n)}'};render()`}">${escapeHtml(n)}${what(whereOf(n))?` <span class="cb-mut" style="font-size:11px;">${escapeHtml(what(whereOf(n)))}</span>`:''}${helperDay(T,n)?' <span class="cb-mut" style="font-size:11px;">🤝</span>':''}</button>`).join('')}</div></div>`; }).join('')}
     </div>`;
 }
 /* ============ v203: CREW COMMAND CENTER — Crew tab only (layout + buttons; every action uses the existing moves) ============ */
@@ -4412,8 +4412,20 @@ function crewRowsHTML(){
       <span style="font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid ${st.c};color:${st.c};white-space:nowrap;">${escapeHtml(st.t)}</span>
       <span class="cb-mut" style="flex:1;min-width:0;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(st.where||'')}</span>
       <span class="mono cb-mut" style="font-size:12px;white-space:nowrap;">${since}</span><span style="color:var(--muted);font-size:16px;">›</span></div>`; }).join('')}
-    ${off.length ? `<div class="cb-mut" style="font-size:12px;padding:10px 0;">Off today: ${escapeHtml(off.map(n=>`${n} (${crewStatusOf(n).t.toLowerCase()})`).join(', '))} — change in <span class="cb-link" onclick="crewSec='setup';render()">Setup</span></div>` : ''}</div>`;
+    ${off.length ? `<div class="cb-mut" style="font-size:12px;padding:10px 0;">Off today: ${off.map(n=>isLentNow(n) ? `<span class="cb-link" onclick="crewSheet={n:'${cjs(n)}'};render()">${escapeHtml(n)} (lent → ${escapeHtml(lentDeptNow(n))})</span>` : escapeHtml(`${n} (${crewStatusOf(n).t.toLowerCase()})`)).join(', ')} — tap a lent name to bring them back · change others in <span class="cb-link" onclick="crewSec='setup';render()">Setup</span></div>` : ''}</div>`;
 }
+/* ============ v205.111: bring a lent person back from the crew list (no trip to Setup) ============
+   Lent all day in Setup → moving them anywhere turns it into "lent from their start until now", then the move.
+   Lent part of the day (from the crew list) → the move just ends the lent time. */
+function isLentNow(n){ const T = todayStr(), cd = crewDayOf(T)[n]; return (cd && crewRowOf(T, n).st==='lent') || String(whereOf(n)||'').startsWith('Lent'); }
+function lentDeptNow(n){ const T = todayStr(), cd = crewDayOf(T)[n]; if(cd && crewRowOf(T, n).st==='lent') return crewRowOf(T, n).dept || 'other dept'; return String(whereOf(n)||'').replace('Lent · ',''); }
+function lentAllDayToHere(n){ const T = todayStr(), cd = crewDayOf(T)[n]; if(!cd) return false; const r = crewRowOf(T, n); if(r.st!=='lent') return false;
+  const d = ensureDayLog(T), w = stPlace(r), st = r.start || '08:00'; d.crewDay[n] = {...r, st:'here'}; d.where = d.where || {};
+  const lg = (d.where[n] = (d.where[n] || []).filter(e=>toMin(e.at) >= toMin(st)));
+  if(!lg.length || lg[0].at!==st) lg.unshift({at: st, w}); else lg[0].w = w;
+  d.place = d.place || {}; d.place[n] = {w, at: st}; return true; }
+{ const _sn = sendNamesTo; sendNamesTo = async function(sel, dest, opt){ (sel||[]).forEach(n=>lentAllDayToHere(n)); return _sn(sel, dest, opt); }; }
+async function lentBackFree(n){ lentAllDayToHere(n); placeSetup = {name:n, w:'__none', at: nowHHMM()}; await savePlace(); placeSetup = null; crewSheet = null; toast(`↩ ${n} back in packaging — not placed yet`); render(); }
 /* bottom sheet: everything you can do with one person — each button uses the same move as Live */
 async function crewSheetGo(dest){ const sh = crewSheet; if(!sh) return; const n = sh.n;
   if(dest==='__other' && !(sh.text||'').trim()){ toast('Type what they are doing'); return; }
@@ -4433,9 +4445,10 @@ function crewSheetHTML(){
   return `<div onclick="if(event.target===this){crewSheet=null;render()}" style="position:fixed;inset:0;z-index:950;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;">
     <div style="width:100%;max-width:560px;max-height:82vh;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--panel);border-radius:18px 18px 0 0;border-top:2px solid var(--amber);padding:14px 14px calc(18px + env(safe-area-inset-bottom));">
       <div style="width:40px;height:4px;border-radius:4px;background:var(--line);margin:0 auto 10px;"></div>
-      <div style="display:flex;align-items:center;gap:10px;"><span style="width:12px;height:12px;border-radius:50%;background:${st.c};"></span><div style="flex:1;min-width:0;"><div style="font-size:19px;font-weight:800;">${escapeHtml(n)}</div><div class="cb-mut" style="font-size:12.5px;">${escapeHtml(st.t)}${st.where?' · '+escapeHtml(st.where):''}${st.away?'':' · '+fmtShort(crewSinceMin(n))}</div></div>${st.away && !role ? '' : `<button type="button" class="cb-btn" style="flex:0 0 auto;padding:9px 12px;font-size:13px;border-color:${cur==='Runner / Floater'?'var(--amber)':'var(--brk)'};color:${cur==='Runner / Floater'?'var(--amber)':'var(--brk)'};" ${cur==='Runner / Floater'?'disabled':''} onclick="crewSheetGo('Runner / Floater')">🏃 Runner</button>`}<button type="button" class="cb-btn" style="flex:0 0 auto;padding:8px 12px;" onclick="crewSheet=null;render()">✕</button></div>
+      <div style="display:flex;align-items:center;gap:10px;"><span style="width:12px;height:12px;border-radius:50%;background:${st.c};"></span><div style="flex:1;min-width:0;"><div style="font-size:19px;font-weight:800;">${escapeHtml(n)}</div><div class="cb-mut" style="font-size:12.5px;">${escapeHtml(st.t)}${st.where?' · '+escapeHtml(st.where):''}${st.away?'':' · '+fmtShort(crewSinceMin(n))}</div></div>${st.away && !role && !isLentNow(n) ? '' : `<button type="button" class="cb-btn" style="flex:0 0 auto;padding:9px 12px;font-size:13px;border-color:${cur==='Runner / Floater'?'var(--amber)':'var(--brk)'};color:${cur==='Runner / Floater'?'var(--amber)':'var(--brk)'};" ${cur==='Runner / Floater'?'disabled':''} onclick="crewSheetGo('Runner / Floater')">🏃 Runner</button>`}<button type="button" class="cb-btn" style="flex:0 0 auto;padding:8px 12px;" onclick="crewSheet=null;render()">✕</button></div>
       ${role ? `<button type="button" class="cb-btn" style="width:100%;margin-top:12px;padding:12px;border-color:var(--brk);color:var(--brk);" onclick="crewSheetOff()">Off line — back to ${escapeHtml(n)} duties</button>` : ''}
-      ${st.away && !role ? `<div class="cb-mut" style="margin-top:12px;">${escapeHtml(n)} is ${escapeHtml(st.t.toLowerCase())} today — change that in Crew Setup.</div>` : `
+      ${isLentNow(n) && !role ? `<div style="margin-top:12px;padding:10px 12px;border:1.5px solid #6b4fb8;border-radius:10px;"><div style="font-size:13px;">Lent to <b>${escapeHtml(lentDeptNow(n))}</b> — tap where they go back to below, or:</div><button type="button" class="cb-btn" style="width:100%;margin-top:8px;padding:11px;border-color:var(--run);color:var(--run);" onclick="lentBackFree('${cjs(n)}')">↩ Back to packaging — not placed yet</button></div>` : ''}
+      ${st.away && !role && !isLentNow(n) ? `<div class="cb-mut" style="margin-top:12px;">${escapeHtml(n)} is ${escapeHtml(st.t.toLowerCase())} today — change that in Crew Setup.</div>` : `
       ${grid('Move to a line', lines)}${grid('Move to a side machine', sides)}${grid('Cleaning', cleans)}${grid('Closing &amp; support', support)}
       <div class="cb-lbl" style="margin:12px 0 6px;">Other</div><div style="display:flex;gap:6px;"><input type="text" maxlength="40" placeholder="What are they doing?" value="${escapeHtml(sh.text||'')}" oninput="crewSheet.text=this.value" style="padding:10px;flex:1;min-width:0;"><button type="button" class="cb-btn" style="flex:0 0 auto;padding:10px 14px;" onclick="crewSheetGo('__other')">Assign</button></div>
       ${recentOther().length?`<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;">${recentOther().map(t=>`<button type="button" class="cb-btn" style="flex:0 0 auto;font-size:12px;text-transform:none;font-family:inherit;" onclick="crewSheet.text='${cjs(t)}';crewSheetGo('__other')">${escapeHtml(t)}</button>`).join('')}</div>`:''}
