@@ -242,7 +242,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.109 - 2026-12-14 (Crew Hours: someone who went home early shows the time they left as Finish, not the end of the shift — hours unchanged)';
+const APP_VERSION = 'v205.110 - 2026-12-15 (Crew status list: Not in yet; when they arrive, pick Here and join the planned stop that is on — stretching, crew talk… — or place them)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -3715,7 +3715,7 @@ function renderTodaysCrewPanel(embedded){
   const rows = names.map(n=>{ const r = crewRowOf(T, n), role = OFFLINE_ROLES.includes(n), here = r.st==='here', en = escapeHtml(n).replace(/'/g,"\\'"), js = n.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
     return `<div class="cb-row" style="flex-wrap:wrap;gap:6px;${here?'':'opacity:.75;'}">
       <span class="cb-nm" style="min-width:96px;">${here?'✓ ':''}${escapeHtml(n)}${role?' <span class="cb-mut">(role)</span>':''}</span>
-      <select onchange="setCrewDay('${js}',{st:this.value})" style="padding:6px;font-size:12.5px;flex:0 0 auto;width:auto;">${CREW_ST.map(([k,l])=>`<option value="${k}" ${r.st===k?'selected':''}>${l}</option>`).join('')}</select>
+      ${crewStSelectHTML(n, 'padding:6px;font-size:12.5px;flex:0 0 auto;width:auto;')}
       ${r.st==='lent'?`<select onchange="setCrewDay('${js}',{dept:this.value})" style="padding:6px;font-size:12.5px;flex:0 0 auto;width:auto;">${LENT_DEPTS.map(x=>`<option ${r.dept===x?'selected':''}>${x}</option>`).join('')}</select>`:''}
       ${here?`<span style="display:flex;gap:6px 6px;align-items:center;font-size:12px;width:100%;flex-wrap:wrap;"><span class="cb-mut">Start</span><input type="time" value="${r.start}" onchange="setCrewDay('${js}',{start:this.value||'08:00'})" style="padding:6px;font-size:13px;flex:1 1 34%;min-width:108px;">
         <span class="cb-mut">End</span><input type="time" value="${r.end||''}" onchange="setCrewDay('${js}',{end:this.value})" style="padding:6px;font-size:13px;flex:1 1 34%;min-width:108px;" title="Leave empty for a normal day">
@@ -4230,7 +4230,7 @@ function renderCrewList(){
       <span class="cb-nm" style="min-width:86px;">${here&&!goneHome?'✓ ':''}${escapeHtml(n)}${helperDay(T,n)?` <span class="cb-mut" style="font-size:11px;">🤝 ${escapeHtml(helperDay(T,n).dept||'')}</span>`:''}</span>
       ${here?`<span class="cb-link" style="font-size:12px;color:var(--muted);text-decoration:none;" onclick="crewEditRow=crewEditRow==='${js}'?null:'${js}';render()">${times}${r.end?' <span style="color:var(--change);">½</span>':''}</span>`:''}
       <span style="flex:1;"></span>
-      <select onchange="setCrewDay('${js}',{st:this.value})" style="padding:5px 4px;font-size:12px;flex:0 0 auto;width:auto;">${CREW_ST.map(([k,l])=>`<option value="${k}" ${r.st===k?'selected':''}>${l}</option>`).join('')}</select>
+      ${crewStSelectHTML(n, 'padding:5px 4px;font-size:12px;flex:0 0 auto;width:auto;')}
       ${role || helperDay(T,n) ? '' : `<button type="button" class="cb-btn" style="flex:0 0 auto;padding:4px 10px;color:var(--wait);border-color:var(--wait);" onclick="removeCrewName('${js}')" aria-label="Remove ${escapeHtml(n)}">✕</button>`}
       <div style="width:100%;display:flex;align-items:center;gap:8px;">
         ${here && goneHome ? `<button class="cb-btn" style="flex:0 0 auto;padding:7px 12px;border-color:var(--run);color:var(--run);order:2;" onclick="${helperDay(T,n)&&helperDay(T,n).backAt?`helperReturn('${js}')`:`bringBack('${js}')`}">${helperDay(T,n)&&helperDay(T,n).backAt?'🤝 Join again':'↩ Bring back'}</button>` : ''}${here && !goneHome && !role ? `<span onclick="liveFree&&liveFree.name==='${js}'?(liveFree=null,render()):openLiveFree('${js}')" style="cursor:pointer;flex:1;font-size:13px;font-weight:600;color:${ch.c};">📍 ${escapeHtml(ch.t)} ›</span>` : `<span style="flex:1;font-size:13px;font-weight:600;color:${ch.c};">📍 ${escapeHtml(ch.t)}</span>`}
@@ -4305,6 +4305,39 @@ function crewStatusOf(n){
   const lg = ((((dayLogFor(T)||{}).where)||{})[n]||[]);
   return lg.length ? {t:'Free', c:'var(--wait)', where:'not on anything', unplaced:true} : {t:'Not placed', c:'var(--wait)', where:'not placed yet', unplaced:true};
 }
+/* ============ v205.110: "Not in yet" in the crew status list + arrival ============
+   Not in yet = here today but not arrived: "Not here · Late" from their start time (shows in LATE).
+   When they arrive, picking Here asks the arrival time and where they go — the planned stop that is on right now
+   (stretching, crew talk…) is offered first, so their time counts in it from the minute they walk in. */
+let arriveSetup = null; // {name, at}
+function isLateNow(n){ return crewRowOf(todayStr(), n).st==='here' && String(whereOf(n)||'')==='Not here · Late'; }
+function crewStSelectHTML(n, style){ const r = crewRowOf(todayStr(), n), late = isLateNow(n), js = cjs(n), sel = late ? 'late' : r.st;
+  const opts = [['here','Here'],['late','Not in yet'], ...CREW_ST.filter(([k])=>k!=='here')];
+  return `<select onchange="crewStPick('${js}', this.value)" style="${style}">${opts.map(([k,l])=>`<option value="${k}" ${sel===k?'selected':''}>${l}</option>`).join('')}</select>`; }
+async function crewStPick(n, v){
+  if(v==='late'){ const T = todayStr(), r = crewRowOf(T, n); if(r.st!=='here') await setCrewDay(n, {st:'here'});
+    const lg = (((dayLogFor(T)||{}).where)||{})[n] || [], now = nowHHMM();
+    const at = !lg.length ? r.start : (toMin(now) > toMin(lg[lg.length-1].at) ? now : lg[lg.length-1].at); // from their start time if nothing else is logged yet
+    placeSetup = {name:n, w:'Not here · Late', at}; await savePlace(); placeSetup = null; return; }
+  if(v==='here' && isLateNow(n)){ arriveSetup = {name:n, at: nowHHMM()}; render(); return; }
+  await setCrewDay(n, {st:v}); }
+function plannedNow(){ const cp = openCrewPlanned(); if(cp) return {label: cp.reason, w:'__none', crew:true};
+  const ppl = openPlannedPeople(); if(ppl.length){ const w = (((dayLogFor(todayStr())||{}).place)||{})[ppl[0]].w; return {label: w.replace('Planned · ',''), w, crew:false}; }
+  return null; }
+async function saveArrive(where){ const a = arriveSetup; if(!a) return; const el = document.getElementById('arriveAt'); if(el && el.value) a.at = el.value;
+  const lg = (((dayLogFor(todayStr())||{}).where)||{})[a.name] || [], last = lg[lg.length-1];
+  if(last && toMin(a.at) < toMin(last.at)) a.at = last.at; if(toMin(a.at) > toMin(nowHHMM())) a.at = nowHHMM();
+  if(where==='__pick'){ const i = crewRoster().indexOf(a.name); arriveSetup = null; if(i>-1){ placeSetup = {name:a.name, w:'', at:a.at}; render(); } return; }
+  placeSetup = {name:a.name, w: where, at:a.at}; arriveSetup = null; await savePlace(); placeSetup = null;
+  const pn = plannedNow(); if(pn && (where===pn.w)) toast(`${a.name} arrived ${fmtTime12(a.at)} — joined ${pn.label}`); }
+function arriveCardHTML(){ const a = arriveSetup; if(!a) return ''; const pn = plannedNow();
+  return `<div class="card" style="border-color:var(--run);"><div style="font-family:'Oswald';font-size:16px;text-transform:uppercase;color:var(--run);">👋 ${escapeHtml(a.name)} arrived</div>
+    <div style="display:flex;gap:8px;align-items:center;margin-top:8px;"><span class="cb-mut" style="font-size:12.5px;">Arrived at</span><input type="time" id="arriveAt" value="${a.at}" style="flex:1;min-width:0;padding:9px;font-size:16px;"></div>
+    ${pn ? `<button class="btn btn-primary" style="margin-top:10px;background:var(--planned);border-color:var(--planned);" onclick="saveArrive('${cjs(pn.w)}')">⏸ Join ${escapeHtml(pn.label)} — on now</button>` : ''}
+    <button class="btn ${pn?'btn-secondary':'btn-primary'}" style="margin-top:8px;" onclick="saveArrive('__none')">✓ Here — not placed yet</button>
+    <button class="btn btn-secondary" style="margin-top:6px;" onclick="saveArrive('__pick')">📍 Send somewhere…</button>
+    <button class="btn btn-ghost" style="margin-top:6px;" onclick="arriveSetup=null;render()">Cancel — still not in</button>
+    <div class="cb-mut" style="font-size:11px;margin-top:6px;">Their time from their start until they arrived stays "not in yet (late)".</div></div>`; }
 function crewSummaryBar(){
   const T = todayStr(), ppl = crewRoster(); let here = 0, away = 0, late = 0, unp = 0;
   ppl.forEach(n=>{ const st = crewStatusOf(n); if(st.away) away++; else if(st.late) late++; else { here++; if(st.unplaced) unp++; } });
@@ -4437,7 +4470,7 @@ function renderCrewTab(){
   if(crewSec==='list') body = `${active ? `${shortBannerHTML()}${helpersNowStripHTML()}${crewLineCards()}${crewSideCard()}${crewDowntimeAlerts()}${crewQuickActions()}${crewSupportCard()}` : `<div class="card"><div class="cb-mut">Today's crew isn't confirmed yet — open <b>Crew Setup</b> and tap ✓ Confirm today's crew.</div></div>`}<div class="cb-lbl" style="margin:4px 0 6px;">CREW LIST · tap a name to move them</div>${crewRowsHTML()}`;
   else if(crewSec==='history') body = crewHistoryHTML();
   else body = `${renderCrewList()}${helpersCardHTML()}${active ? `<div class="card cb"><div class="cb-lbl" style="margin-top:0;">PACKAGING LINES</div>${packagingLinesNowHTML()}<div class="cb-mut" style="font-size:11.5px;margin-top:8px;">${STAFF_RULES_NOTE}.</div></div>` : ''}`;
-  return `${crewSummaryBar()}${body}${crewSheetHTML()}`;
+  return `${crewSummaryBar()}${arriveCardHTML()}${body}${crewSheetHTML()}`;
 }
 
 /* v183: the Dashboard no longer shows the floor photo / embedded 3D — one button opens the 3D floor full screen (nothing 3D loads until tapped) */
