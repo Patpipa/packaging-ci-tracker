@@ -242,7 +242,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.112 - 2026-12-15 (Variovac trainees: tap the trainee on Start Run / Change Staff · Crew Hours shows 🎓 trainee time for lines and side machines + a Training section)';
+const APP_VERSION = 'v205.113 - 2026-12-15 (Trainee can also be tapped on a stop — changeover / machine set-up before the run starts)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -3748,7 +3748,8 @@ async function applyCrewEnds(){
 setInterval(()=>{ try{ applyCrewEnds(); }catch(e){} }, 60000);
 /* ---- crew on every stop ---- */
 { const _od = openDowntimeSetup; openDowntimeSetup = function(m){ _od(m); const l = Store.liveRuns[m]; const nm = l && !isStaleLive(l) ? liveNames(l) : []; liveDowntimeSetup.names = nm; liveDowntimeSetup.crewEdit = namesOn() && !nm.length; render(); }; }
-function dtCrewHTML(s){
+function dtCrewHTML(s){ const h = dtCrewHTML0(s); return h && (s.names||[]).length && s.status!=='BREAK' ? h + `<div style="margin-top:4px;">${lineTrnHTML('dt')}</div>` : h; } // v205.113: trainee on a set-up / changeover stop
+function dtCrewHTML0(s){
   if(!namesOn() || s.status==='BREAK') return '';
   if(!s.crewEdit) return `<div class="cb-row" style="margin-top:12px;gap:8px;"><span class="cb-mut">👥 Crew on this stop:</span><b style="flex:1;font-size:13px;">${escapeHtml((s.names||[]).join(', ')||'nobody')}</b><span class="cb-link" onclick="liveDowntimeSetup.crewEdit=true;render()">Change</span></div>`;
   return `<div class="field" style="margin-top:12px;"><label>Who is on this stop? (set-up, cleaning, waiting…)</label>${namePickHTML('dt')}</div>`;
@@ -8640,6 +8641,8 @@ function toggleLineTrn(ctx, n){ const s = pickTarget(ctx); if(!s) return; s.trai
     await _cc(); if(liveStaffSetup) return; const now = nowHHMM(); if(syncLineTrain(m, nm, tr===null ? lineTraineesNow(m) : tr, now)) await Store.saveDayLog(); }; }
 { const _cf = confirmFinishProduct; confirmFinishProduct = async function(){ const m = liveFinishSetup && liveFinishSetup.machine; await _cf();
     if(m && !Store.liveRuns[m] && lineTraineesNow(m).length && syncLineTrain(m, [], [], nowHHMM())) await Store.saveDayLog(); }; }
+{ const _cd2 = confirmDowntime; confirmDowntime = async function(){ const s = liveDowntimeSetup; if(!s) return _cd2(); const m = s.machine, tr = Array.isArray(s.trainNames) ? s.trainNames.slice() : null, nm = (s.names||[]).slice();
+    await _cd2(); if(liveDowntimeSetup || tr===null || s.status==='BREAK') return; const now = nowHHMM(); if(syncLineTrain(m, nm.length ? nm : (Store.liveRuns[m] ? liveNames(Store.liveRuns[m]) : []), tr, now)){ await Store.saveDayLog(); if(tr.length) toast(`🎓 ${tr.join(', ')} in training on ${m}`); } }; }
 /* v205.97: AUTOMATIC BOX SWAPS — "ran out of Plain #3 from 1:30 → using Buckhead #3" until Back in stock (or end of day).
    Every product whose usual box is the one that ran out is counted in the other box for that window — no number to type.
    A run that was going when the box ran out is split: boxes packed so far (typed when you tap Ran out) or the number typed at Finish = exact;
