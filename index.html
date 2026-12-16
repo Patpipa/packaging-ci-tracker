@@ -242,7 +242,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.111 - 2026-12-15 (Lent crew: tap their name to move them back — no trip to Setup)';
+const APP_VERSION = 'v205.112 - 2026-12-15 (Variovac trainees: tap the trainee on Start Run / Change Staff · Crew Hours shows 🎓 trainee time for lines and side machines + a Training section)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -2717,13 +2717,13 @@ function personDay(date){
   const wtl = d.workThrough || [], nal = d.notAttend || [];
   const cpr = new Array(DAY_TO-DAY_FROM).fill(''); (d.crewPlanned||[]).forEach(x=>{ const a = toMin(x.start), b = x.end ? toMin(x.end) : (isToday ? toMin(nowHHMM()) : a); for(let t=Math.max(a,DAY_FROM); t<Math.min(b,DAY_TO); t++) cpr[t-DAY_FROM] = x.reason; });
   const cbk = new Array(DAY_TO-DAY_FROM).fill(false); (d.crewBreaks||[]).forEach(x=>{ const a = toMin(x.start), b = x.end ? toMin(x.end) : (isToday ? toMin(nowHHMM()) : a); for(let t=Math.max(a,DAY_FROM); t<Math.min(b,DAY_TO); t++){ brk[t-DAY_FROM] = true; cbk[t-DAY_FROM] = true; } });
-  const side = sideIntervals(date);
+  const side = sideIntervals(date), ltr = ((d.lineTrain)||[]); // v205.112
   const people = names.map(n=>{
     if(cdd[n] && crewRowOf(date, n).st!=='here'){ const r0 = crewRowOf(date, n); return {name:n, away: r0.st==='lent' ? `Lent to ${r0.dept||'other dept'}` : ({sick:'Sick',absent:'Absent',vacation:'Vacation'}[r0.st]||'Not here'), awaySt: r0.st, tot:{}, grp:{}, segs:[], total:0, a:REG_A, b:REG_A, otA:0, otB:0, ot:0}; } // v167: lent / sick / absent all day = reason only, no hours (you can't see when they leave)
     const log = effectiveLog(date, n), tot = {}, grp = {}, segs = [], isRole = OFFLINE_ROLES.includes(n);
     const win = shiftWindow(date, n, log);
     for(let t=win.a; t<win.b; t++){
-      let w = '', trn0 = false, gk0 = ''; for(const e of log){ if(toMin(e.at)<=t){ w = e.w; trn0 = !!e.trn; gk0 = e.gk||''; } else break; }
+      let w = '', trn0 = false, gk0 = '', at0 = 0; for(const e of log){ if(toMin(e.at)<=t){ w = e.w; trn0 = !!e.trn; gk0 = e.gk||''; at0 = toMin(e.at); } else break; }
       const i = t-DAY_FROM; let k, g;
       const wThru = wtl.some(x=>x.name===n && toMin(x.start)<=t && (!x.end || t<toMin(x.end)));
       const onBrk = brk[i] && !(w.startsWith('Not here')) && !wThru; // v178: break time = break for everyone here, whatever they were on (a stopped line, a place, a paused side machine)
@@ -2748,6 +2748,8 @@ function personDay(date){
       let det = '';
       if(MACHINES.includes(w) && k!=='Break'){ const s0 = st[w][i]; if(s0 && s0!=='RUNNING') det = st[w].reason[i]||''; }
       else if(g==='Side machines'){ const iv2 = side.find(x=>x.machine===w && x.a<=t && t<x.b && (x.names||[]).includes(n)); if(iv2){ const co = [...(iv2.names||[]).filter(x=>x!==n), ...(iv2.trimNames||[]).map(x=>x+' (trimmer)')]; if(co.length) det = 'with '+co.join(', '); } }
+      if(!trn0 && k!=='Break' && MACHINES.includes(w)) trn0 = ltr.some(x=>x.machine===w && x.name===n && toMin(x.start)<=t && t<(x.end ? toMin(x.end) : DAY_TO) && at0<=toMin(x.start)); // v205.112: trainee on a Variovac (until they leave that line)
+      if(!trn0 && g==='Side machines' && SIDE_MACHINES.some(x=>x.name===w)) trn0 = side.some(x=>x.machine===w && x.a<=t && t<x.b && (x.trainNames||[]).includes(n)); // v205.112: trainee picked on the side job
       if(trn0) det = det ? det+' · 🎓 trainee' : '🎓 trainee';
       const ot = t<REG_A || t>=REG_B, last = segs[segs.length-1];
       if(last && last.k===k && last.det===det && last.ot===ot && last.b===t) last.b = t+1; else segs.push({a:t, b:t+1, k, g, det, ot, w});
@@ -3167,6 +3169,12 @@ function crewReportHTML(start, end, forPdf){
     H.push(hd('6 · Lent to other departments'));
     H.push(lentAll.length ? `<table style="width:100%;border-collapse:collapse;margin-bottom:6px;">${lentAll.map(p=>`<tr><td style="${td}width:150px;">All day</td><td style="${td}"><b>${escapeHtml(p.name)}</b> → ${escapeHtml(p.away.replace('Lent to ',''))}</td><td style="${td}text-align:right;color:#777;">not tracked</td></tr>`).join('')}</table>` : '');
     H.push(lent.length ? `<table style="width:100%;border-collapse:collapse;">${lent.map(l=>`<tr><td style="${td}width:150px;">${m2t(l.a)} – ${l.nb?'end of shift':m2t(l.b)}</td><td style="${td}"><b>${escapeHtml(l.n)}</b> → ${escapeHtml(l.dep)}${l.nb?` <span style="color:#b9770e;">· not back to packaging by end of shift</span>`:''}</td><td style="${td}text-align:right;">${chDur(l.b-l.a)}${l.nb?`<div style="font-size:10.5px;color:#777;">to ${m2t(l.b)}</div>`:''}</td></tr>`).join('')}<tr><td style="${td}font-weight:700;">Total (part of the day)</td><td style="${td}font-size:11px;color:#777;">${lent.some(l=>l.nb)?`Counted to ${m2t(Math.max(...lent.filter(l=>l.nb).map(l=>l.b)))} (end of shift) — time after that was with the other dept and isn't packaging time.`:''}</td><td style="${td}text-align:right;font-weight:700;">${chDur(lent.reduce((t,l)=>t+l.b-l.a,0))}</td></tr></table>` : (lentAll.length ? '' : `<div style="font-size:12.5px;color:#777;">Nobody lent out.</div>`));
+    // v205.112: training — who was learning, where, how long
+    { const tr = []; P.forEach(p=>(p.segs||[]).forEach(sg=>{ if(/🎓 trainee/.test(sg.det||'')){ const where = MACHINES.includes(sg.w) ? sg.w : sg.k; const l = tr[tr.length-1]; if(l && l.n===p.name && l.where===where && l.b===sg.a) l.b = sg.b; else tr.push({n:p.name, where, a:sg.a, b:sg.b, d:start!==end}); } }));
+      if(tr.length){ const byN = {}; tr.forEach(x=>byN[x.n] = (byN[x.n]||0) + (x.b-x.a)); const tot = Object.values(byN).reduce((a,b)=>a+b,0);
+        H.push(hd(`🎓 Training — ${chDur(tot)} of crew time`));
+        H.push(`<table style="width:100%;border-collapse:collapse;">${tr.map(x=>`<tr><td style="${td}width:150px;white-space:nowrap;">${m2t(x.a)} – ${m2t(x.b)}</td><td style="${td}"><b>${escapeHtml(x.n)}</b> → ${escapeHtml(x.where)}</td><td style="${td}text-align:right;white-space:nowrap;">${chDur(x.b-x.a)}</td></tr>`).join('')}</table>
+          <div style="font-size:11.5px;color:#666;margin-top:4px;">${Object.keys(byN).map(n=>`${escapeHtml(n)} ${chDur(byN[n])}`).join(' · ')} — trainees are still counted in labour and PLH; this shows where the hours went.</div>`); } }
     // 8. each person, line by line
     H.push(hd('7 · Each person — where they were'));
     P.forEach(p=>{
@@ -5992,7 +6000,7 @@ function renderLiveSetupCard(m){
     <div class="field"><label>Product (optional — set now or when you finish)</label>
       <button class="btn btn-secondary" style="justify-content:flex-start;" onclick="openProductPicker('setup')">📋 ${s.product ? escapeHtml(s.product) : 'Tap to select, or skip for now'}</button>
     </div>
-    <div class="field"><label>${namesOn() ? 'Who is starting on this station?' : 'Employees Starting on This Station'}</label>${namesOn() ? namePickHTML('line') : employeeGrid(s.employees, 'setEmployeesSetup')}</div>
+    <div class="field"><label>${namesOn() ? 'Who is starting on this station?' : 'Employees Starting on This Station'}</label>${namesOn() ? namePickHTML('line')+lineTrnHTML('line') : employeeGrid(s.employees, 'setEmployeesSetup')}</div>
     <div class="btnrow">
       <button class="btn btn-ghost" onclick="liveSetup=null; render()">Cancel</button>
       <button class="btn btn-primary" onclick="confirmStartRun()">▶ Start Run</button>
@@ -6125,7 +6133,7 @@ function renderLiveStaffSetupCard(live){
   const s = liveStaffSetup;
   return `<div class="live-card running">
     <h3 style="font-family:'Oswald';font-size:16px;margin-bottom:12px;">${s.machine} — Change Staff</h3>
-    <div class="field"><label>${namesOn() ? 'Who is on this station now?' : 'Employees on Station Now'}</label>${namesOn() ? namePickHTML('staff') : employeeGrid(s.employees, 'setEmployeesStaff')}</div>
+    <div class="field"><label>${namesOn() ? 'Who is on this station now?' : 'Employees on Station Now'}</label>${namesOn() ? namePickHTML('staff')+lineTrnHTML('staff') : employeeGrid(s.employees, 'setEmployeesStaff')}</div>
     <div class="btnrow">
       <button class="btn btn-ghost" onclick="liveStaffSetup=null; render()">Cancel</button>
       <button class="btn btn-primary" onclick="confirmStaffChange()">Confirm</button>
@@ -8607,6 +8615,31 @@ function boxIdFromText(t){ const m = String(t||'').match(/\b(\d{6})\b/); return 
 /* v205.95: box counts by PRODUCT CODE — the way the scale summary is laid out.
    One line per code: from runs (QTY, product's usual box) and/or typed from the summary. A typed number replaces the runs number for that code (never added twice).
    Day doc: boxes.codes[code] = {qty (summary number, or absent = use runs), checked, added}. Old per-box numbers (boxes.ov, v205.93–94) still count for those boxes. */
+/* ============ v205.112: 🎓 TRAINEES ON VARIOVACS + trainee tag in Crew Hours ============
+   dayLog.lineTrain = [{id, machine, name, start, end|null}] — who is learning on a Variovac (set-up, running, changeover…).
+   Picked like the side machines: on Start Run / Change Staff, tap the trainee under the crew names.
+   Crew Hours tags their time "🎓 trainee" while they are on that line (side machines: the trainee picked on the side job). Labour and PLH are unchanged. */
+function lineTrainOf(date){ return ((dayLogFor(date)||{}).lineTrain) || []; }
+function lineTraineesNow(m){ return lineTrainOf(todayStr()).filter(x=>x.machine===m && !x.end).map(x=>x.name); }
+function syncLineTrain(m, names, trn, at){ const d = ensureDayLog(todayStr()); d.lineTrain = d.lineTrain || []; const want = (trn||[]).filter(n=>(names||[]).includes(n)); let ch = false;
+  d.lineTrain.forEach(x=>{ if(x.machine===m && !x.end && !want.includes(x.name)){ x.end = toMin(at) < toMin(x.start) ? x.start : at; ch = true; } });
+  d.lineTrain = d.lineTrain.filter(x=>!(x.end && x.end===x.start));
+  want.forEach(n=>{ if(!d.lineTrain.some(x=>x.machine===m && x.name===n && !x.end)){ d.lineTrain.push({id: uid(), machine:m, name:n, start:at, end:null}); ch = true; } });
+  return ch; }
+function lineTrnHTML(ctx){ const s = pickTarget(ctx); if(!s || !(s.names||[]).length) return ''; if(!Array.isArray(s.trainNames)) s.trainNames = lineTraineesNow(s.machine);
+  return `<span class="cb-mut" style="display:block;margin-top:8px;">In training? Tap the trainee (optional)</span>
+    <div class="nm-grid">${s.names.map(n=>`<button type="button" class="nm-chip trn${s.trainNames.includes(n)?' on':''}" onclick="toggleLineTrn('${ctx}','${cjs(n)}')">${s.trainNames.includes(n)?'🎓 ':''}${escapeHtml(n)}</button>`).join('')}</div>`; }
+function toggleLineTrn(ctx, n){ const s = pickTarget(ctx); if(!s) return; s.trainNames = Array.isArray(s.trainNames) ? s.trainNames : lineTraineesNow(s.machine);
+  s.trainNames = s.trainNames.includes(n) ? s.trainNames.filter(x=>x!==n) : [...s.trainNames, n]; render(); }
+{ const _cs = confirmStartRun; confirmStartRun = async function(){ const s = liveSetup; if(!s) return _cs(); const m = s.machine, nm = (s.names||[]).slice(), tr = Array.isArray(s.trainNames) ? s.trainNames.slice() : null;
+    await _cs(); if(liveSetup || !Store.liveRuns[m] || tr===null) return; const lv = Store.liveRuns[m], at = ((lv.segments||[]).slice(-1)[0]||{}).start || nowHHMM();
+    if(syncLineTrain(m, nm, tr, at)){ await Store.saveDayLog(); if(tr.length) toast(`${m} started — 🎓 ${tr.filter(n=>nm.includes(n)).join(', ')} in training`); } }; }
+{ const _cc = confirmStaffChange; confirmStaffChange = async function(){ const s = liveStaffSetup; if(!s || !namesOn()) return _cc(); const m = s.machine, nm = (s.names||[]).slice(), tr = Array.isArray(s.trainNames) ? s.trainNames.slice() : null, live = Store.liveRuns[m];
+    const same = live && liveNames(live).length===nm.length && liveNames(live).every(n=>nm.includes(n));
+    if(same && tr!==null){ const now = nowHHMM(); liveStaffSetup = null; if(syncLineTrain(m, nm, tr, now)){ await Store.saveDayLog(); toast(tr.length ? `🎓 ${tr.join(', ')} in training on ${m} from ${fmtTime12(now)}` : `${m} — training ended`); } else toast('Same crew — nothing changed'); render(); return; }
+    await _cc(); if(liveStaffSetup) return; const now = nowHHMM(); if(syncLineTrain(m, nm, tr===null ? lineTraineesNow(m) : tr, now)) await Store.saveDayLog(); }; }
+{ const _cf = confirmFinishProduct; confirmFinishProduct = async function(){ const m = liveFinishSetup && liveFinishSetup.machine; await _cf();
+    if(m && !Store.liveRuns[m] && lineTraineesNow(m).length && syncLineTrain(m, [], [], nowHHMM())) await Store.saveDayLog(); }; }
 /* v205.97: AUTOMATIC BOX SWAPS — "ran out of Plain #3 from 1:30 → using Buckhead #3" until Back in stock (or end of day).
    Every product whose usual box is the one that ran out is counted in the other box for that window — no number to type.
    A run that was going when the box ran out is split: boxes packed so far (typed when you tap Ran out) or the number typed at Finish = exact;
