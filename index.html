@@ -233,8 +233,7 @@ nav.tabbar .tab .ic{font-size:18px;}
   <div class="toast" id="toast"></div>
   <nav class="tabbar">
     <div class="tab" data-tab="dashboard" onclick="Router.go('dashboard')"><span class="ic">▦</span>Dashboard</div>
-    <div class="tab" data-tab="live" onclick="Router.go('live')"><span class="ic">●</span>Live</div>
-    <div class="tab" data-tab="crew" onclick="Router.go('crew')"><span class="ic">👥</span>Crew</div>
+    <div class="tab" data-tab="crew" onclick="Router.go('crew')"><span class="ic">🎯</span>Command</div>
     <div class="tab" data-tab="history" onclick="Router.go('history')"><span class="ic">☰</span>History</div>
     <div class="tab" data-tab="reports" onclick="Router.go('reports')"><span class="ic">▤</span>Reports</div>
   </nav>
@@ -242,7 +241,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.121 - 2026-12-16 (Live floor: big "to place" box → one-line link to Crew; Scales → one slim line while all are working)';
+const APP_VERSION = 'v205.122 - 2026-12-16 (Command Center: Crew tab renamed, Live tab removed — needs-you list, one-line machine rows with job numbers (tap → machine screen, ← back), scales line, big colour buttons + Planned stop all and Ran out of a box)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -878,7 +877,7 @@ function machineMostWaiting(recs){
 const Router = { current:'dashboard',
   go(view, arg){ this.current = view; this.arg = arg; render(); document.querySelectorAll('nav .tab').forEach(t=>t.classList.toggle('active', t.dataset.tab===mapTab(view))); }
 };
-function mapTab(v){ if(v==='new'||v==='newRecordDetail') return 'history'; /* v182: manual entry lives under History */ if(v==='reports'||v==='reportView'||v==='endShift'||v==='weekly'||v==='plhLog'||v==='downtimeAnalysis'||v==='upstreamImpact'||v==='internalDelay'||v==='crewHours'||v==='staffing'||v==='scales'||v==='film'||v==='boxReport'||v==='boxes') return 'reports'; if(v==='history'||v==='addPLHData') return 'history'; if(v==='live') return 'live'; if(v==='crew') return 'crew'; if(v==='products') return 'dashboard'; return 'dashboard'; }
+function mapTab(v){ if(v==='new'||v==='newRecordDetail') return 'history'; /* v182: manual entry lives under History */ if(v==='reports'||v==='reportView'||v==='endShift'||v==='weekly'||v==='plhLog'||v==='downtimeAnalysis'||v==='upstreamImpact'||v==='internalDelay'||v==='crewHours'||v==='staffing'||v==='scales'||v==='film'||v==='boxReport'||v==='boxes') return 'reports'; if(v==='history'||v==='addPLHData') return 'history'; if(v==='live') return 'crew'; /* v205.122: Live opens from Command Center */ if(v==='crew') return 'crew'; if(v==='products') return 'dashboard'; return 'dashboard'; }
 
 let _paidSig = '';
 function paidBreakSig(recs){ let h = recs.length, n = 0; for(let i=0;i<recs.length;i++){ const r = recs[i], p = r.plh; if(r.status!=='RUNNING' || !p) continue; n++;
@@ -888,7 +887,7 @@ function paidBreakSig(recs){ let h = recs.length, n = 0; for(let i=0;i<recs.leng
 function render(){
   try{ const sg = paidBreakSig(Store.records); if(sg!==_paidSig){ applyPaidBreakRule(Store.records); _paidSig = paidBreakSig(Store.records); } }catch(e){ console.error(e); } // v205.118: only re-run when a record changed
   const m = document.getElementById('main');
-  const titles = {dashboard:'Dashboard', new:'New Record', history:'History', reports:'Daily Reports', reportView:'Daily Report', weekly:'Weekly Summary', endShift:'End Shift', settings:'Settings', live:'Live Floor', plhLog:'Production Log', products:'Product Library', boxes:'Boxes Used', breaks:'Break Times', boxReport:'Box Usage', addPLHData:'Add PLH Data', downtimeAnalysis:'Downtime Analysis', upstreamImpact:'Downtime by Cause'};
+  const titles = {dashboard:'Dashboard', new:'New Record', history:'History', reports:'Daily Reports', reportView:'Daily Report', weekly:'Weekly Summary', endShift:'End Shift', settings:'Settings', crew:'Command Center', live:'Live Floor', plhLog:'Production Log', products:'Product Library', boxes:'Boxes Used', breaks:'Break Times', boxReport:'Box Usage', addPLHData:'Add PLH Data', downtimeAnalysis:'Downtime Analysis', upstreamImpact:'Downtime by Cause'};
   document.getElementById('pageTitle').textContent = (Router.current==='new' && draft && draft._editId) ? 'Edit Record' : (Router.current==='addPLHData' && (Store.records.find(x=>x.id===plhDataFormId)||{}).side) ? 'Side Machine Output' : (titles[Router.current] || 'CI Tracker');
   updateClock();
   let html = '';
@@ -3517,7 +3516,7 @@ function liveCrewLinkHTML(){ // v205.121: Live keeps only a one-line pointer to 
   const a = crewActivity(), short = MACHINES.map(lineNowInfo).filter(l=>l.running && l.names.length < (LINE_NEED[l.m]??2)), nP = (a.groups['free']||[]).length + a.notPlaced.length;
   if(!short.length && !nP) return ownBreakStripHTML() + liveFreeHTML();
   const txt = [nP ? `${nP} not placed` : '', ...short.map(l=>`${shortM(l.m)} short ${(LINE_NEED[l.m]??2)-l.names.length}`)].filter(Boolean).join(' · ');
-  return ownBreakStripHTML() + `<div onclick="Router.go('crew')" style="cursor:pointer;margin-bottom:10px;padding:8px 12px;border-radius:10px;border:1px solid var(--change);display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--change);"><span>⚠ ${escapeHtml(txt)}</span><span style="white-space:nowrap;">Crew ›</span></div>` + liveFreeHTML(); }
+  return ownBreakStripHTML() + `<div onclick="Router.go('crew')" style="cursor:pointer;margin-bottom:10px;padding:8px 12px;border-radius:10px;border:1px solid var(--change);display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--change);"><span>⚠ ${escapeHtml(txt)}</span><span style="white-space:nowrap;">Command ›</span></div>` + liveFreeHTML(); }
 function crewAlertStripHTML(){
   if(!namesCrewActive(todayStr()) && !(typeof todaysCrewActive==='function' && todaysCrewActive())) return liveFreeHTML();
   return ownBreakStripHTML() + crewAlertStripInner();
@@ -4386,6 +4385,40 @@ function m2hh(x){ return String(Math.floor(x/60)).padStart(2,'0')+':'+String(x%6
 function lineSinceMin(m){ const l = Store.liveRuns[m]; if(!l) return 0; const now = toMin(nowHHMM());
   if(l.status==='RUNNING'){ const ends = (l.downtimeSegments||[]).filter(d=>d.end).map(d=>toMin(d.end)); const st = ends.length ? Math.max(...ends) : toMin(((l.segments||[])[0]||{}).start||nowHHMM()); return Math.max(0, now-st); }
   const o = (l.downtimeSegments||[]).slice(-1)[0]; return o ? Math.max(0, now - toMin(o.start)) : 0; }
+/* ============ v205.122: COMMAND CENTER (the Crew tab's List) — one place to run the floor ============
+   Live is no longer a tab: tapping a machine row opens the same machine screen (← Command Center brings you back). */
+function ccNeedsYouHTML(){ const T = todayStr(); if(!(namesCrewActive(T) || todaysCrewActive())) return '';
+  const a = crewActivity(), W = (((dayLogFor(T)||{}).where)||{}), now = toMin(nowHHMM());
+  const esc = m=>m>=10?'var(--wait)':m>=5?'var(--change)':'var(--muted)';
+  const ppl = [...(a.groups['free']||[]).map(n=>{ const lg = W[n]||[]; const m = lg.length ? Math.max(0, now - toMin(lg[lg.length-1].at)) : 0; return {n, m, t:'free'}; }),
+               ...a.notPlaced.map(n=>{ const m = Math.max(0, now - toMin(crewRowOf(T, n).start || '08:00')); return {n, m, t:'not placed'}; })].sort((x,y)=>y.m-x.m);
+  const short = MACHINES.map(lineNowInfo).filter(l=>l.running && l.names.length < (LINE_NEED[l.m]??2));
+  if(!ppl.length && !short.length) return '';
+  const rows = [...short.map(l=>`<div onclick="goToLiveMachine('${l.m}')" class="cb-row" style="cursor:pointer;padding:9px 10px;gap:8px;"><span class="cb-nm">${escapeHtml(shortM(l.m))}</span><span style="color:var(--wait);font-weight:700;font-size:13px;">short ${(LINE_NEED[l.m]??2)-l.names.length}</span><span style="flex:1;"></span><span style="color:var(--wait);font-weight:700;">›</span></div>`),
+                ...ppl.map(p=>`<div onclick="crewSheet={n:'${cjs(p.n)}'};render()" class="cb-row" style="cursor:pointer;padding:9px 10px;gap:8px;"><span class="cb-nm">${escapeHtml(p.n)}</span><span class="cb-mut" style="font-size:12.5px;">${p.t}</span><span style="flex:1;"></span><span style="color:${esc(p.m)};font-weight:700;font-size:13px;">${fmtShort(p.m)} ›</span></div>`)].join('');
+  return `<div class="card" style="padding:10px 12px;margin-bottom:10px;border-color:var(--change);"><div class="cb-lbl" style="margin:0 0 4px;color:var(--change);">⚠ NEEDS YOU · tap to fix</div>${rows}</div>`; }
+function ccMachinesHTML(){ const T = todayStr(), now = toMin(nowHHMM()), d = dayLogFor(T)||{};
+  const dot = c=>`<span style="width:10px;height:10px;border-radius:50%;background:${c};flex:0 0 auto;"></span>`;
+  const line = m=>{ const li = lineNowInfo(m), live = Store.liveRuns[m], c = li.active ? (li.running ? 'var(--run)' : (li.color||'var(--change)')) : 'var(--muted2)';
+    const st = !li.active ? '' : li.running ? '' : (li.word || 'Stopped'), p = li.active && live && live.product ? splitProd(live.product) : null, need = LINE_NEED[m]??2, sh = li.running && need && li.names.length < need;
+    const trn = lineTraineesNow(m);
+    return `<div onclick="goToLiveMachine('${m}')" class="cb-row" style="cursor:pointer;padding:10px 10px;gap:8px;align-items:center;">${dot(c)}
+      <span style="min-width:0;flex:1;"><span style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;"><b style="font-family:'Oswald',sans-serif;font-size:15px;letter-spacing:.03em;">${escapeHtml(shortM(m)==='Manual'?'Manual':shortM(m))}</b>${p&&p.id?`<span style="font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:800;font-size:16px;color:var(--amber);letter-spacing:.5px;">${escapeHtml(p.id)}</span>`:''}${st?`<span style="font-size:12.5px;font-weight:700;color:${c};">${escapeHtml(st)}</span>`:''}${sh?`<span style="font-size:12px;font-weight:700;color:var(--wait);">short ${need-li.names.length}</span>`:''}</span>
+      ${li.active ? `<span class="cb-mut" style="font-size:12px;display:block;">${li.names.length ? escapeHtml(li.names.map(n=>trn.includes(n)?n+' 🎓':n).join(', ')) : 'no crew'}</span>` : ''}</span>
+      <span style="font-size:12.5px;font-weight:700;white-space:nowrap;color:${li.active?'var(--muted)':'var(--run)'};">${li.active ? fmtShort(lineSinceMin(m))+' ›' : 'Start ›'}</span></div>`; };
+  const side = sm=>{ const m = sm.name, run = openSideRuns(T).find(x=>x.machine===m), bp = !run && breakPausedRun(T, m), pr = peopleAtPlace('Set-up · '+m), di = peopleAtPlace('Dismantle · '+m);
+    let t = 'idle', c = 'var(--muted2)', names = [], since = 0;
+    if(run){ const pz = sideOpenWait(run); t = pz ? 'paused' : 'running'; c = pz ? 'var(--wait)' : 'var(--run)'; names = run.names||[]; since = Math.max(0, now - toMin(pz ? pz.start : run.start)); }
+    else if(bp){ const cp0 = !breakNow() && openCrewPlanned(); t = cp0 ? cp0.reason : 'break'; c = cp0 ? 'var(--planned)' : 'var(--brk)'; names = bp.names||[]; }
+    else if(pr.length){ t = 'set-up'; c = 'var(--amber)'; names = pr; } else if(di.length){ t = disLabel(m).toLowerCase(); c = '#e8742a'; names = di; }
+    const trn = run ? (run.trainNames||[]) : [];
+    return `<div onclick="goToLiveMachine('${m}')" class="cb-row" style="cursor:pointer;padding:9px 10px;gap:8px;align-items:center;${t==='idle'?'opacity:.7;':''}">${dot(c)}<span style="min-width:0;flex:1;"><b style="font-size:14px;">${escapeHtml(m)}</b> <span style="font-size:12.5px;font-weight:700;color:${c};">${escapeHtml(t)}</span>${names.length?`<span class="cb-mut" style="font-size:12px;display:block;">${escapeHtml(names.map(n=>trn.includes(n)?n+' 🎓':n).join(', '))}</span>`:''}</span><span class="cb-mut" style="font-size:12.5px;font-weight:700;white-space:nowrap;">${since?fmtShort(since)+' ':''}›</span></div>`; };
+  const marel = `<div onclick="goToLiveMachine('MAREL')" class="cb-row" style="cursor:pointer;padding:9px 10px;gap:8px;align-items:center;${d.marelStart&&!d.marelEnd?'':'opacity:.7;'}">${dot(d.marelStart && !d.marelEnd ? 'var(--run)' : 'var(--muted2)')}<span style="flex:1;"><b style="font-size:14px;">Marel</b> <span class="cb-mut" style="font-size:12.5px;">${d.marelStart ? (d.marelEnd ? `${fmtTime12(d.marelStart)} – ${fmtTime12(d.marelEnd)}` : `running since ${fmtTime12(d.marelStart)}`) : 'not started'}</span></span><span class="cb-mut" style="font-weight:700;">›</span></div>`;
+  return `<div class="card" style="padding:10px 12px;margin-bottom:10px;"><div class="cb-lbl" style="margin:0 0 4px;">MACHINES · tap to open</div>${MACHINES.map(line).join('')}<div style="height:6px;"></div>${SIDE_MACHINES.map(side).join('')}${marel}</div>`; }
+function ccActionsRow2HTML(){ const act = boxSwapsFor(todayStr()).filter(x=>!x.to), open = openAllLineStops().length || openCrewPlanned();
+  const qa = (ic, lab, c, on)=>`<button type="button" onclick="${on}" style="flex:1;min-width:0;padding:10px 4px;border-radius:12px;border:none;background:${c};color:#fff;display:flex;flex-direction:column;align-items:center;gap:3px;font-family:'Oswald',sans-serif;font-size:11.5px;letter-spacing:.03em;text-transform:uppercase;"><span style="font-size:18px;line-height:1;">${ic}</span>${lab}</button>`;
+  return `<div style="display:flex;gap:6px;margin-bottom:10px;">${qa('⏸', open ? 'Planned stop on ›' : 'Planned stop all', '#8a5cc4', "liveScrollTarget='__allline';Router.go('live');"+(open?'':"openAllLineSetup();"))}${qa('📦', act.length ? 'Out of '+escapeHtml(act.map(x=>boxShort(x.out)).join(', ')) : 'Ran out of a box?', '#b8862a', "openBoxes();setTimeout(()=>{ const c=[...document.querySelectorAll('h3')].find(h=>/Ran out/i.test(h.textContent)); if(c) c.scrollIntoView({block:'start'}); },80)")}</div>`; }
+function liveBackHTML(){ return `<button class="btn btn-ghost" style="margin-bottom:10px;font-size:15px;padding:12px;border:1.5px solid var(--brk);color:var(--brk);" onclick="Router.go('crew');crewSec='list';render()">← Command Center</button>`; }
 function crewLineCards(){
   return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">${MACHINES.map(m=>{ const li = lineNowInfo(m), c = li.active ? (li.running ? 'var(--run)' : (li.color||'var(--change)')) : 'var(--line)';
     const st = !li.active ? 'Not started' : li.running ? 'Running' : (li.word || 'Stopped'), warn = li.active && !li.running && /wait|no work/i.test(st);
@@ -4515,7 +4548,7 @@ function crewHistoryHTML(){
 function renderCrewTab(){
   const T = todayStr(), active = namesCrewActive(T) || todaysCrewActive();
   let body = '';
-  if(crewSec==='list') body = `${active ? `${shortBannerHTML()}${helpersNowStripHTML()}${crewLineCards()}${crewSideCard()}${crewDowntimeAlerts()}${crewQuickActions()}${crewSupportCard()}` : `<div class="card"><div class="cb-mut">Today's crew isn't confirmed yet — open <b>Crew Setup</b> and tap ✓ Confirm today's crew.</div></div>`}<div class="cb-lbl" style="margin:4px 0 6px;">CREW LIST · tap a name to move them</div>${crewRowsHTML()}`;
+  if(crewSec==='list') body = `${renderScalesBar()}${active ? `${shortBannerHTML()}${helpersNowStripHTML()}${ccNeedsYouHTML()}${crewDowntimeAlerts()}${ccMachinesHTML()}${crewQuickActions()}${ccActionsRow2HTML()}${crewSupportCard()}` : `<div class="card"><div class="cb-mut">Today's crew isn't confirmed yet — open <b>Crew Setup</b> and tap ✓ Confirm today's crew.</div></div>`}<div class="cb-lbl" style="margin:4px 0 6px;">CREW LIST · tap a name to move them</div>${crewRowsHTML()}`;
   else if(crewSec==='history') body = crewHistoryHTML();
   else body = `${renderCrewList()}${helpersCardHTML()}`; // v205.116: line staffing now sits at the top of Setup (Staffing check)
   return `${crewSummaryBar()}${arriveCardHTML()}${body}${crewSheetHTML()}`;
@@ -5706,7 +5739,7 @@ function renderLive(){
     else { cardHtml = renderLiveActiveCard(m, live); }
     return `<div id="live-card-${machineIdSafe(m)}">${afterFinishHTML(m)}${cardHtml}</div>`;
   }).join('');
-  return `
+  return `${liveBackHTML()}
   <div class="card" style="margin-bottom:16px;">
     <div style="color:var(--muted);font-size:13px;">Tap a machine to start tracking a run live — set the product now or later. Finishing a product writes it straight into History, same as manual entries.</div>
   </div>
@@ -5716,7 +5749,7 @@ function renderLive(){
   ${renderAllLineBanners()}${crewPlannedBannerHTML()}${plannedPeopleBannerHTML()}
   ${cards}
   ${renderCrewBoard('machines')}
-  ${allLineSetup ? (namesOn() ? renderTodaysCrewPanel(true) : '') + renderAllLineSetupCard() : `<button class="btn btn-secondary" style="margin-bottom:16px;border-color:var(--planned);color:var(--planned);" onclick="openAllLineSetup()">⏸ All-Line Planned Stop</button>`}
+  <div id="live-card-${machineIdSafe('__allline')}"></div>${allLineSetup ? (namesOn() ? renderTodaysCrewPanel(true) : '') + renderAllLineSetupCard() : `<button class="btn btn-secondary" style="margin-bottom:16px;border-color:var(--planned);color:var(--planned);" onclick="openAllLineSetup()">⏸ All-Line Planned Stop</button>`}
   ${(()=>{ const act = boxSwapsFor(todayStr()).filter(x=>!x.to); return `<button class="btn btn-secondary" style="margin-bottom:16px;border-color:var(--amber);color:var(--amber);" onclick="openBoxes();setTimeout(()=>{ const c=[...document.querySelectorAll('h3')].find(h=>/Ran out/i.test(h.textContent)); if(c) c.scrollIntoView({block:'start'}); },80)">📦 ${act.length ? `Out of ${escapeHtml(act.map(x=>boxShort(x.out)).join(', '))} — using ${escapeHtml(act.map(x=>boxShort(x.used)).join(', '))}` : 'Ran out of a box?'}</button>`; })()}
   `;
 }
