@@ -242,7 +242,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.118 - 2026-12-16 (Speed: History shows 50 at a time with Show more; side-machine history only for the days shown; paid-break rule only re-runs when records change)';
+const APP_VERSION = 'v205.119 - 2026-12-16 (Job numbers bigger, bold and amber above the product name — library, picker, Live cards, Start / Finish run, Boxes)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -2109,7 +2109,7 @@ function dashMachineCard(m, recs){
       liveDetail = `<div style="margin-top:8px;font-size:10.5px;line-height:1.4;">${line1}<div style="color:var(--muted);">${fmtDur(elapsed)}</div></div>`;
     } else if(live && live.segments && live.segments.length){
       const elapsed = elapsedMinutesSince(live.startedAt);
-      const productLine = live.product ? escapeHtml(live.product) : '<span style="color:var(--muted2);">Product not set</span>';
+      const productLine = live.product ? prodHTML(live.product, 17) : '<span style="color:var(--muted2);">Product not set</span>';
       liveDetail = `<div style="margin-top:8px;font-size:10.5px;line-height:1.4;">
         <div style="color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${productLine}</div>
         <div style="color:var(--muted);">${fmtDur(elapsed)}</div>
@@ -5821,10 +5821,14 @@ function togglePickKb(){ const m = pickKbMode()==='123' ? 'abc' : '123'; safeLoc
   const el = document.getElementById('productSearchInput'), b = document.getElementById('pickKbBtn');
   if(b) b.textContent = m==='123' ? 'ABC' : '123';
   if(el){ el.setAttribute('inputmode', m==='123' ? 'numeric' : 'text'); el.placeholder = m==='123' ? 'Type product ID…' : 'Search product ID or name…'; el.blur(); el.focus(); } }
+/* v205.119: job numbers big, bold and amber everywhere — easier to read on the floor */
+function jobNumHTML(id, sz){ return id ? `<span style="display:block;font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-weight:800;font-size:${sz||20}px;line-height:1.15;letter-spacing:1px;color:var(--amber);">${escapeHtml(id)}</span>` : ''; }
+function splitProd(t){ const m = String(t||'').match(/^\s*(\d{5,7})\s+(.*)$/); return m ? {id:m[1], name:m[2]} : {id:'', name:String(t||'')}; }
+function prodHTML(t, sz, nameStyle){ const p = splitProd(t); return `${jobNumHTML(p.id, sz)}<span style="display:block;${nameStyle||''}">${escapeHtml(p.name)}</span>`; }
 function pickProductItem(item){ if(!item) return; applyPickedProduct(item.id ? `${item.id} ${item.name}` : item.name, item.id||''); }
 function pickTileHTML(item, i, list){ return `<button class="btn btn-secondary" style="margin:0;padding:12px 10px;flex-direction:column;align-items:flex-start;text-align:left;justify-content:flex-start;min-height:74px;" onclick="pickProductByIndex(${i})">
-    <div style="font-weight:700;font-size:13.5px;line-height:1.25;">${escapeHtml(item.name)}</div>
-    <div style="font-size:11px;color:var(--muted);margin-top:4px;">${item.id?`ID ${escapeHtml(item.id)}`:'No ID'}${item.box?` · 📦 ${escapeHtml(boxName(item.box))}`:''}</div></button>`; }
+    ${jobNumHTML(item.id, 20)}<div style="font-weight:700;font-size:14px;line-height:1.25;margin-top:2px;">${escapeHtml(item.name)}</div>
+    <div style="font-size:11.5px;color:var(--muted);margin-top:4px;">${item.id?'':'No ID'}${item.box?`${item.id?'':' · '}📦 ${escapeHtml(boxName(item.box))}`:''}</div></button>`; }
 let pickGroupsCache = [];
 function setPickGroupIdx(i){ const x = pickGroupsCache[i]; if(x) setPickGroup(x.g); }
 function setPickGroup(g){ if(!liveProductPicker) return; liveProductPicker.group = g; const b = document.getElementById('pickBrowse'); if(b) b.innerHTML = pickBrowseHTML(); else render(); const sh = document.getElementById('pickSheet'); if(sh) sh.scrollTop = 0; }
@@ -5859,8 +5863,8 @@ function renderProductResults(results){
   productPickerResultsCache = results;
   const list = results.length ? results.map((item,i)=>`
     <button class="btn btn-secondary" style="justify-content:flex-start;text-align:left;flex-direction:column;align-items:flex-start;padding:14px;margin-bottom:8px;" onclick="pickProductByIndex(${i})">
-      <div style="font-weight:600;">${escapeHtml(item.name)}</div>
-      <div style="font-size:11px;color:var(--muted);margin-top:2px;">${item.id?`ID ${escapeHtml(item.id)} · `:''}${escapeHtml(item.category||'Product')}${item.targetPLH?` · Target ${item.targetPLH} PLH`:''}${item.box?` · 📦 ${escapeHtml(boxName(item.box))}`:''}</div>
+      ${jobNumHTML(item.id, 22)}<div style="font-weight:600;font-size:15px;margin-top:2px;">${escapeHtml(item.name)}</div>
+      <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">${escapeHtml(item.category||'Product')}${item.targetPLH?` · Target ${item.targetPLH} PLH`:''}${item.box?` · 📦 ${escapeHtml(boxName(item.box))}`:''}</div>
     </button>`).join('') : `<div class="empty">No products found${Store.productLibrary.length?' matching that search':' yet — add your first one below'}.</div>`;
   return `${list}
     <button class="btn btn-ghost" style="margin-top:6px;" onclick="liveProductPicker.addMode=true; render()">Can't find it? Add New Product</button>
@@ -5974,8 +5978,8 @@ function productsListHTML(){
   const q = productsQuery.trim();
   return `${q ? `<div class="cb-mut" style="margin:0 2px 8px;font-size:12px;">${items.length} match${items.length===1?'':'es'} for “${escapeHtml(q)}”</div>` : ''}${items.length ? items.map(item=>`
     <div class="hist-item" ${dupeIdxSet.has(item._idx)?'style="border-color:var(--wait);"':''}>
-      <div class="hist-top"><span class="mach">${escapeHtml(item.name)}</span>${dupeIdxSet.has(item._idx)?'<span class="pill wait">⚠️ DUPLICATE</span>':''}${item.targetPLH?`<span class="pill run">${item.targetPLH} PLH</span>`:''}</div>
-      <div class="hist-mid">${item.id?`ID ${escapeHtml(item.id)}`:'No ID set'} · 📁 ${escapeHtml(productGroup(item))}${item.group?'':' <span style="opacity:.7;">(auto)</span>'}</div>
+      ${jobNumHTML(item.id, 22)}<div class="hist-top"><span class="mach">${escapeHtml(item.name)}</span>${dupeIdxSet.has(item._idx)?'<span class="pill wait">⚠️ DUPLICATE</span>':''}${item.targetPLH?`<span class="pill run">${item.targetPLH} PLH</span>`:''}</div>
+      <div class="hist-mid">${item.id?'':'No ID set · '}📁 ${escapeHtml(productGroup(item))}${item.group?'':' <span style="opacity:.7;">(auto)</span>'}</div>
       <div style="margin:6px 0 4px;">${boxSelectHTML(item.box||'', `setProductBoxIdx(${item._idx}, this.value)`)}</div>
       <div class="hist-bot"><span></span><div class="hist-actions">
         <div class="iconsmall" onclick="editLibraryProduct(${item._idx})">✎</div>
@@ -6015,7 +6019,7 @@ function renderLiveSetupCard(m){
   return `<div class="live-card">
     <h3 style="font-family:'Oswald';font-size:16px;margin-bottom:12px;">Start Run — ${m}</h3>
     <div class="field"><label>Product (optional — set now or when you finish)</label>
-      <button class="btn btn-secondary" style="justify-content:flex-start;" onclick="openProductPicker('setup')">📋 ${s.product ? escapeHtml(s.product) : 'Tap to select, or skip for now'}</button>
+      <button class="btn btn-secondary" style="justify-content:flex-start;" onclick="openProductPicker('setup')" ${s.product?'style="justify-content:flex-start;flex-direction:column;align-items:flex-start;text-align:left;"':''}>${s.product ? prodHTML(s.product, 22, 'font-size:14px;') : '📋 Tap to select, or skip for now'}</button>
     </div>
     <div class="field"><label>${namesOn() ? 'Who is starting on this station?' : 'Employees Starting on This Station'}</label>${namesOn() ? namePickHTML('line')+lineTrnHTML('line') : employeeGrid(s.employees, 'setEmployeesSetup')}</div>
     <div class="btnrow">
@@ -6109,7 +6113,7 @@ function renderLiveActiveCard(m, live){
       <h3 style="font-family:'Oswald';font-size:16px;">${m}</h3>
       <span class="live-badge ${isRunning?'running':(isNoWork?'idle':'downtime')}">${isRunning?'● RUNNING':(isNoWork?'⏹ NO WORK SCHEDULED':(isPlanned?'⏸ PLANNED STOP':'⏸ DOWNTIME'))}</span>
     </div>
-    ${!hasNoSegmentsYet ? `<div style="color:var(--muted);font-size:13px;margin-top:4px;cursor:pointer;text-decoration:underline;" onclick="openProductPicker('active','${m}')">${live.product ? escapeHtml(live.product) : 'Tap to set product'}</div>` : `<div style="color:var(--muted);font-size:13px;margin-top:4px;">No production started yet — logging downtime only</div>`}
+    ${!hasNoSegmentsYet ? `<div style="color:var(--text);font-size:14px;margin-top:4px;cursor:pointer;" onclick="openProductPicker('active','${m}')">${live.product ? prodHTML(live.product, 24, 'text-decoration:underline;text-decoration-color:var(--muted);') : '<span style="color:var(--muted);text-decoration:underline;">Tap to set product</span>'}</div>` : `<div style="color:var(--muted);font-size:13px;margin-top:4px;">No production started yet — logging downtime only</div>`}
     <div class="live-timer">${fmtDur(elapsed)}</div>
     ${!hasNoSegmentsYet ? `<div style="font-size:12.5px;color:var(--muted);">Started ${fmtTime12(live.startedAt)} · ${lastSeg.employees} employee${lastSeg.employees===1?'':'s'} on station${namesText(lastSeg.names)?`<div style="color:var(--text);font-weight:600;margin-top:2px;">👥 ${escapeHtml(namesText(lastSeg.names))}</div>`:''}</div>` : `<div style="font-size:12.5px;color:var(--muted);">Started ${fmtTime12(live.startedAt)}</div>`}
     ${(!isRunning && live.pendingEmployees!=null) ? `<div style="font-size:12.5px;color:var(--change);font-weight:600;">Will resume with ${live.pendingEmployees} employee${live.pendingEmployees===1?'':'s'}${Array.isArray(live.pendingNames)&&live.pendingNames.length?` — ${escapeHtml(live.pendingNames.join(', '))}`:''}</div>` : ''}
@@ -6404,7 +6408,7 @@ function renderLiveFinishCard(live){
   return `<div class="live-card running">
     <h3 style="font-family:'Oswald';font-size:16px;margin-bottom:14px;">Finish Run — ${s.machine}</h3>
     <div class="field"><label>Product</label>
-      <button class="btn btn-secondary" style="justify-content:flex-start;${live.product?'':'border-color:var(--amber);color:var(--amber);'}" onclick="openProductPicker('active','${s.machine}')">${live.product ? escapeHtml(live.product) : '📋 No product picked — tap to pick'}</button>
+      <button class="btn btn-secondary" style="justify-content:flex-start;${live.product?'':'border-color:var(--amber);color:var(--amber);'}" onclick="openProductPicker('active','${s.machine}')">${live.product ? `<span style="display:block;text-align:left;">${prodHTML(live.product, 22, 'font-size:14px;')}</span>` : '📋 No product picked — tap to pick'}</button>
       ${live.product ? '' : `<div style="font-size:11.5px;color:var(--amber);margin-top:5px;">Pick it even when not measured — the box count and the end-of-day summary check match runs by product code.</div>`}
     </div>
     <div style="font-size:11.5px;color:var(--muted);margin:-6px 0 12px;">${target && target.targetPLH ? `Target ${target.targetPLH} PLH` : 'No target set for this product'}</div>
@@ -7056,7 +7060,7 @@ function renderAddPLHDataForm(){
     : `Duration: ${fmtDur(r.durationMin)} — no staffing captured for this record yet, set it below`;
   return `
   <div class="card">
-    <h3>${r.product ? escapeHtml(r.product) : 'No product set'}</h3>
+    <h3>${r.product ? prodHTML(r.product, 24) : 'No product set'}</h3>
     <div style="color:var(--muted);font-size:12.5px;margin-bottom:14px;">${fmtDate(r.date)} · ${r.machine} · ${r.side ? `ran ${fmtDur(r.durationMin||0)} — side machine: hours + output only, no PLH` : laborLine}</div>
     ${r.side ? '' : `<div class="field"><label>Product</label>
       <button class="btn btn-secondary" style="justify-content:flex-start;" onclick="openProductPicker('addPLHData','${r.id}')">📋 ${r.product ? escapeHtml(r.product) : 'Tap to select, or skip'}</button>
@@ -8881,7 +8885,7 @@ function boxLineHTML(l){ const e = boxEdit, k = boxJs(l.key), open = e.open===l.
       ${l.added || (noProd && !l.runs.length) ? `<button class="btn btn-secondary" style="margin-top:6px;padding:10px;color:var(--wait);" onclick="boxRemoveLine('${k}')">Remove this ${noProd?'line':'code'}</button>` : ''}</div>`; }
   return `<div style="border:1px solid ${open?'var(--amber)':!l.box?'var(--wait)':l.added?'#4FB3C2':'var(--line)'};border-radius:10px;padding:10px;margin-top:7px;background:var(--panel2);cursor:pointer;" onclick="boxOpen('${k}')">
     <div style="display:flex;gap:10px;align-items:center;"><div onclick="event.stopPropagation();boxToggle('${k}')" style="width:28px;height:28px;flex:0 0 auto;border-radius:7px;border:2px solid ${l.checked?'var(--run)':'var(--line)'};background:${l.checked?'var(--run)':'transparent'};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;">${l.checked?'✓':''}</div>
-    <div style="flex:1;min-width:0;"><div style="font-weight:700;font-size:13.5px;">${noProd ? 'No product picked' : `${escapeHtml(l.code||'')} ${escapeHtml(l.name||'')}`}</div><div class="cb-mut" style="font-size:11px;">${sub}${nruns}</div>${swl}${hist}</div>
+    <div style="flex:1;min-width:0;"><div style="font-weight:700;font-size:14px;">${noProd ? 'No product picked' : `${jobNumHTML(l.code, 20)}${escapeHtml(l.name||'')}`}</div><div class="cb-mut" style="font-size:11px;">${sub}${nruns}</div>${swl}${hist}</div>
     <div style="text-align:right;flex:0 0 auto;"><div style="font-size:19px;font-weight:800;">${l.qty}</div>${tag}</div></div>${panel}</div>`; }
 function boxAddHTML(){ const a = boxEdit.add, w = a.warn; let warn = '';
   if(w && w.kind==='runs') warn = `<div style="margin-top:8px;border:1px solid var(--amber);background:#3a2e14;border-radius:10px;padding:10px;font-size:12.5px;"><b style="color:var(--amber);">${escapeHtml(w.line.code)} ${escapeHtml(w.line.name)} is already counted — ${w.line.runsQty} from ${w.line.runs.length} run${w.line.runs.length===1?'':'s'}.</b><div class="cb-mut" style="margin-top:3px;">Adding it again would count it twice.</div>
