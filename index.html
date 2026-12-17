@@ -242,7 +242,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.115 - 2026-12-16 (Cancel run keeps stops and crew time — only running minutes become No Work · run cancelled · Crew → History: ＋ Add a missed move, with 🎓 trainee)';
+const APP_VERSION = 'v205.116 - 2026-12-16 (Crew Setup redesigned: staffing check on top · one line per person · Not in yet / Here / Lead-Yield / Off today groups · status and ✕ in Edit crew)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -4224,45 +4224,58 @@ function crewWhereChip(n){
   const m = Math.max(0, toMin(nowHHMM()) - toMin(lg[lg.length-1].at));
   return {t:`free · ${fmtShort(m)}`, c: m>=30 ? 'var(--wait)' : m>=15 ? 'var(--change)' : 'var(--muted)'};
 }
-function renderCrewList(){
+function renderCrewList(){ // v205.116: Setup redesigned — one line per person, grouped (Not in yet · Here · Lead/Yield · Off today), staffing check on top, ✕ / status only in Edit crew
   const T = todayStr(), saved = todaysCrewActive(), usual = crewUsual();
-  const names = [...crewRoster(), ...OFFLINE_ROLES];
-  const hereN = crewRoster().filter(n=>crewRowOf(T,n).st==='here' && !String(whereOf(n)).startsWith('Not here')).length;
-  const awayN = crewRoster().filter(n=>crewRowOf(T,n).st!=='here').length;
-  const rows = names.map(n=>{
-    const r = crewRowOf(T, n), role = OFFLINE_ROLES.includes(n), here = r.st==='here', js = n.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
-    const ch = here ? crewWhereChip(n) : {t: r.st==='lent' ? `lent → ${r.dept||'other dept'}` : ({sick:'sick',absent:'absent',vacation:'vacation'}[r.st]), c:'var(--muted)'};
-    const times = here ? `${fmtTime12(r.start).replace(':00','')} – ${r.end ? fmtTime12(r.end).replace(':00','') : '…'}` : '';
-    const on = role && here ? openOffline(T).find(o=>o.role===n) : null;
-    const goneHome = String(whereOf(n))==='Not here · Went home' || String(whereOf(n)).startsWith('Not here · Back to');
-    let html = `<div class="cb-row" style="flex-wrap:wrap;gap:4px 8px;${here&&!goneHome?'':'opacity:.6;'}">
-      <span class="cb-nm" style="min-width:86px;">${here&&!goneHome?'✓ ':''}${escapeHtml(n)}${helperDay(T,n)?` <span class="cb-mut" style="font-size:11px;">🤝 ${escapeHtml(helperDay(T,n).dept||'')}</span>`:''}</span>
-      ${here?`<span class="cb-link" style="font-size:12px;color:var(--muted);text-decoration:none;" onclick="crewEditRow=crewEditRow==='${js}'?null:'${js}';render()">${times}${r.end?' <span style="color:var(--change);">½</span>':''}</span>`:''}
-      <span style="flex:1;"></span>
-      ${crewStSelectHTML(n, 'padding:5px 4px;font-size:12px;flex:0 0 auto;width:auto;')}
-      ${role || helperDay(T,n) ? '' : `<button type="button" class="cb-btn" style="flex:0 0 auto;padding:4px 10px;color:var(--wait);border-color:var(--wait);" onclick="removeCrewName('${js}')" aria-label="Remove ${escapeHtml(n)}">✕</button>`}
-      <div style="width:100%;display:flex;align-items:center;gap:8px;">
-        ${here && goneHome ? `<button class="cb-btn" style="flex:0 0 auto;padding:7px 12px;border-color:var(--run);color:var(--run);order:2;" onclick="${helperDay(T,n)&&helperDay(T,n).backAt?`helperReturn('${js}')`:`bringBack('${js}')`}">${helperDay(T,n)&&helperDay(T,n).backAt?'🤝 Join again':'↩ Bring back'}</button>` : ''}${here && !goneHome && !role ? `<span onclick="liveFree&&liveFree.name==='${js}'?(liveFree=null,render()):openLiveFree('${js}')" style="cursor:pointer;flex:1;font-size:13px;font-weight:600;color:${ch.c};">📍 ${escapeHtml(ch.t)} ›</span>` : `<span style="flex:1;font-size:13px;font-weight:600;color:${ch.c};">📍 ${escapeHtml(ch.t)}</span>`}
-        ${role && here ? (on || (whereOf(n) && whereOf(n)!=='__none' && !String(whereOf(n)).startsWith('Not here')) ? `<button class="cb-btn" style="flex:0 0 auto;padding:7px 12px;border-color:var(--brk);color:var(--brk);" onclick="roleOffAll('${js}')">Off line</button>` : `<button class="cb-btn" style="flex:0 0 auto;padding:7px 14px;" onclick="startOffline('${js}')">On line</button>`) : ''}
-        ${r.st==='lent'?`<select onchange="setCrewDay('${js}',{dept:this.value})" style="padding:5px;font-size:12px;flex:0 0 auto;width:auto;">${LENT_DEPTS.map(x=>`<option ${r.dept===x?'selected':''}>${x}</option>`).join('')}</select>`:''}
-      </div>`;
-    if(crewEditRow===n && here) html += `<div style="width:100%;display:flex;gap:6px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:8px;margin-top:4px;">
-        <span class="cb-mut">Start</span><input type="time" value="${r.start}" onchange="setCrewDay('${js}',{start:this.value||'08:00'})" style="padding:6px;font-size:13px;flex:1 1 34%;min-width:108px;">
-        ${r.end ? `<span class="cb-mut">End</span><input type="time" value="${r.end}" onchange="setCrewDay('${js}',{end:this.value})" style="padding:6px;font-size:13px;flex:1 1 34%;min-width:108px;"><span class="cb-link" style="color:var(--wait);" onclick="setCrewDay('${js}',{end:''})">✕ no end</span>`
-                : `<button class="cb-btn" style="flex:0 0 auto;font-size:12px;" onclick="setCrewDay('${js}',{end:'12:30'})">+ End time (half day)</button>`}
-        <span style="flex:1 1 100%;display:flex;gap:14px;justify-content:flex-end;">${role || helperDay(T, n) ? '' : `<span class="cb-link" style="color:var(--wait);" onclick="removeCrewName('${js}')">✕ remove from crew list</span>`}<span class="cb-link" style="${usual[n]===r.start?'color:var(--amber);':''}" onclick="toggleUsual('${js}')">${usual[n]===r.start?'★ usual start':'☆ make usual start'}</span>${role?'':`<span class="cb-link" style="color:var(--wait);" onclick="removeCrewName('${js}')">✕ remove from list</span>`}</span></div>`;
-    html += `</div>`;
-    if(liveFree && liveFree.name===n) html += liveFreeHTML();
-    return html;
-  }).join('');
+  const js = n=>n.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+  const roster = crewRoster(), late = roster.filter(n=>isLateNow(n)), off = roster.filter(n=>crewRowOf(T,n).st!=='here');
+  const gone = n=>{ const w = String(whereOf(n)); return w==='Not here · Went home' || w.startsWith('Not here · Back to'); };
+  const here = roster.filter(n=>crewRowOf(T,n).st==='here' && !late.includes(n));
+  const hereOrd = [...here.filter(n=>!gone(n)), ...here.filter(gone)];
+  const editRow = (n, r, role)=> crewEditRow===n ? `<div style="width:100%;display:flex;gap:6px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:8px;margin-top:4px;">
+        <span class="cb-mut">Start</span><input type="time" value="${r.start}" onchange="setCrewDay('${js(n)}',{start:this.value||'08:00'})" style="padding:6px;font-size:13px;flex:1 1 34%;min-width:108px;">
+        ${r.end ? `<span class="cb-mut">End</span><input type="time" value="${r.end}" onchange="setCrewDay('${js(n)}',{end:this.value})" style="padding:6px;font-size:13px;flex:1 1 34%;min-width:108px;"><span class="cb-link" style="color:var(--wait);" onclick="setCrewDay('${js(n)}',{end:''})">✕ no end</span>`
+                : `<button class="cb-btn" style="flex:0 0 auto;font-size:12px;" onclick="setCrewDay('${js(n)}',{end:'12:30'})">+ End time (half day)</button>`}
+        <span style="flex:1 1 100%;display:flex;gap:10px;align-items:center;justify-content:flex-end;flex-wrap:wrap;">${role ? '' : crewStSelectHTML(n, 'padding:6px;font-size:12.5px;flex:0 0 auto;width:auto;min-width:118px;')}${role || helperDay(T, n) ? '' : `<span class="cb-link" style="color:var(--wait);" onclick="removeCrewName('${js(n)}')">✕ remove from list</span>`}<span class="cb-link" style="${usual[n]===r.start?'color:var(--amber);':''}" onclick="toggleUsual('${js(n)}')">${usual[n]===r.start?'★ usual start':'☆ make usual start'}</span></span></div>` : '';
+  const timesOf = r=>`${fmtTime12(r.start).replace(':00','')} – ${r.end ? fmtTime12(r.end).replace(':00','') : '…'}`;
+  const rowHTML = (n, kind)=>{ const r = crewRowOf(T, n), role = OFFLINE_ROLES.includes(n), g = gone(n), hd = helperDay(T, n), ch = crewWhereChip(n);
+    const timesLink = `<span class="cb-link" style="font-size:12px;color:var(--muted);text-decoration:none;white-space:nowrap;" onclick="crewEditRow=crewEditRow==='${js(n)}'?null:'${js(n)}';render()">${timesOf(r)}${r.end?' <span style="color:var(--change);">½</span>':''} ✎</span>`;
+    let right = '';
+    if(kind==='late') right = crewStSelectHTML(n, 'padding:5px 6px;font-size:12px;flex:0 0 auto;width:auto;min-width:112px;');
+    else if(kind==='off') right = crewStSelectHTML(n, 'padding:5px 6px;font-size:12px;flex:0 0 auto;width:auto;min-width:112px;');
+    else if(role){ const on = openOffline(T).find(o=>o.role===n); right = (on || (whereOf(n) && whereOf(n)!=='__none' && !String(whereOf(n)).startsWith('Not here'))) ? `<button class="cb-btn" style="flex:0 0 auto;padding:5px 12px;border-color:var(--brk);color:var(--brk);" onclick="roleOffAll('${js(n)}')">Off line</button>` : `<button class="cb-btn" style="flex:0 0 auto;padding:5px 12px;" onclick="startOffline('${js(n)}')">On line</button>`; }
+    else if(g) right = `<button class="cb-btn" style="flex:0 0 auto;padding:5px 12px;border-color:var(--run);color:var(--run);" onclick="${hd&&hd.backAt?`helperReturn('${js(n)}')`:`bringBack('${js(n)}')`}">${hd&&hd.backAt?'🤝 Join again':'↩ Bring back'}</button>`;
+    else right = `<span onclick="liveFree&&liveFree.name==='${js(n)}'?(liveFree=null,render()):openLiveFree('${js(n)}')" style="cursor:pointer;font-size:12.5px;font-weight:600;color:${ch.c};text-align:right;">${escapeHtml(ch.t)} ›</span>`;
+    const where = kind==='off' ? `<span class="cb-mut" style="font-size:12px;">${r.st==='lent' ? `lent → ${escapeHtml(r.dept||'other dept')}` : escapeHtml(({sick:'sick',absent:'absent',vacation:'vacation'}[r.st])||r.st)}</span>` : kind==='late' ? `<span class="cb-mut" style="font-size:12px;">from ${fmtTime12(r.start).replace(':00','')}</span>` : (role ? `<span class="cb-mut" style="font-size:12px;">${escapeHtml(ch.t)}</span>` : timesLink);
+    const ed = crewEditAll && kind!=='late' && kind!=='off' && !role ? `<span style="display:flex;gap:6px;align-items:center;width:100%;justify-content:flex-end;">${crewStSelectHTML(n, 'padding:5px 6px;font-size:12px;flex:0 0 auto;width:auto;min-width:112px;')}${hd ? '' : `<button type="button" class="cb-btn" style="flex:0 0 auto;padding:4px 10px;color:var(--wait);border-color:var(--wait);" onclick="removeCrewName('${js(n)}')" aria-label="Remove ${escapeHtml(n)}">✕</button>`}</span>` : '';
+    return `<div class="cb-row" style="flex-wrap:wrap;gap:4px 8px;align-items:center;padding:8px 10px;${g||kind==='off'?'opacity:.6;':''}">
+      <span class="cb-nm" style="min-width:0;">${escapeHtml(n)}${hd?` <span class="cb-mut" style="font-size:11px;">🤝 ${escapeHtml(hd.dept||'')}</span>`:''}${lineTraineesAny(n)?' 🎓':''}</span>${where}<span style="flex:1;"></span>${right}${ed}${editRow(n, r, role)}</div>${liveFree && liveFree.name===n ? liveFreeHTML() : ''}`; };
+  const grp = (t, col, body)=> body ? `<div class="cb-lbl" style="margin:12px 0 6px;${col?`color:${col};`:''}">${t}</div>${body}` : '';
+  const offTxt = off.map(n=>{ const r = crewRowOf(T,n); return `${n} (${r.st==='lent' ? 'lent' : r.st})`; }).join(', ');
   return `<div class="card">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><h3 style="margin:0;">👥 Crew today <span class="cb-mut" style="font-family:Inter,sans-serif;text-transform:none;letter-spacing:0;">· ${hereN} here${awayN?` · ${awayN} away`:''}</span></h3></div>
-    <div class="cb-mut" style="margin:4px 0 8px;font-size:11.5px;">Tap 📍 to send someone somewhere · tap the times to change start / add an end · Here ▾ for sick, lent…</div>
-    ${rows}
-    <div style="display:flex;gap:6px;margin-top:8px;"><input type="text" id="crewAddIn" maxlength="24" placeholder="Add a name (new temp)" style="padding:8px;flex:1;min-width:0;"><button class="cb-btn" style="flex:0 0 auto;" onclick="addCrewName()">+ Add</button></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><h3 style="margin:0;">👥 Crew today <span class="cb-mut" style="font-family:Inter,sans-serif;text-transform:none;letter-spacing:0;">· ${here.filter(n=>!gone(n)).length} here${late.length?` · ${late.length} not in yet`:''}${off.length?` · ${off.length} off`:''}</span></h3></div>
+    ${staffCheckHTML()}
+    ${grp('⏳ Not in yet', 'var(--change)', late.map(n=>rowHTML(n,'late')).join(''))}
+    ${grp('Here · tap where they are to move them · tap the time to edit', '', hereOrd.map(n=>rowHTML(n,'here')).join(''))}
+    ${grp('Lead / Yield', '', OFFLINE_ROLES.map(n=>rowHTML(n,'role')).join(''))}
+    ${off.length ? `<div class="cb-row" style="margin-top:12px;cursor:pointer;padding:9px 10px;" onclick="crewOffOpen=!crewOffOpen;render()"><span class="cb-mut" style="flex:1;font-size:12.5px;">Off today: ${escapeHtml(offTxt)}</span><span class="cb-mut">${crewOffOpen?'▲':'▼'}</span></div>${crewOffOpen ? off.map(n=>rowHTML(n,'off')).join('') : ''}` : ''}
+    <div style="display:flex;gap:6px;margin-top:12px;"><button class="cb-btn" style="flex:1;${crewEditAll?'border-color:var(--amber);color:var(--amber);':''}" onclick="crewEditAll=!crewEditAll;render()">${crewEditAll?'✓ Done editing':'✎ Edit crew'}</button><button class="cb-btn" style="flex:1;" onclick="crewAddOpen=!crewAddOpen;render();setTimeout(()=>{const e=document.getElementById('crewAddIn');if(e)e.focus();},50)">＋ Add a name</button></div>
+    ${crewAddOpen ? `<div style="display:flex;gap:6px;margin-top:8px;"><input type="text" id="crewAddIn" maxlength="24" placeholder="New temp's name" style="padding:8px;flex:1;min-width:0;"><button class="cb-btn" style="flex:0 0 auto;" onclick="addCrewName()">+ Add</button></div>` : ''}
+    ${crewEditAll ? `<div class="cb-mut" style="font-size:11.5px;margin-top:6px;">Edit crew: change anyone's status (Not in yet, Sick, Absent, Vacation) or ✕ remove them from today's list. Tap the time ✎ on a row for start / end times.</div>` : ''}
     ${saved?'':`<button class="btn btn-primary" style="margin-top:10px;" onclick="confirmTodaysCrew(false)">✓ Confirm today's crew</button>`}
   </div>`;
 }
+let crewEditAll = false, crewOffOpen = false, crewAddOpen = false;
+function lineTraineesAny(n){ try{ return MACHINES.some(m=>lineTraineesNow(m).includes(n)) || openSideRuns(todayStr()).some(s=>(s.trainNames||[]).includes(n)); }catch(e){ return false; } }
+function staffCheckHTML(){ // v205.116: who each line needs vs has, at the top of Setup
+  const chips = MACHINES.map(m=>{ const li = lineNowInfo(m), need = (LINE_NEED[m]??2), n = li.names.length;
+    if(!li.active) return `<span style="display:inline-block;padding:5px 9px;border:1px solid var(--line);border-radius:8px;font-size:12px;font-weight:600;opacity:.55;">${shortM(m)} · off</span>`;
+    if(!need) return `<span style="display:inline-block;padding:5px 9px;border:1px solid var(--line);border-radius:8px;font-size:12px;font-weight:600;">${shortM(m)} · ${n} floater</span>`;
+    const ok = n>=need, c = ok ? 'var(--run)' : 'var(--wait)';
+    return `<span style="display:inline-block;padding:5px 9px;border:1px solid var(--line);border-radius:8px;font-size:12px;font-weight:600;border-color:${c};color:${c};">${shortM(m)} ${n}/${need} ${ok?'✓':'· short '+(need-n)}${li.running?'':' · '+escapeHtml(li.word||'stopped')}</span>`; });
+  const side = openSideRuns(todayStr()); const sn = uniq(side.flatMap(s=>s.names||[])).length;
+  chips.push(`<span style="display:inline-block;padding:5px 9px;border:1px solid var(--line);border-radius:8px;font-size:12px;font-weight:600;">Side ${side.length ? `${side.length} on · ${sn} crew` : 'off'}</span>`);
+  return `<div class="cb-lbl" style="margin:10px 0 6px;">Staffing check</div><div style="display:flex;flex-wrap:wrap;gap:6px;">${chips.join('')}</div><div class="cb-mut" style="font-size:11px;margin-top:4px;">${STAFF_RULES_NOTE}.</div>`; }
+
 let crewView = 'list';
 function crewByStationHTML(){
   const T = todayStr(), g = {}, order = [], add = (k, n)=>{ if(!g[k]){ g[k] = []; order.push(k); } g[k].push(n); };
@@ -4491,7 +4504,7 @@ function renderCrewTab(){
   let body = '';
   if(crewSec==='list') body = `${active ? `${shortBannerHTML()}${helpersNowStripHTML()}${crewLineCards()}${crewSideCard()}${crewDowntimeAlerts()}${crewQuickActions()}${crewSupportCard()}` : `<div class="card"><div class="cb-mut">Today's crew isn't confirmed yet — open <b>Crew Setup</b> and tap ✓ Confirm today's crew.</div></div>`}<div class="cb-lbl" style="margin:4px 0 6px;">CREW LIST · tap a name to move them</div>${crewRowsHTML()}`;
   else if(crewSec==='history') body = crewHistoryHTML();
-  else body = `${renderCrewList()}${helpersCardHTML()}${active ? `<div class="card cb"><div class="cb-lbl" style="margin-top:0;">PACKAGING LINES</div>${packagingLinesNowHTML()}<div class="cb-mut" style="font-size:11.5px;margin-top:8px;">${STAFF_RULES_NOTE}.</div></div>` : ''}`;
+  else body = `${renderCrewList()}${helpersCardHTML()}`; // v205.116: line staffing now sits at the top of Setup (Staffing check)
   return `${crewSummaryBar()}${arriveCardHTML()}${body}${crewSheetHTML()}`;
 }
 
