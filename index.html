@@ -241,7 +241,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.124 - 2026-12-16 (Settings: Delete records is locked — a small greyed line that asks before it even opens)';
+const APP_VERSION = 'v205.125 - 2026-12-16 (Settings: Delete records locked; Crew names card only shows when there are trimmer helpers to manage)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -2797,8 +2797,9 @@ function personRangeSection(start, end){
 /* ---- Settings: crew list ---- */
 function renderCrewNamesSettings(){
   const r = crewRoster(), t = trimmerList();
+  if(!t.length) return ''; // v205.125: only shown when there are trimmer helpers to manage (crew names live in Command → Setup)
   const chip = (n,i,fn)=>`<span class="cb-btn" style="flex:0 0 auto;display:inline-flex;gap:8px;align-items:center;text-transform:none;font-family:inherit;font-size:13.5px;">${escapeHtml(n)}<b style="color:var(--wait);cursor:pointer;" onclick="${fn}(${i})">✕</b></span>`;
-  return `<div class="card"><h3>👥 Crew names</h3><div class="cb-mut" style="margin-bottom:8px;">Add or remove packaging names in <b>👥 Crew → 📋 Today's crew</b>. Trimmer helpers are kept here.</div><div style="display:none;">
+  return `<div class="card"><h3>👥 Trimmer helpers</h3><div class="cb-mut" style="margin-bottom:8px;">Packaging names: <b>🎯 Command → Setup</b> (＋ Add a name / ✎ Edit crew). Trimmer helpers are kept here.</div><div style="display:none;">
     <div class="cb-mut" style="margin-bottom:8px;">Picked by name on Start Run, Change Staff and the side machines. The headcount is how many names are picked. Remove every name to go back to count buttons.</div>
     <div style="display:flex;flex-wrap:wrap;gap:6px;">${r.map((n,i)=>chip(n,i,'removeRosterName')).join('') || '<span class="cb-mut">No names — counts are used</span>'}</div>
     <div style="display:flex;gap:6px;margin-top:8px;"><input type="text" id="rosterAdd" maxlength="24" placeholder="Add a packaging name" style="padding:8px;flex:1;min-width:0;"><button class="btn btn-secondary" style="flex:0 0 auto;width:auto;" onclick="addRosterName()">+ Add</button></div>
