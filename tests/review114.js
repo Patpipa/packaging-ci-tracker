@@ -7,7 +7,7 @@ const { chromium } = require('playwright'); const fs=require('fs'); const path=r
   const R = await page.evaluate(async()=>{ const H = await window.__P(); const T=H.T, bad=[], o={}; const ok=(n,c,i)=>{ if(!c) bad.push(n+(i!==undefined?' '+JSON.stringify(i):'')); }; exportJSON = ()=>{};
     Store.records.push({id:'old1', date:'2026-11-01', machine:'Variovac 1', status:'RUNNING', startTime:'08:00', endTime:'09:00', durationMin:60}, {id:'old2', date:'2026-11-05', machine:'Variovac 1', status:'RUNNING', startTime:'08:00', endTime:'09:00', durationMin:60});
     await Store.saveRecords(); weeklyRange = {start:'2026-12-01', end:'2026-12-07', preset:''};
-    Router.go('settings'); render(); document.getElementById('delStart').value='2026-11-01'; document.getElementById('delEnd').value='2026-11-02';
+    delRangeOpen=true; Router.go('settings'); render(); document.getElementById('delStart').value='2026-11-01'; document.getElementById('delEnd').value='2026-11-02';
     await deleteRangeFromSettings();
     ok('deleted', !Store.records.some(r=>r.id==='old1') && Store.records.some(r=>r.id==='old2'), Store.records.map(r=>r.id));
     ok('rangeKept', weeklyRange.start==='2026-12-01');

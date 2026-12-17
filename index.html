@@ -241,7 +241,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.123 - 2026-12-16 (Crew History: removing a mistaken move after someone went home puts them back to Went home, not Free)';
+const APP_VERSION = 'v205.124 - 2026-12-16 (Settings: Delete records is locked — a small greyed line that asks before it even opens)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -7634,6 +7634,7 @@ function setWeeklyPreset(days){
   weeklyRange = {start: localDateStr(start), end: localDateStr(end)};
   render();
 }
+let delRangeOpen = false;
 async function deleteRangeFromSettings(){ const a = (document.getElementById('delStart')||{}).value, b = (document.getElementById('delEnd')||{}).value; if(!a || !b || b < a){ toast('Pick a start and end date'); return; }
   const keep = weeklyRange; weeklyRange = {...(weeklyRange||{}), start:a, end:b}; try{ await deleteRangeRecords(); } finally { weeklyRange = keep; } render(); }
 async function deleteRangeRecords(){
@@ -8323,12 +8324,12 @@ function renderSettings(){
     <button class="btn btn-secondary" style="margin-bottom:8px;" onclick="backupToday()">Backup Today</button>
     <button class="btn btn-secondary" style="margin-top:10px;" onclick="signOutApp()">🔒 Sign Out</button>
   </div>
-  <div class="card" style="border-color:var(--change);">
-    <h3>🗑 Delete records in a date range</h3>
-    <div style="font-size:12px;color:var(--muted);margin-bottom:8px;line-height:1.4;">Permanent. Asks 3 times and downloads a full backup first. (Moved here from the Weekly Summary.)</div>
+  ${delRangeOpen ? `<div class="card" style="border-color:var(--wait);">
+    <div style="display:flex;justify-content:space-between;align-items:center;"><h3 style="margin:0;">🗑 Delete records in a date range</h3><span class="cb-link" onclick="delRangeOpen=false;render()">🔒 Close</span></div>
+    <div style="font-size:12px;color:var(--muted);margin:6px 0 8px;line-height:1.4;">Permanent. It downloads a full backup first, then asks you 3 times — the last time you have to type DELETE.</div>
     <div style="display:flex;gap:6px;align-items:center;"><input type="date" id="delStart" value="${todayStr()}" style="flex:1;min-width:0;padding:8px;"><span class="cb-mut">to</span><input type="date" id="delEnd" value="${todayStr()}" style="flex:1;min-width:0;padding:8px;"></div>
     <button class="btn btn-danger" style="margin-top:8px;" onclick="deleteRangeFromSettings()">🗑 Delete Records in This Range</button>
-  </div>
+  </div>` : `<div class="cb-row" style="cursor:pointer;margin-top:4px;padding:10px 12px;opacity:.75;" onclick="if(confirm('Open the delete-records tool? Nothing is deleted yet.')){delRangeOpen=true;render();}"><span style="font-size:13px;">🔒 Delete records…</span><span style="flex:1;"></span><span class="cb-mut" style="font-size:12px;">locked ›</span></div>`}
   <div class="card">
     <h3>🚨 Downtime Alarm</h3>
     <div style="font-size:12px;color:var(--muted);margin-bottom:10px;line-height:1.4;">A machine flashes red on the Dashboard once an active Waiting or Changeover has run this long. Break and No Work Scheduled never trigger it.</div>
