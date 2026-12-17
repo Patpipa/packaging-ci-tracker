@@ -241,7 +241,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.126 - 2026-12-16 (Crew History: removing someone\'s latest move no longer comes back a few seconds later — e.g. a doubled Went home is merged into the first one)';
+const APP_VERSION = 'v205.127 - 2026-12-16 (Fixed the cause of doubled Went home: removing or cancelling time after someone went home no longer slips in a "free" line)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -6734,8 +6734,9 @@ function removeRunCrewTime(date, names, from, to){ const d = dayLogFor(date); if
     const keep = lg.filter(e=>!(toMin(e.at)>=from && toMin(e.at)<=to)); n0 += lg.length-keep.length;
     const out = []; keep.forEach(e=>{ if(!out.length || out[out.length-1].w!==e.w) out.push(e); });
     const last = out[out.length-1];
-    if(last && last.w && toMin(last.at)<from && !(d.place && d.place[n] && d.place[n].w===last.w)){ const se = d.shiftEnd && toMin(d.shiftEnd)<=from ? toMin(d.shiftEnd) : from; out.push({at: hhmmOf(Math.max(se, toMin(last.at))), w:''}); }
-    if(d.place && d.place[n] && toMin(d.place[n].at)>=from) delete d.place[n];
+    if(last && String(last.w||'').startsWith('Not here') && toMin(last.at)<from){ d.place = d.place || {}; d.place[n] = {w: last.w, at: last.at}; } // v205.127: they had gone home / weren't in — they stay that way (no "free" line slipped in after it)
+    else if(last && last.w && toMin(last.at)<from && !(d.place && d.place[n] && d.place[n].w===last.w)){ const se = d.shiftEnd && toMin(d.shiftEnd)<=from ? toMin(d.shiftEnd) : from; out.push({at: hhmmOf(Math.max(se, toMin(last.at))), w:''}); }
+    if(d.place && d.place[n] && toMin(d.place[n].at)>=from && !(last && d.place[n].w===last.w && toMin(last.at)<from)) delete d.place[n];
     if(out.length) d.where[n] = out; else delete d.where[n]; });
   return n0; }
 function runCrewNames(segs, extra){ return [...new Set([...(segs||[]).flatMap(sg=>Array.isArray(sg.names)?sg.names:[]), ...(extra||[])])]; }
@@ -8786,6 +8787,12 @@ async function saveMissMove(){ const s = missMove; if(!s) return; const T = toda
   logChange(T, 'edit', null, {status:'CREW', machine:s.n, startTime:s.a, endTime:s.b, durationMin:B-A, reason:'Added move → '+s.w});
   const ok = await Store.saveDayLog(); if(ok===false){ toast('Save failed — check connection'); return; }
   toast(`${s.n} → ${placeLabel(s.w)||s.w} ${fmtTime12(s.a)}–${fmtTime12(s.b)} added${s.trn?' · 🎓 trainee':''}`); missMove = null; render(); }
+/* v205.127: Lead Hand / Yield going home (or marked not here) also ends their On line time at that minute */
+{ const _sp = savePlace; savePlace = async function(...a){ const ps = placeSetup ? {...placeSetup} : null; const r = await _sp.apply(this, a);
+    if(ps && !placeSetup && OFFLINE_ROLES.includes(ps.name) && String(ps.w||'').startsWith('Not here')){ const d = dayLogFor(todayStr()); let ch = false;
+      ((d&&d.offline)||[]).forEach(o=>{ if(o.role===ps.name && !o.end){ o.end = toMin(ps.at||nowHHMM()) >= toMin(o.start) ? (ps.at||nowHHMM()) : o.start; ch = true; } });
+      if(ch) await Store.saveDayLog(); }
+    return r; }; }
 /* v205.97: AUTOMATIC BOX SWAPS — "ran out of Plain #3 from 1:30 → using Buckhead #3" until Back in stock (or end of day).
    Every product whose usual box is the one that ran out is counted in the other box for that window — no number to type.
    A run that was going when the box ran out is split: boxes packed so far (typed when you tap Ran out) or the number typed at Finish = exact;
