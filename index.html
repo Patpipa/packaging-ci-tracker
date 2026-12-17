@@ -242,7 +242,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.113 - 2026-12-15 (Trainee can also be tapped on a stop — changeover / machine set-up before the run starts)';
+const APP_VERSION = 'v205.114 - 2026-12-16 (Clean-up from the app review: one Move crew on stopped lines · Edit breaks in Crew → History · Staffing inside Crew Hours · Upstream + Internal = Downtime by Cause · Lent / Late / Setup-Cleaning places trimmed · Copy-data buttons gone · Delete range moved to Settings)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -883,7 +883,7 @@ function mapTab(v){ if(v==='new'||v==='newRecordDetail') return 'history'; /* v1
 function render(){
   try{ applyPaidBreakRule(Store.records); }catch(e){ console.error(e); }
   const m = document.getElementById('main');
-  const titles = {dashboard:'Dashboard', new:'New Record', history:'History', reports:'Daily Reports', reportView:'Daily Report', weekly:'Weekly Summary', endShift:'End Shift', settings:'Settings', live:'Live Floor', plhLog:'Production Log', products:'Product Library', boxes:'Boxes Used', breaks:'Break Times', boxReport:'Box Usage', addPLHData:'Add PLH Data', downtimeAnalysis:'Downtime Analysis', upstreamImpact:'Upstream Impact'};
+  const titles = {dashboard:'Dashboard', new:'New Record', history:'History', reports:'Daily Reports', reportView:'Daily Report', weekly:'Weekly Summary', endShift:'End Shift', settings:'Settings', live:'Live Floor', plhLog:'Production Log', products:'Product Library', boxes:'Boxes Used', breaks:'Break Times', boxReport:'Box Usage', addPLHData:'Add PLH Data', downtimeAnalysis:'Downtime Analysis', upstreamImpact:'Downtime by Cause'};
   document.getElementById('pageTitle').textContent = (Router.current==='new' && draft && draft._editId) ? 'Edit Record' : (Router.current==='addPLHData' && (Store.records.find(x=>x.id===plhDataFormId)||{}).side) ? 'Side Machine Output' : (titles[Router.current] || 'CI Tracker');
   updateClock();
   let html = '';
@@ -2156,8 +2156,8 @@ picked, so PLH, the Crew Board and every report count exactly as before.
 - With no names in the crew list (Settings), everything works by count, exactly like v158. */
 const DEFAULT_ROSTER = ['Mandy','Harpreet','Stanley','Winston','Sandeep','Krishan','Mohamad','Jeevan'];
 const PLACES = [
-  {w:'Setup / Opening', g:'Setup / Opening', s:'Setup'},
-  {w:'Cleaning / Sanitation', g:'Cleaning / Sanitation', s:'Cleaning'},
+  {w:'Setup / Opening', g:'Setup / Opening', s:'Setup', hide:true}, // v205.114: hidden — machine Set-up / Clean-up are the ones used
+  {w:'Cleaning / Sanitation', g:'Cleaning / Sanitation', s:'Cleaning', hide:true},
   {w:'Runner / Floater', g:'Other duties', s:'🏃 Runner / Floater'}, // v203.6: whoever is available — runs, helps, fills in (support, not 'free')
   {w:'Break · own', g:'Break', s:'☕ Break (own time)'}, // v201: one person's own break — ↩ Back on Live returns them
   {w:'Lent · Warehouse', g:'Lent to other dept', s:'Warehouse'}, {w:'Lent · Burger Room', g:'Lent to other dept', s:'Burger Rm'},
@@ -2173,7 +2173,7 @@ const PLACES = [
   {w:'Garbage run', g:'Garbage run', s:'Garbage'}, // v165: end-of-day garbage, not tied to a running line
   ...['Variovac 1','Variovac 2','Variovac 3','Manual Pack','Fajita','Slicer','Cutlet','Vacuum Sealer','Area / floor'].map(m=>({w:'Clean-up · '+m, hide: !['Variovac 1','Variovac 2','Variovac 3','Fajita'].includes(m) /* v205.7: keep Clean V1–V3 + Fajita; Slicer / Cutlet / Vacuum Sealer / Manual / Area removed */, g:'Shutdown / Clean-up', s:'Clean-up '+m.replace('Variovac ','V').replace('Manual Pack','Manual')}))
 ];
-const PLACE_GROUPS = [['🏃 Runner / Floater', p=>p.w==='Runner / Floater'], ['☕ Break', p=>p.w==='Break · own'], ['🌙 Closing', p=>!p.hide && (p.w.startsWith('Closing · ') || p.w==='Garbage run')], ['🧽 Clean a machine', p=>!p.hide && p.w.startsWith('Clean-up · ')], ['Setup · Cleaning', p=>['Setup / Opening','Cleaning / Sanitation'].includes(p.w)], ['Lent to other dept', p=>p.g==='Lent to other dept'], ['Not here', p=>p.g==='Not here']];
+const PLACE_GROUPS = [['🏃 Runner / Floater', p=>p.w==='Runner / Floater'], ['☕ Break', p=>p.w==='Break · own'], ['🌙 Closing', p=>!p.hide && (p.w.startsWith('Closing · ') || p.w==='Garbage run')], ['🧽 Clean a machine', p=>!p.hide && p.w.startsWith('Clean-up · ')], ['Lent to other dept', p=>p.g==='Lent to other dept'], ['Not here', p=>p.g==='Not here' && p.w!=='Not here · Late']];
 const SHIFT_START_MIN = 8*60;
 function baseRoster(){ const r = Store.settings && Store.settings.crewRoster; return Array.isArray(r) ? r : DEFAULT_ROSTER.filter(n=>n!=='Krishan'); }
 /* v202: helpers from other departments — only part of today's crew after "Joined at …" */
@@ -2822,7 +2822,7 @@ function moveDests(m){
   SIDE_MACHINES.forEach(sm=>{ const on = openSideRuns(T).some(s=>s.machine===sm.name); out.push({key:sm.name, grp:'Side machines', label: sm.name, sub: on ? 'on' : 'off'}); });
   PLACES.filter(p=>!p.hide && (p.w.startsWith('Closing · ') || p.w==='Garbage run')).forEach(p=>out.push({key:p.w, grp:'🌙 Closing', label:p.w.replace('Closing · ',''), sub:''}));
   PLACES.filter(p=>!p.hide && p.w.startsWith('Clean-up · ')).forEach(p=>out.push({key:p.w, grp:'🧽 Clean a machine', label:'🧽 Clean '+shortM(p.w.replace('Clean-up · ','')).replace('Area / floor','area / floor'), sub:''})); // v172: says "Clean V1", not just "Variovac 1"
-  PLACES.filter(p=>!p.w.startsWith('Not here') && p.w!=='Setup / Opening' && p.g!=='Shutdown / Clean-up' && p.w!=='Garbage run' && p.w!=='Runner / Floater').forEach(p=>out.push({key:p.w, grp:'Other', label:p.w.replace('Lent · ','Lent: '), sub:''}));
+  PLACES.filter(p=>!p.hide && !p.w.startsWith('Not here') && p.g!=='Shutdown / Clean-up' && p.w!=='Garbage run' && p.w!=='Runner / Floater').forEach(p=>out.push({key:p.w, grp:'Other', label:p.w.replace('Lent · ','Lent: '), sub:''}));
   out.push({key:'__other', grp:'Other', label:'✏️ Other…', sub:''});
   out.push({key:'Runner / Floater', grp:'Other', label:'🏃 Runner / Floater', sub:''});
   return out;
@@ -3475,7 +3475,7 @@ function crewHeaderHTML(){
 /* v173: the ⚠ strip on Live — tap a free / not placed person to place them right here (machine, closing job, cleaning, other, went home) */
 let liveFree = null; // {name, dest, otherText, at}
 function openLiveFree(n){ liveFree = {name:n, dest:'', otherText:'', at: nowHHMM()}; render(); }
-function liveFreeDests(){ return [...moveDests('').filter(d=>d.key!=='__none'), {key:'Not here · Went home', grp:'Not here', label:'🏠 Went home', sub:''}, {key:'Not here · Late', grp:'Not here', label:'Not in yet (late)', sub:''}]; }
+function liveFreeDests(){ return [...moveDests('').filter(d=>d.key!=='__none'), {key:'Not here · Went home', grp:'Not here', label:'🏠 Went home', sub:''}]; } // v205.114: "Not in yet" lives in Crew → Setup
 function liveFreeHTML(){
   const f = liveFree; if(!f) return '';
   const ds = liveFreeDests(), sel = 'border-color:var(--brk);color:var(--brk);background:var(--brk-dim);';
@@ -4321,7 +4321,7 @@ function crewStatusOf(n){
 let arriveSetup = null; // {name, at}
 function isLateNow(n){ return crewRowOf(todayStr(), n).st==='here' && String(whereOf(n)||'')==='Not here · Late'; }
 function crewStSelectHTML(n, style){ const r = crewRowOf(todayStr(), n), late = isLateNow(n), js = cjs(n), sel = late ? 'late' : r.st;
-  const opts = [['here','Here'],['late','Not in yet'], ...CREW_ST.filter(([k])=>k!=='here')];
+  const opts = [['here','Here'],['late','Not in yet'], ...CREW_ST.filter(([k])=>k!=='here' && (k!=='lent' || r.st==='lent'))]; // v205.114: lend from the crew list (part of the day)
   return `<select onchange="crewStPick('${js}', this.value)" style="${style}">${opts.map(([k,l])=>`<option value="${k}" ${sel===k?'selected':''}>${l}</option>`).join('')}</select>`; }
 async function crewStPick(n, v){
   if(v==='late'){ const T = todayStr(), r = crewRowOf(T, n); if(r.st!=='here') await setCrewDay(n, {st:'here'});
@@ -6289,8 +6289,8 @@ function stuckCrewHTML(m, live){
   const st = stuckCrewState(m, live); if(!st) return ''; const {n, mins} = st;
   return `<div style="margin-top:10px;padding:10px 12px;border:1.5px solid var(--change);border-radius:10px;background:var(--change-dim);">
     <div style="font-weight:700;color:var(--change);font-size:13.5px;">⚠ ${escapeHtml(shortM(m))} stopped ${fmtDur(mins)} · ${n} crew still on it</div>
-    <div class="cb-mut" style="margin:3px 0 8px;">Their time counts as ${escapeHtml(shortM(m))} labour while it waits. Moved somewhere? Record it.</div>
-    <div style="display:flex;gap:6px;"><button type="button" class="cb-btn" style="border-color:var(--brk);color:var(--brk);" onclick="openMoveCrew('${m}')">👥 Move crew</button><button type="button" class="cb-btn" onclick="stuckCrewOk('${m}')">They're waiting here<div style="font-size:10px;opacity:.75;text-transform:none;">asks again in 5 min</div></button></div></div>`;
+    <div class="cb-mut" style="margin:3px 0 8px;">Their time counts as ${escapeHtml(shortM(m))} labour while it waits. Moved somewhere? Use 👥 Move crew below.</div>
+    <div style="display:flex;gap:6px;"><button type="button" class="cb-btn" onclick="stuckCrewOk('${m}')">They're waiting here<div style="font-size:10px;opacity:.75;text-transform:none;">asks again in 5 min</div></button></div></div>`;
 }
 function stuckCrewState(m, live){
   if(!live || live.status==='RUNNING' || isStaleLive(live)) return null;
@@ -7538,7 +7538,6 @@ function renderWeeklyView(){
     <button class="btn btn-secondary" onclick="shareWeekly()">Share</button>
   </div>
   <button class="btn btn-ghost" onclick="copyWeeklySummary()">Copy Share Summary</button>
-  <button class="btn btn-danger" style="margin-top:10px;" onclick="deleteRangeRecords()">🗑 Delete Records in This Range</button>
   `;
 }
 /* v205.64 (audit): calendar months — 1st to the last day (this month: 1st to today) */
@@ -7550,6 +7549,8 @@ function setWeeklyPreset(days){
   weeklyRange = {start: localDateStr(start), end: localDateStr(end)};
   render();
 }
+async function deleteRangeFromSettings(){ const a = (document.getElementById('delStart')||{}).value, b = (document.getElementById('delEnd')||{}).value; if(!a || !b || b < a){ toast('Pick a start and end date'); return; }
+  const keep = weeklyRange; weeklyRange = {...(weeklyRange||{}), start:a, end:b}; try{ await deleteRangeRecords(); } finally { weeklyRange = keep; } render(); }
 async function deleteRangeRecords(){
   const count = recordsInRange(weeklyRange.start, weeklyRange.end).length;
   const dayKeys = Object.keys(Store.dayLog||{}).filter(d=>d>=weeklyRange.start && d<=weeklyRange.end);
@@ -7828,12 +7829,9 @@ function renderReportsList(){
   html += `<button class="btn btn-secondary" style="margin-bottom:10px;" onclick="Router.go('scales')">🖥 Scale Downtime</button>`;
   html += `<button class="btn btn-secondary" style="margin-bottom:10px;" onclick="Router.go('film')">🎞 Film Usage</button>`;
   html += `<button class="btn btn-secondary" style="margin-bottom:10px;" onclick="Router.go('boxReport')">📦 Box Usage</button>`;
-  html += `<button class="btn btn-secondary" style="margin-bottom:10px;" onclick="openStaffing(todayStr())">⚠ Staffing Report</button>`;
   html += `<button class="btn btn-secondary" style="margin-bottom:14px;" onclick="openCrewHours(todayStr())">👥 Crew Hours & Positions</button>`;
   html += `<button class="btn btn-secondary" style="margin-bottom:14px;" onclick="Router.go('downtimeAnalysis')">🚨 Downtime Analysis</button>`;
-  html += `<button class="btn btn-secondary" style="margin-bottom:10px;" onclick="Router.go('upstreamImpact')">🏭 Upstream Impact Summary</button>`;
-  html += `<button class="btn btn-secondary" style="margin-bottom:10px;" onclick="Router.go('internalDelay')">🔧 Internal Delay Report</button>`;
-  html += `<button class="btn btn-secondary" style="margin-bottom:14px;" onclick="openBreakEdit()">☕ Edit break times</button>`;
+  html += `<button class="btn btn-secondary" style="margin-bottom:14px;" onclick="Router.go('upstreamImpact')">🧭 Downtime by Cause <span style="font-size:11px;opacity:.75;text-transform:none;">· upstream / internal</span></button>`; // v205.114: Upstream Impact + Internal Delay in one report, two tabs
   if(!list.length){ html += '<div class="empty">No daily reports yet. Press End Shift on the dashboard to generate one.</div>'; return html; }
   html += list.map(r=>`
     <div class="card" style="display:flex;justify-content:space-between;align-items:center;">
@@ -8235,14 +8233,16 @@ function renderSettings(){
       <button class="btn btn-secondary" onclick="exportJSON()">Export JSON</button>
       <button class="btn btn-secondary" onclick="exportCSV()">Export CSV</button>
     </div>
-    <div class="btnrow" style="margin-bottom:8px;">
-      <button class="btn btn-ghost" onclick="copyDataText('json')">Copy Data (JSON)</button>
-      <button class="btn btn-ghost" onclick="copyDataText('csv')">Copy Data (CSV)</button>
-    </div>
     <button class="btn btn-secondary" style="margin-bottom:8px;" onclick="document.getElementById('importFile').click()">Import / Restore Data</button>
     <input type="file" id="importFile" accept=".json" class="hidden" onchange="importData(event)">
     <button class="btn btn-secondary" style="margin-bottom:8px;" onclick="backupToday()">Backup Today</button>
     <button class="btn btn-secondary" style="margin-top:10px;" onclick="signOutApp()">🔒 Sign Out</button>
+  </div>
+  <div class="card" style="border-color:var(--change);">
+    <h3>🗑 Delete records in a date range</h3>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:8px;line-height:1.4;">Permanent. Asks 3 times and downloads a full backup first. (Moved here from the Weekly Summary.)</div>
+    <div style="display:flex;gap:6px;align-items:center;"><input type="date" id="delStart" value="${todayStr()}" style="flex:1;min-width:0;padding:8px;"><span class="cb-mut">to</span><input type="date" id="delEnd" value="${todayStr()}" style="flex:1;min-width:0;padding:8px;"></div>
+    <button class="btn btn-danger" style="margin-top:8px;" onclick="deleteRangeFromSettings()">🗑 Delete Records in This Range</button>
   </div>
   <div class="card">
     <h3>🚨 Downtime Alarm</h3>
@@ -8592,10 +8592,12 @@ function internalReportHTML(start, end, forPdf){
   H.push(`<div style="margin-top:12px;font-size:11.5px;color:#555;line-height:1.5;">Internal = waiting caused inside packaging or its own supplies (machine / equipment, materials, labour, cleaning, QA) plus changeovers. Side machines (Fajita, Cutlet, Slicer, Vacuum Sealer): pauses for a reason packaging can act on — breakdown, cleaning, staff shortage, blade / bag-film change — are included; waiting for meat, product or trimmers is upstream and left out; training is planned and left out. "Internal waiting" covers the Variovacs and Manual only, so it matches the Weekly Summary. Waiting caused by MAREL, trimmers and other departments is in the Upstream Impact Summary. Breaks, planned stops and no-work time are not delays and are left out.</div>`);
   H.push(`<div style="border-top:1px solid #ddd;margin-top:14px;padding-top:8px;font-size:10px;color:#999;display:flex;justify-content:space-between;gap:10px;"><span>Internal Delay Report — ${span}</span><span>${PREPARED_BY}</span></div></div>`);
   return H.join(''); }
-function renderInternalView(){
+function causeTabsHTML(cur){ const t = (k,l)=>`<button class="btn ${cur===k?'btn-primary':'btn-secondary'}" style="margin:0;padding:10px 6px;font-size:13px;" onclick="Router.go('${k}')">${l}</button>`;
+  return `<div class="card" style="padding:10px 12px;"><h3 style="margin-bottom:6px;">🧭 Downtime by Cause</h3><div class="btnrow" style="gap:6px;">${t('upstreamImpact','🏭 Upstream — them')}${t('internalDelay','🔧 Internal — us')}</div></div>`; }
+function renderInternalView(){ return causeTabsHTML('internalDelay') + renderInternalView0(); }
+function renderInternalView0(){
   const r = internalRangeNow(), pb = (p,l)=>`<button class="btn ${r.preset===p?'btn-primary':'btn-secondary'}" style="padding:9px 4px;font-size:12.5px;margin:0;" onclick="setInternalPreset('${p}')">${l}</button>`;
-  return `<button class="btn btn-ghost" style="margin-bottom:10px;" onclick="Router.go('reports')">← Reports</button>
-  <div class="card"><h3>🔧 Internal Delay Report</h3><div class="btnrow" style="gap:6px;">${pb('today','Today')}${pb('yday','Yesterday')}${pb('7','Last 7')}</div><div class="btnrow" style="gap:6px;margin-top:6px;">${pb('30','Last 30')}${pb('month','This Month')}${pb('lmonth','Last Month')}</div>
+  return `<div class="card"><h3>🔧 Internal Delay Report</h3><div class="btnrow" style="gap:6px;">${pb('today','Today')}${pb('yday','Yesterday')}${pb('7','Last 7')}</div><div class="btnrow" style="gap:6px;margin-top:6px;">${pb('30','Last 30')}${pb('month','This Month')}${pb('lmonth','Last Month')}</div>
     <div style="display:flex;gap:6px;margin-top:8px;align-items:center;"><input type="date" value="${r.start}" onchange="setInternalDate('start', this.value)" style="padding:8px;flex:1;min-width:0;"><span class="cb-mut">to</span><input type="date" value="${r.end}" onchange="setInternalDate('end', this.value)" style="padding:8px;flex:1;min-width:0;"></div>
     <div class="btnrow" style="margin-top:10px;"><button class="btn btn-secondary" onclick="copyInternal()">📋 Copy</button><button class="btn btn-secondary" onclick="exportInternalPDF()">Export PDF</button></div></div>
   <div style="border-radius:12px;overflow:hidden;margin-bottom:16px;">${internalReportHTML(r.start, r.end)}</div>`; }
@@ -9003,7 +9005,8 @@ function upstreamPresetRange(preset){
   const s=new Date(today); s.setDate(today.getDate()-6); return {preset:'last7', start:localDateStr(s), end:localDateStr(today)};
 }
 function setUpstreamPreset(p){ upstreamRange = upstreamPresetRange(p); render(); }
-function renderUpstreamImpactView(){
+function renderUpstreamImpactView(){ return `<button class="btn btn-ghost" style="margin-bottom:10px;" onclick="Router.go('reports')">← Reports</button>` + causeTabsHTML('upstreamImpact') + renderUpstreamImpactView0(); }
+function renderUpstreamImpactView0(){
   if(!upstreamRange) upstreamRange = upstreamPresetRange('lastWeek');
   const {start, end} = upstreamRange;
   const u = computeUpstreamImpact(start, end);
