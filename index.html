@@ -242,7 +242,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.114 - 2026-12-16 (Clean-up from the app review: one Move crew on stopped lines · Edit breaks in Crew → History · Staffing inside Crew Hours · Upstream + Internal = Downtime by Cause · Lent / Late / Setup-Cleaning places trimmed · Copy-data buttons gone · Delete range moved to Settings)';
+const APP_VERSION = 'v205.115 - 2026-12-16 (Cancel run keeps stops and crew time — only running minutes become No Work · run cancelled · Crew → History: ＋ Add a missed move, with 🎓 trainee)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -4481,7 +4481,7 @@ function crewHistoryHTML(){
   const brkCard = `<div class="card" style="padding:10px 12px;margin-bottom:8px;cursor:pointer;" onclick="openBreakEdit()"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><div><b>☕ Breaks</b><div class="cb-mut" style="font-size:12px;">${brks.length ? brks.map(b=>`${fmtTime12(b.start)}–${b.end?fmtTime12(b.end):'now'}`).join(' · ') : 'none yet today'}</div></div><span class="cb-link" style="font-size:12.5px;">✎ Edit break times</span></div></div>`;
   const ppl = [...crewRoster(), ...OFFLINE_ROLES].filter(n=>(W[n]||[]).length);
   const und = d.undoLog || [];
-  return `${brkCard}${ppl.length ? ppl.map(n=>`<div class="card" style="padding:10px 12px;margin-bottom:8px;"><div style="display:flex;justify-content:space-between;"><b>${escapeHtml(n)}</b><span class="cb-mut" style="font-size:12px;">${(W[n]||[]).length} move${(W[n]||[]).length===1?'':'s'}</span></div>
+  return `${brkCard}${missMoveHTML()}${ppl.length ? ppl.map(n=>`<div class="card" style="padding:10px 12px;margin-bottom:8px;"><div style="display:flex;justify-content:space-between;"><b>${escapeHtml(n)}</b><span class="cb-mut" style="font-size:12px;">${(W[n]||[]).length} move${(W[n]||[]).length===1?'':'s'}</span></div>
       ${personMovesToday(n).map(e=>`<div style="display:flex;gap:10px;font-size:13px;padding:3px 0;align-items:center;"><span class="mono cb-mut" style="min-width:64px;">${fmtTime12(e.at)}</span><span style="flex:1;">→ ${escapeHtml(e.to)}</span>${e.w ? `<span class="cb-link" style="font-size:11.5px;color:var(--wait);" onclick="removeCrewMove('${n.replace(/\\/g,'\\\\').replace(/'/g,"\\'")}', ${e.i})">✕ remove</span>` : ''}</div>`).join('')}</div>`).join('') : '<div class="card"><div class="cb-mut">No crew moves recorded yet today.</div></div>'}
     ${und.length ? `<div class="card" style="padding:10px 12px;"><div class="cb-lbl" style="margin:0 0 6px;">UNDONE TODAY</div>${und.map(u=>`<div style="font-size:13px;padding:3px 0;"><span class="mono cb-mut">${fmtTime12(u.at)}</span> ↩ ${escapeHtml(u.what)}</div>`).join('')}</div>` : ''}
     <div class="cb-mut" style="font-size:11.5px;margin-top:6px;">Full hours by person: Reports → 👥 Crew Hours &amp; Positions.</div>`;
@@ -6059,7 +6059,7 @@ function renderStaleLiveCard(m, live){
     <div class="field"><label>Finished at (${fmtDate(live.date)})</label><input type="time" id="staleEnd-${machineIdSafe(m)}" value="${def}"></div>
     <button class="btn btn-primary" onclick="closeStaleRun('${m}')">✅ Close at this time</button>
     <div style="font-size:11.5px;color:var(--muted);margin-top:6px;">Saved to ${fmtDate(live.date)}. Add the weight later from History if it's a finished product.</div>
-    <div style="text-align:center;margin-top:10px;"><span style="color:var(--wait);font-size:12px;cursor:pointer;text-decoration:underline;" onclick="cancelLiveRun('${m}')">Cancel run</span></div>
+    <div style="text-align:center;margin-top:10px;"><span style="color:var(--wait);font-size:12px;cursor:pointer;text-decoration:underline;" onclick="cancelLiveRun('${m}')">${live.segments && live.segments.length ? 'Cancel run (stops + crew time kept)' : 'End this stop (kept in History)'}</span></div>
   </div>`;
 }
 async function closeStaleRun(m){
@@ -6121,7 +6121,7 @@ function renderLiveActiveCard(m, live){
     ${isRunning ? `<button class="btn btn-secondary" style="margin-top:8px;" onclick="switchProduct('${m}')">🔄 Switch Product (no stop)</button>` : ''}
     ${!isRunning && !hasNoSegmentsYet ? `<button class="btn btn-secondary" style="margin-top:8px;" onclick="openDowntimeSetup('${m}')">🔄 Change Reason (no stop)</button>` : ''}
     `}
-    <div style="text-align:center;margin-top:10px;"><span style="color:var(--wait);font-size:12px;cursor:pointer;text-decoration:underline;" onclick="cancelLiveRun('${m}')">Cancel run</span></div>
+    <div style="text-align:center;margin-top:10px;"><span style="color:var(--wait);font-size:12px;cursor:pointer;text-decoration:underline;" onclick="cancelLiveRun('${m}')">${live.segments && live.segments.length ? 'Cancel run (stops + crew time kept)' : 'End this stop (kept in History)'}</span></div>
   </div>`;
 }
 function openStaffSetup(m){
@@ -8645,6 +8645,54 @@ function toggleLineTrn(ctx, n){ const s = pickTarget(ctx); if(!s) return; s.trai
     if(m && !Store.liveRuns[m] && lineTraineesNow(m).length && syncLineTrain(m, [], [], nowHHMM())) await Store.saveDayLog(); }; }
 { const _cd2 = confirmDowntime; confirmDowntime = async function(){ const s = liveDowntimeSetup; if(!s) return _cd2(); const m = s.machine, tr = Array.isArray(s.trainNames) ? s.trainNames.slice() : null, nm = (s.names||[]).slice();
     await _cd2(); if(liveDowntimeSetup || tr===null || s.status==='BREAK') return; const now = nowHHMM(); if(syncLineTrain(m, nm.length ? nm : (Store.liveRuns[m] ? liveNames(Store.liveRuns[m]) : []), tr, now)){ await Store.saveDayLog(); if(tr.length) toast(`🎓 ${tr.join(', ')} in training on ${m}`); } }; }
+/* ============ v205.115: CANCEL RUN KEEPS STOPS + CREW TIME · ＋ ADD A MISSED MOVE ============
+   Cancel run: stops on that line (set-up, changeover, waiting, planned…) are saved to History as normal and the crew keeps
+   that time (🎓 trainee too). Only running minutes are dropped: they are saved as "No Work — run cancelled" (no production,
+   no PLH, no boxes), so nobody's hours go blank.
+   Add a missed move (Crew → History): puts someone somewhere for a past time window — for time lost or never tapped. */
+function cancelPlan(m){ const l = Store.liveRuns[m]; if(!l) return null; const now = (l.date && l.date!==todayStr()) ? '16:30' : nowHHMM(), end = x=>x.end || now;
+  const run = (l.segments||[]).filter(sg=>duration(sg.start, end(sg))>0), stops = (l.downtimeSegments||[]).filter(d=>duration(d.start, end(d))>0);
+  return {run, stops, runMin: run.reduce((a,sg)=>a+duration(sg.start, end(sg)),0), stopMin: stops.reduce((a,d)=>a+duration(d.start, end(d)),0), now}; }
+cancelLiveRun = async function(m){ const live = Store.liveRuns[m]; if(!live) return; const p = cancelPlan(m), nm = runCrewNames(live.segments, live.pendingNames);
+  const msg = p.runMin ? `Cancel the run on ${m}?\n\n• Stops (${fmtDur(p.stopMin)}) are kept in History${nm.length?' with the crew on them':''}.\n• The ${fmtDur(p.runMin)} marked running is saved as "No Work — run cancelled": no production, PLH or boxes.${nm.length?`\n• ${nm.join(', ')} keep their time on ${shortM(m)}.`:''}`
+    : `End this stop on ${m} and keep it?\n\n• ${fmtDur(p.stopMin)} of stops are saved to History${nm.length?` — ${nm.join(', ')} keep their time on ${shortM(m)}`:''}.\n\n(Nothing ran, so there is no production to cancel.)`;
+  if(!confirm(msg)) return;
+  const now = p.now;
+  (live.segments||[]).forEach(sg=>{ if(!sg.end) sg.end = now; }); (live.downtimeSegments||[]).forEach(d=>{ if(!d.end) d.end = now; });
+  const cancelled = (live.segments||[]).filter(sg=>duration(sg.start, sg.end)>0).map(sg=>({start:sg.start, end:sg.end, status:'NO_WORK', reasonCategory:'', reason:'Run cancelled', classification:'', notes: live.product ? `Run cancelled — ${live.product}` : 'Run cancelled'}));
+  live.downtimeSegments = [...(live.downtimeSegments||[]), ...cancelled].sort((a,b)=>toMin(a.start)-toMin(b.start));
+  live.segments = []; live.product = live.product || ''; 
+  const r = await closeOutLiveRun(m, {endAt: now});
+  if(r===null){ toast('Save failed — check connection'); return; }
+  delete Store.liveRuns[m];
+  const ok = await Store.saveLiveRuns(); if(!ok){ toast('Save failed — check connection'); return; }
+  if(typeof syncLineTrain==='function' && lineTrainOf(todayStr()).some(x=>x.machine===m && !x.end) && syncLineTrain(m, [], [], now)) await Store.saveDayLog();
+  toast(p.runMin ? `${m} — run cancelled · stops and crew time kept` : `${m} — stop ended and kept`); render(); };
+
+let missMove = null; // {n, w, a, b, trn}
+function missDests(){ return moveDests('').filter(d=>d.key!=='__other' && d.key!=='__none'); }
+function missMoveHTML(){ const T = todayStr(), names = uniq([...crewRoster(), ...Object.keys(((dayLogFor(T)||{}).where)||{})]).filter(n=>!OFFLINE_ROLES.includes(n));
+  if(!missMove) return `<button class="btn btn-secondary" style="margin-bottom:8px;" onclick="missMove={n:'',w:'',a:'',b:'',trn:false};render()">＋ Add a missed move</button>`;
+  const s = missMove, ds = missDests(), grps = uniq(ds.map(d=>d.grp));
+  return `<div class="card" style="padding:12px;margin-bottom:8px;border-color:var(--amber);"><div style="font-family:'Oswald';font-size:15px;text-transform:uppercase;color:var(--amber);">＋ Add a missed move</div>
+    <div class="cb-mut" style="font-size:12px;margin:2px 0 8px;">Puts someone somewhere for a past time — for time that was never tapped or got removed. Whatever was logged for them inside that time is replaced.</div>
+    <select onchange="missMove.n=this.value;render()" style="margin-bottom:6px;"><option value="">Who?</option>${names.map(n=>`<option ${s.n===n?'selected':''}>${escapeHtml(n)}</option>`).join('')}</select>
+    <select onchange="missMove.w=this.value;render()" style="margin-bottom:6px;"><option value="">Where?</option>${grps.map(g=>`<optgroup label="${escapeHtml(g)}">${ds.filter(d=>d.grp===g).map(d=>`<option value="${escapeHtml(d.key)}" ${s.w===d.key?'selected':''}>${escapeHtml(d.label)}</option>`).join('')}</optgroup>`).join('')}</select>
+    <div style="display:flex;gap:6px;align-items:center;"><span class="cb-mut" style="font-size:12px;">From</span><input type="time" value="${s.a}" onchange="missMove.a=this.value" style="flex:1;min-width:0;padding:8px;"><span class="cb-mut" style="font-size:12px;">to</span><input type="time" value="${s.b}" onchange="missMove.b=this.value" style="flex:1;min-width:0;padding:8px;"></div>
+    ${MACHINES.includes(s.w) ? `<label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:13px;"><input type="checkbox" ${s.trn?'checked':''} onchange="missMove.trn=this.checked" style="width:auto;"> 🎓 In training (trainee)</label>` : ''}
+    <div class="btnrow" style="margin-top:10px;"><button class="btn btn-ghost" onclick="missMove=null;render()">Cancel</button><button class="btn btn-primary" onclick="saveMissMove()">Save</button></div></div>`; }
+async function saveMissMove(){ const s = missMove; if(!s) return; const T = todayStr();
+  if(!s.n || !s.w){ toast('Pick who and where'); return; } if(!s.a || !s.b || toMin(s.b) <= toMin(s.a)){ toast('Pick a start and a later end time'); return; }
+  if(toMin(s.b) > toMin(nowHHMM())){ toast('The end time can\'t be later than now'); return; }
+  const d = ensureDayLog(T); d.where = d.where || {}; const lg = (d.where[s.n] || []).slice().sort((x,y)=>toMin(x.at)-toMin(y.at)), A = toMin(s.a), B = toMin(s.b);
+  const atB = (lg.filter(e=>toMin(e.at)<=B).pop() || {w:''}).w; // what they were doing at the end time
+  const out = lg.filter(e=>toMin(e.at) < A || toMin(e.at) > B); out.push({at:s.a, w:s.w}, {at:s.b, w:atB});
+  out.sort((x,y)=>toMin(x.at)-toMin(y.at)); const ded = []; out.forEach(e=>{ if(!ded.length || ded[ded.length-1].w!==e.w) ded.push(e); else if(ded[ded.length-1].at===e.at) ded[ded.length-1] = e; });
+  d.where[s.n] = ded;
+  if(s.trn && MACHINES.includes(s.w)){ d.lineTrain = d.lineTrain || []; d.lineTrain.push({id: uid(), machine:s.w, name:s.n, start:s.a, end:s.b, added:true}); }
+  logChange(T, 'edit', null, {status:'CREW', machine:s.n, startTime:s.a, endTime:s.b, durationMin:B-A, reason:'Added move → '+s.w});
+  const ok = await Store.saveDayLog(); if(ok===false){ toast('Save failed — check connection'); return; }
+  toast(`${s.n} → ${placeLabel(s.w)||s.w} ${fmtTime12(s.a)}–${fmtTime12(s.b)} added${s.trn?' · 🎓 trainee':''}`); missMove = null; render(); }
 /* v205.97: AUTOMATIC BOX SWAPS — "ran out of Plain #3 from 1:30 → using Buckhead #3" until Back in stock (or end of day).
    Every product whose usual box is the one that ran out is counted in the other box for that window — no number to type.
    A run that was going when the box ran out is split: boxes packed so far (typed when you tap Ran out) or the number typed at Finish = exact;
