@@ -242,7 +242,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.117 - 2026-12-16 (Dashboard: Start Break and Boxes card removed — break is on Crew → List; boxes are entered from Reports → Box Usage, which now also shows ≈ per 5-day week)';
+const APP_VERSION = 'v205.118 - 2026-12-16 (Speed: History shows 50 at a time with Show more; side-machine history only for the days shown; paid-break rule only re-runs when records change)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -880,8 +880,13 @@ const Router = { current:'dashboard',
 };
 function mapTab(v){ if(v==='new'||v==='newRecordDetail') return 'history'; /* v182: manual entry lives under History */ if(v==='reports'||v==='reportView'||v==='endShift'||v==='weekly'||v==='plhLog'||v==='downtimeAnalysis'||v==='upstreamImpact'||v==='internalDelay'||v==='crewHours'||v==='staffing'||v==='scales'||v==='film'||v==='boxReport'||v==='boxes') return 'reports'; if(v==='history'||v==='addPLHData') return 'history'; if(v==='live') return 'live'; if(v==='crew') return 'crew'; if(v==='products') return 'dashboard'; return 'dashboard'; }
 
+let _paidSig = '';
+function paidBreakSig(recs){ let h = recs.length, n = 0; for(let i=0;i<recs.length;i++){ const r = recs[i], p = r.plh; if(r.status!=='RUNNING' || !p) continue; n++;
+    const str = r.id + r.date + r.machine + r.startTime + r.endTime + (p.segments ? p.segments.map(g=>g.start+g.end+g.employees).join('') : '') + ':' + (p.downtimeSegments ? p.downtimeSegments.map(d=>d.start+d.end+d.status).join('') : '') + (p.weightLbs||0) + (p.garbageMin||0) + (r.notes||'').length;
+    for(let j=0;j<str.length;j++) h = (h*31 + str.charCodeAt(j)) | 0; }
+  return h + ':' + n; }
 function render(){
-  try{ applyPaidBreakRule(Store.records); }catch(e){ console.error(e); }
+  try{ const sg = paidBreakSig(Store.records); if(sg!==_paidSig){ applyPaidBreakRule(Store.records); _paidSig = paidBreakSig(Store.records); } }catch(e){ console.error(e); } // v205.118: only re-run when a record changed
   const m = document.getElementById('main');
   const titles = {dashboard:'Dashboard', new:'New Record', history:'History', reports:'Daily Reports', reportView:'Daily Report', weekly:'Weekly Summary', endShift:'End Shift', settings:'Settings', live:'Live Floor', plhLog:'Production Log', products:'Product Library', boxes:'Boxes Used', breaks:'Break Times', boxReport:'Box Usage', addPLHData:'Add PLH Data', downtimeAnalysis:'Downtime Analysis', upstreamImpact:'Downtime by Cause'};
   document.getElementById('pageTitle').textContent = (Router.current==='new' && draft && draft._editId) ? 'Edit Record' : (Router.current==='addPLHData' && (Store.records.find(x=>x.id===plhDataFormId)||{}).side) ? 'Side Machine Output' : (titles[Router.current] || 'CI Tracker');
@@ -6972,14 +6977,18 @@ function renderHistory(){
   if(histFilters.product) recs = recs.filter(r=>r.product===histFilters.product);
   if(histFilters.status) recs = recs.filter(r=>r.status===histFilters.status);
   if(histFilters.category) recs = recs.filter(r=>r.reasonCategory===histFilters.category);
+  { const k = JSON.stringify(histFilters); if(k!==_histKey){ _histKey = k; histShow = HIST_PAGE; } } // v205.118: new filter → back to the first page
+  const totalRecs = recs.length;
   // v187: side-machine day story (view only) mixed in next to its job
   if(!histFilters.category && !histFilters.product && (!histFilters.machine || SIDE_NAMES.includes(histFilters.machine))){
-    let syn = sideHistoryItems(histFilters.date ? [histFilters.date] : uniqueDates());
+    const visDates = histFilters.date ? [histFilters.date] : uniq([todayStr(), ...recs.slice(0, histShow).map(r=>r.date)]); // v205.118: only the days on screen
+    let syn = sideHistoryItemsCached(visDates);
     if(histFilters.machine) syn = syn.filter(x=>x.machine===histFilters.machine);
     if(histFilters.status) syn = syn.filter(x=>x.status===histFilters.status);
     if(syn.length) recs = recs.concat(syn).sort((a,b)=>b.createdAt-a.createdAt);
   }
 
+  const more = Math.max(0, recs.length - histShow); recs = recs.slice(0, histShow); // v205.118: newest first, a page at a time
   const items = recs.length ? recs.map(r=>{
     if(r.syn) return sideHistCardHTML(r);
     const si = statusInfo(r.status);
@@ -7012,8 +7021,20 @@ function renderHistory(){
     <select onchange="histFilters.category=this.value; render()"><option value="">All Categories</option>${Object.keys(WAITING_CATEGORIES).map(c=>`<option ${histFilters.category===c?'selected':''}>${c}</option>`).join('')}</select>
   </div>
   ${items}
+  ${more ? `<button class="btn btn-secondary" style="margin-top:6px;" onclick="histShow+=HIST_PAGE;render()">Show ${Math.min(HIST_PAGE, more)} more <span style="font-size:11px;opacity:.75;text-transform:none;">· ${more} older</span></button>` : ''}
   `;
 }
+/* v205.118: History speed — a page of 50 at a time; side-machine day stories worked out only for the days shown and remembered for past days */
+const HIST_PAGE = 50; let histShow = HIST_PAGE, _histKey = '';
+const _sideHistCache = {};
+function sideHistoryItemsCached(dates){ const T = todayStr(), out = [];
+  dates.forEach(dt=>{ const d = dayLogFor(dt); if(!d) return;
+    const sr = Store.records.filter(r=>r.side && r.date===dt);
+    const sig = JSON.stringify(d.side||null).length + '|' + JSON.stringify(d.where||null).length + '|' + sr.length + '|' + sr.reduce((a,r)=>a + (r.durationMin||0) + (r.startTime||'') + (r.endTime||''), '');
+    const c = _sideHistCache[dt];
+    if(dt!==T && c && c.sig===sig){ out.push(...c.items); return; }
+    const items = sideHistoryItems([dt]); _sideHistCache[dt] = {sig, items}; out.push(...items); });
+  return out; }
 function uniqueDates(){ return [...new Set(Store.records.map(r=>r.date))].sort().reverse(); }
 function escapeHtml(s){ const d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
 let plhDataFormId = null; // record id currently showing the Add Qty/Weight form
