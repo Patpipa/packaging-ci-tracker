@@ -242,7 +242,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.116 - 2026-12-16 (Crew Setup redesigned: staffing check on top · one line per person · Not in yet / Here / Lead-Yield / Off today groups · status and ✕ in Edit crew)';
+const APP_VERSION = 'v205.117 - 2026-12-16 (Dashboard: Start Break and Boxes card removed — break is on Crew → List; boxes are entered from Reports → Box Usage, which now also shows ≈ per 5-day week)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -878,7 +878,7 @@ function machineMostWaiting(recs){
 const Router = { current:'dashboard',
   go(view, arg){ this.current = view; this.arg = arg; render(); document.querySelectorAll('nav .tab').forEach(t=>t.classList.toggle('active', t.dataset.tab===mapTab(view))); }
 };
-function mapTab(v){ if(v==='new'||v==='newRecordDetail') return 'history'; /* v182: manual entry lives under History */ if(v==='reports'||v==='reportView'||v==='endShift'||v==='weekly'||v==='plhLog'||v==='downtimeAnalysis'||v==='upstreamImpact'||v==='internalDelay'||v==='crewHours'||v==='staffing'||v==='scales'||v==='film'||v==='boxReport') return 'reports'; if(v==='history'||v==='addPLHData') return 'history'; if(v==='live') return 'live'; if(v==='crew') return 'crew'; if(v==='products') return 'dashboard'; return 'dashboard'; }
+function mapTab(v){ if(v==='new'||v==='newRecordDetail') return 'history'; /* v182: manual entry lives under History */ if(v==='reports'||v==='reportView'||v==='endShift'||v==='weekly'||v==='plhLog'||v==='downtimeAnalysis'||v==='upstreamImpact'||v==='internalDelay'||v==='crewHours'||v==='staffing'||v==='scales'||v==='film'||v==='boxReport'||v==='boxes') return 'reports'; if(v==='history'||v==='addPLHData') return 'history'; if(v==='live') return 'live'; if(v==='crew') return 'crew'; if(v==='products') return 'dashboard'; return 'dashboard'; }
 
 function render(){
   try{ applyPaidBreakRule(Store.records); }catch(e){ console.error(e); }
@@ -4724,8 +4724,6 @@ function renderDashboard(){
 
   return `
     ${renderCrewAlertLine()}
-    ${renderBreakAllBar()}
-    ${boxesDashHTML()}
     <div class="card">
       <h3>Today · ${fmtDate(todayStr())}</h3>
       ${open3DButton()}
@@ -8882,7 +8880,7 @@ function renderBoxesView(){
   const totals = BOX_GROUPS.filter(g=>BOX_TYPES.some(b=>b.group===g && x.fin[b.key])).map(g=>`<div style="display:flex;justify-content:space-between;font-weight:800;color:var(--amber);font-size:11.5px;letter-spacing:.05em;padding-top:9px;text-transform:uppercase;"><span>${g}</span><span>${BOX_TYPES.filter(b=>b.group===g).reduce((t,b)=>t+(x.fin[b.key]||0),0)}</span></div>${BOX_TYPES.filter(b=>b.group===g && x.fin[b.key]).map(b=>`<div style="display:flex;justify-content:space-between;padding:5px 0;font-size:13px;border-bottom:1px solid var(--line);"><span>${b.label}${x.src[b.key]==='box number'?' <span class="cb-mut" style="font-size:10.5px;">(box number typed earlier)</span>':''}${a.inPlace && a.inPlace[b.key] && x.src[b.key]!=='box number' ? ` <span style="font-size:10.5px;color:var(--amber);">incl. ${a.inPlace[b.key]} used in place (ran out)</span>` : ''}</span><span>${x.fin[b.key]}</span></div>`).join('')}`).join('');
   const legacy = Object.keys(x.ov||{}).length ? `<div class="cb-mut" style="font-size:11px;margin-top:6px;">A per-box number typed before this update is still used for: ${Object.keys(x.ov).map(boxShort).join(', ')}. <a href="#" style="color:var(--amber);" onclick="event.preventDefault();boxClearOv()">Use the codes instead</a></div>` : '';
   const sw = e.swap, swapList = boxSwapListHTML(e.date, a) + x.swaps.filter(s=>!s.from).map(s=>{ const done = a.swaps.find(z=>z.id===s.id); return `<div class="cb-row" style="gap:8px;"><div style="flex:1;min-width:0;font-size:12.5px;"><b>Out of ${escapeHtml(boxName(s.out))}</b> → used ${escapeHtml(boxName(s.used))} · ${s.n} box${s.n==1?'':'es'}${s.note?`<div class="cb-mut" style="font-size:11.5px;font-style:italic;">“${escapeHtml(s.note)}”</div>`:''}${done && done.moved < (parseInt(s.n,10)||0) ? `<div class="cb-mut" style="font-size:11px;">${done.moved} moved — the rest isn't in the count for that box</div>` : ''}</div><button class="cb-btn" style="flex:0 0 auto;width:auto;padding:6px 11px;" onclick="removeBoxSwap('${s.id}')">✕</button></div>`; }).join('');
-  return `<button class="btn btn-ghost" style="margin-bottom:10px;" onclick="Router.go('dashboard')">← Dashboard</button>
+  return `<button class="btn btn-ghost" style="margin-bottom:10px;" onclick="Router.go('boxReport')">← Box Usage</button>
   <div class="card"><h3>📦 Boxes used</h3>
     <div style="display:flex;gap:8px;align-items:center;margin:2px 0 8px;"><input type="date" value="${e.date}" onchange="setBoxDate(this.value)" style="padding:8px;flex:1;min-width:0;">${isT?'':`<button class="btn btn-secondary" style="width:auto;margin:0;padding:9px 12px;" onclick="openBoxes()">Today</button>`}</div>
     <div class="cb-mut" style="font-size:12.5px;line-height:1.45;">Go down the scale summary: tick each code that matches, tap a code to change its number, add codes the runs missed. Everything saves as you go.</div>
@@ -8957,7 +8955,7 @@ function boxReportHTML(start, end, forPdf){
   if(!u.counted){ H.push(`<div style="margin-top:20px;font-size:14px;color:#666;">No box counts in this period.</div>`); }
   else {
     const multi = start!==end, avg = v=>Math.round(v/u.counted);
-    H.push(`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">${[['Boxes used', u.total.toLocaleString('en-US')], ...(multi ? [['Avg / counted day', avg(u.total)], ['Days counted', `${u.counted} of ${Math.max(u.prod, u.counted)}`]] : [])].map(([l,v])=>`<div style="flex:1 1 110px;border:1px solid #d6dde6;border-radius:6px;padding:10px 12px;"><div style="font-size:21px;font-weight:800;color:#1e3a5f;">${v}</div><div style="font-size:11px;color:#666;text-transform:uppercase;">${l}</div></div>`).join('')}</div>`);
+    H.push(`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">${[['Boxes used', u.total.toLocaleString('en-US')], ...(multi ? [['Avg / counted day', avg(u.total)], ['≈ Per 5-day week', (Math.round(u.total/u.counted*5)).toLocaleString('en-US')], ['Days counted', `${u.counted} of ${Math.max(u.prod, u.counted)}`]] : [])].map(([l,v])=>`<div style="flex:1 1 110px;border:1px solid #d6dde6;border-radius:6px;padding:10px 12px;"><div style="font-size:21px;font-weight:800;color:#1e3a5f;">${v}</div><div style="font-size:11px;color:#666;text-transform:uppercase;">${l}</div></div>`).join('')}</div>`);
     const miss = u.notCounted.concat(u.noData).sort(); if(miss.length) H.push(`<div style="font-size:12px;color:#9a6200;margin-top:8px;">Not counted: ${miss.map(d=>new Date(d+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})).join(', ')} — left out of the totals, not counted as zero.</div>`);
     H.push(hd(`${++n} · By box`));
     const avgTd = v=>multi ? `<td style="${tn}">${avg(v)}</td>` : '';
@@ -8976,10 +8974,11 @@ function boxReportHTML(start, end, forPdf){
 function renderBoxReportView(){
   const r = boxRangeNow(), pb = (p,l)=>`<button class="btn ${r.preset===p?'btn-primary':'btn-secondary'}" style="padding:9px 4px;font-size:12.5px;margin:0;" onclick="setBoxPreset('${p}')">${l}</button>`;
   return `<button class="btn btn-ghost" style="margin-bottom:10px;" onclick="Router.go('reports')">← Reports</button>
+  <button class="btn btn-primary" style="margin-bottom:10px;background:var(--amber);border-color:var(--amber);color:#1a1a1a;" onclick="openBoxes(todayStr())">📦 Enter or fix boxes — today or any day</button>
   <div class="card"><h3>📦 Box Usage</h3><div class="btnrow" style="gap:6px;">${pb('today','Today')}${pb('yday','Yesterday')}${pb('7','Last 7')}</div><div class="btnrow" style="gap:6px;margin-top:6px;">${pb('30','Last 30')}${pb('month','This Month')}${pb('lmonth','Last Month')}</div>
     <div style="display:flex;gap:6px;margin-top:8px;align-items:center;"><input type="date" value="${r.start}" onchange="setBoxRangeDate('start', this.value)" style="padding:8px;flex:1;min-width:0;"><span class="cb-mut">to</span><input type="date" value="${r.end}" onchange="setBoxRangeDate('end', this.value)" style="padding:8px;flex:1;min-width:0;"></div>
     <div class="btnrow" style="margin-top:10px;"><button class="btn btn-secondary" onclick="copyBoxReport()">📋 Copy</button><button class="btn btn-secondary" onclick="exportBoxPDF()">Export PDF</button></div>
-    <button class="btn btn-secondary" style="margin-top:8px;" onclick="openBoxes(boxRangeNow().end)">✎ Enter or fix a day's boxes</button></div>
+    </div>
   <div style="border-radius:12px;overflow:hidden;margin-bottom:16px;">${boxReportHTML(r.start, r.end)}</div>`; }
 async function exportBoxPDF(){ const r = boxRangeNow(); await buildHtmlReportPDF(boxReportHTML(r.start, r.end, true), `Box-Usage-${r.start}${r.end!==r.start?'_to_'+r.end:''}.pdf`); }
 async function copyBoxReport(){ const r = boxRangeNow(), el = document.createElement('div'); el.innerHTML = boxReportHTML(r.start, r.end, true);
