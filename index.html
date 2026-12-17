@@ -241,7 +241,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.125 - 2026-12-16 (Settings: Delete records locked; Crew names card only shows when there are trimmer helpers to manage)';
+const APP_VERSION = 'v205.126 - 2026-12-16 (Crew History: removing someone\'s latest move no longer comes back a few seconds later — e.g. a doubled Went home is merged into the first one)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -4534,9 +4534,15 @@ async function removeCrewMove(n, i){ const T = todayStr(), d = dayLogFor(T); if(
   if(Store.liveRuns && Object.values(Store.liveRuns).some(l=>l && liveNames(l).includes(n) && e.w===l.machine && !nx)){ toast(`${n} is on ${e.w} right now — take them off first`); return; }
   if(!confirm(`Remove ${n}'s move at ${fmtTime12(e.at)} → ${e.w ? placeLabel(e.w) || e.w : 'off'}${nx && !nx.w ? ` (until ${fmtTime12(nx.at)})` : ''}?\n\nUse this only for a move that didn't really happen. Their hours are worked out again.`)) return;
   const pv = lg[i-1] && String(lg[i-1].w||'').startsWith('Not here') ? lg[i-1].w : null; // v205.123: they had gone home / weren't in — put them back to that, not "free"
-  removeRunCrewTime(T, [n], toMin(e.at), to);
+  const pw = lg[i-1] ? lg[i-1].w : '', pwPlace = !nx && pw && !String(pw).startsWith('Not here') && !MACHINES.includes(pw) && !SIDE_NAMES.includes(pw) ? lg[i-1] : null;
+  if(to===toMin(e.at)){ lg.splice(i,1); d.where[n] = lg.filter((x,j,a)=>j===0 || x.w!==a[j-1].w); if(!d.where[n].length) delete d.where[n]; } // v205.126: a single entry — take out just that one (others at the same minute stay)
+  else removeRunCrewTime(T, [n], toMin(e.at), to);
+  if(pwPlace && d.where[n]){ const L = d.where[n]; while(L.length && !L[L.length-1].w && toMin(L[L.length-1].at)>=toMin(e.at)) L.pop(); d.place = d.place || {}; d.place[n] = {w: pwPlace.w, at: pwPlace.at}; } // they go back to the job they had before (e.g. Runner)
   if(pv && d.where[n]){ const A = toMin(e.at); let k = d.where[n].findIndex(x=>toMin(x.at)>=A && !x.w); while(k>-1 && d.where[n][k] && !d.where[n][k].w){ d.where[n].splice(k,1); }
     d.where[n] = d.where[n].filter((x,j,a)=>j===0 || x.w!==a[j-1].w); d.place = d.place || {}; if(!d.place[n] || !d.place[n].w || d.place[n].w==='__none') d.place[n] = {w: pv, at: (d.where[n].filter(x=>x.w===pv).pop()||{}).at || e.at}; }
+  if(!nx && !whereNowMap()[n] && d.where[n]){ const lg2 = d.where[n], l2 = lg2[lg2.length-1]; d.place = d.place || {}; // v205.126: their latest move was removed — keep it from coming straight back
+    if(l2 && !l2.w && lg2.length>=2 && lg2[lg2.length-2].w===e.w){ lg2.pop(); d.place[n] = {w:e.w, at: lg2[lg2.length-1].at}; } // "Went home, off, Went home again" → one Went home, at the first time
+    else if(d.place[n] && d.place[n].w===e.w){ if(l2 && l2.w && !MACHINES.includes(l2.w) && !SIDE_NAMES.includes(l2.w)) d.place[n] = {w:l2.w, at:l2.at}; else delete d.place[n]; } }
   logChange(T, 'edit', {status:'CREW', machine:n, startTime:e.at, endTime: nx ? nx.at : e.at, durationMin: Math.max(0, to-toMin(e.at)), reason: e.w}, null);
   await Store.saveDayLog(); toast(`${n} — move removed`); render(); }
 function freeAfterAway(n, i){ const lg = (((dayLogFor(todayStr())||{}).where)||{})[n] || []; return !!(lg[i] && !lg[i].w && lg[i-1] && String(lg[i-1].w||'').startsWith('Not here')); } // v205.123: a "free" after going home can be removed
