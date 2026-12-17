@@ -242,7 +242,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.119 - 2026-12-16 (Job numbers bigger, bold and amber above the product name — library, picker, Live cards, Start / Finish run, Boxes)';
+const APP_VERSION = 'v205.120 - 2026-12-16 (Products saved with only the number: shown once with "No description — tap ✎ to add" + a Show them filter in the library)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -5823,11 +5823,13 @@ function togglePickKb(){ const m = pickKbMode()==='123' ? 'abc' : '123'; safeLoc
   if(el){ el.setAttribute('inputmode', m==='123' ? 'numeric' : 'text'); el.placeholder = m==='123' ? 'Type product ID…' : 'Search product ID or name…'; el.blur(); el.focus(); } }
 /* v205.119: job numbers big, bold and amber everywhere — easier to read on the floor */
 function jobNumHTML(id, sz){ return id ? `<span style="display:block;font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-weight:800;font-size:${sz||20}px;line-height:1.15;letter-spacing:1px;color:var(--amber);">${escapeHtml(id)}</span>` : ''; }
+function noDesc(item){ const n = String((item&&item.name)||'').trim(); return !n || n===String((item&&item.id)||'').trim() || /^\d{5,7}$/.test(n); } // v205.120: saved with only the number (e.g. added from a box count)
+function itemNameHTML(item){ return noDesc(item) ? `<span style="color:var(--change);font-style:italic;">No description — tap ✎ to add</span>` : escapeHtml(item.name); }
 function splitProd(t){ const m = String(t||'').match(/^\s*(\d{5,7})\s+(.*)$/); return m ? {id:m[1], name:m[2]} : {id:'', name:String(t||'')}; }
-function prodHTML(t, sz, nameStyle){ const p = splitProd(t); return `${jobNumHTML(p.id, sz)}<span style="display:block;${nameStyle||''}">${escapeHtml(p.name)}</span>`; }
+function prodHTML(t, sz, nameStyle){ const p = splitProd(t); if(!p.id && /^\s*\d{5,7}\s*$/.test(p.name)) return jobNumHTML(p.name.trim(), sz); if(p.id && (p.name.trim()===p.id || !p.name.trim())) return jobNumHTML(p.id, sz); return `${jobNumHTML(p.id, sz)}<span style="display:block;${nameStyle||''}">${escapeHtml(p.name)}</span>`; }
 function pickProductItem(item){ if(!item) return; applyPickedProduct(item.id ? `${item.id} ${item.name}` : item.name, item.id||''); }
 function pickTileHTML(item, i, list){ return `<button class="btn btn-secondary" style="margin:0;padding:12px 10px;flex-direction:column;align-items:flex-start;text-align:left;justify-content:flex-start;min-height:74px;" onclick="pickProductByIndex(${i})">
-    ${jobNumHTML(item.id, 20)}<div style="font-weight:700;font-size:14px;line-height:1.25;margin-top:2px;">${escapeHtml(item.name)}</div>
+    ${jobNumHTML(item.id, 20)}<div style="font-weight:700;font-size:14px;line-height:1.25;margin-top:2px;">${noDesc(item) ? '<span style="color:var(--muted);font-style:italic;font-weight:400;">no description</span>' : escapeHtml(item.name)}</div>
     <div style="font-size:11.5px;color:var(--muted);margin-top:4px;">${item.id?'':'No ID'}${item.box?`${item.id?'':' · '}📦 ${escapeHtml(boxName(item.box))}`:''}</div></button>`; }
 let pickGroupsCache = [];
 function setPickGroupIdx(i){ const x = pickGroupsCache[i]; if(x) setPickGroup(x.g); }
@@ -5863,7 +5865,7 @@ function renderProductResults(results){
   productPickerResultsCache = results;
   const list = results.length ? results.map((item,i)=>`
     <button class="btn btn-secondary" style="justify-content:flex-start;text-align:left;flex-direction:column;align-items:flex-start;padding:14px;margin-bottom:8px;" onclick="pickProductByIndex(${i})">
-      ${jobNumHTML(item.id, 22)}<div style="font-weight:600;font-size:15px;margin-top:2px;">${escapeHtml(item.name)}</div>
+      ${jobNumHTML(item.id, 22)}<div style="font-weight:600;font-size:15px;margin-top:2px;">${noDesc(item) ? '<span style="color:var(--muted);font-style:italic;font-weight:400;">no description</span>' : escapeHtml(item.name)}</div>
       <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">${escapeHtml(item.category||'Product')}${item.targetPLH?` · Target ${item.targetPLH} PLH`:''}${item.box?` · 📦 ${escapeHtml(boxName(item.box))}`:''}</div>
     </button>`).join('') : `<div class="empty">No products found${Store.productLibrary.length?' matching that search':' yet — add your first one below'}.</div>`;
   return `${list}
@@ -5967,18 +5969,18 @@ function findDuplicateProductGroups(){
   Object.values(byName).forEach(idxs=>{ if(idxs.length>1){ groups.push({type:'Same Name', idxs}); idxs.forEach(i=>dupeIdxSet.add(i)); } });
   return {groups, dupeIdxSet};
 }
-let productsBoxFilter = false, productsQuery = '';
+let productsBoxFilter = false, productsQuery = '', productsNoDescFilter = false;
 /* v205.84: search by product number or name — typing filters the list in place so the keyboard stays open */
 function productsMatch(item, q){ const words = String(q||'').toLowerCase().trim().split(/\s+/).filter(Boolean); if(!words.length) return true; const hay = `${item.id||''} ${item.name||''} ${boxName(item.box)||''}`.toLowerCase(); return words.every(w=>hay.includes(w)); }
 function setProductsQuery(v){ productsQuery = v; const el = document.getElementById('prodList'); if(el) el.innerHTML = productsListHTML(); else render(); }
 function productsListHTML(){
   const all = Store.productLibrary.map((item,i)=>({...item,_idx:i})).sort((a,b)=> (a.name||'').localeCompare(b.name||''));
-  const items = all.filter(x=>(!productsBoxFilter || !x.box) && productsMatch(x, productsQuery));
+  const items = all.filter(x=>(!productsBoxFilter || !x.box) && (!productsNoDescFilter || noDesc(x)) && productsMatch(x, productsQuery));
   const {dupeIdxSet} = findDuplicateProductGroups();
   const q = productsQuery.trim();
   return `${q ? `<div class="cb-mut" style="margin:0 2px 8px;font-size:12px;">${items.length} match${items.length===1?'':'es'} for “${escapeHtml(q)}”</div>` : ''}${items.length ? items.map(item=>`
     <div class="hist-item" ${dupeIdxSet.has(item._idx)?'style="border-color:var(--wait);"':''}>
-      ${jobNumHTML(item.id, 22)}<div class="hist-top"><span class="mach">${escapeHtml(item.name)}</span>${dupeIdxSet.has(item._idx)?'<span class="pill wait">⚠️ DUPLICATE</span>':''}${item.targetPLH?`<span class="pill run">${item.targetPLH} PLH</span>`:''}</div>
+      ${jobNumHTML(item.id, 22)}<div class="hist-top"><span class="mach">${itemNameHTML(item)}</span>${dupeIdxSet.has(item._idx)?'<span class="pill wait">⚠️ DUPLICATE</span>':''}${item.targetPLH?`<span class="pill run">${item.targetPLH} PLH</span>`:''}</div>
       <div class="hist-mid">${item.id?'':'No ID set · '}📁 ${escapeHtml(productGroup(item))}${item.group?'':' <span style="opacity:.7;">(auto)</span>'}</div>
       <div style="margin:6px 0 4px;">${boxSelectHTML(item.box||'', `setProductBoxIdx(${item._idx}, this.value)`)}</div>
       <div class="hist-bot"><span></span><div class="hist-actions">
@@ -6003,6 +6005,7 @@ function renderProductsView(){
     <div style="height:6px;background:var(--panel2);border-radius:4px;margin-top:8px;overflow:hidden;"><div style="height:100%;width:${Math.round(tagged/all.length*100)}%;background:var(--run);"></div></div>
     <div class="cb-mut" style="margin-top:6px;font-size:11.5px;">Pick each product's usual box below. Running out and using another box is noted on the day (coming next) — the box here stays the usual one.</div></div>` : ''}
   ${dupeBanner}
+  ${(()=>{ const nd = all.filter(noDesc).length; return nd || productsNoDescFilter ? `<div class="card" style="padding:10px 12px;margin-bottom:12px;border-color:var(--change);display:flex;justify-content:space-between;align-items:center;gap:8px;"><div style="font-size:13px;"><b style="color:var(--change);">✎ ${nd}</b> product${nd===1?' has':'s have'} only the number, no description</div><button class="btn ${productsNoDescFilter?'btn-primary':'btn-secondary'}" style="width:auto;margin:0;padding:8px 10px;font-size:12px;" onclick="productsNoDescFilter=!productsNoDescFilter;render()">${productsNoDescFilter?'Show all':'Show them'}</button></div>` : ''; })()}
   ${all.length ? `<div style="position:sticky;top:0;z-index:5;background:var(--bg);padding:6px 0 8px;display:flex;gap:6px;"><input id="prodSearch" type="search" inputmode="search" autocomplete="off" placeholder="🔍 Search number or name — e.g. 603630" value="${escapeHtml(productsQuery)}" oninput="setProductsQuery(this.value)" style="flex:1;min-width:0;padding:12px;font-size:16px;">${productsQuery ? `<button class="btn btn-secondary" style="width:auto;margin:0;padding:10px 12px;" onclick="productsQuery='';render();">✕</button>` : ''}</div>` : ''}
   <div id="prodList">${productsListHTML()}</div>
   `;
