@@ -241,7 +241,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.122 - 2026-12-16 (Command Center: Crew tab renamed, Live tab removed — needs-you list, one-line machine rows with job numbers (tap → machine screen, ← back), scales line, big colour buttons + Planned stop all and Ran out of a box)';
+const APP_VERSION = 'v205.123 - 2026-12-16 (Crew History: removing a mistaken move after someone went home puts them back to Went home, not Free)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -4532,8 +4532,13 @@ async function removeCrewMove(n, i){ const T = todayStr(), d = dayLogFor(T); if(
   const nx = lg[i+1], to = nx && !nx.w ? toMin(nx.at) : toMin(e.at);
   if(Store.liveRuns && Object.values(Store.liveRuns).some(l=>l && liveNames(l).includes(n) && e.w===l.machine && !nx)){ toast(`${n} is on ${e.w} right now — take them off first`); return; }
   if(!confirm(`Remove ${n}'s move at ${fmtTime12(e.at)} → ${e.w ? placeLabel(e.w) || e.w : 'off'}${nx && !nx.w ? ` (until ${fmtTime12(nx.at)})` : ''}?\n\nUse this only for a move that didn't really happen. Their hours are worked out again.`)) return;
-  removeRunCrewTime(T, [n], toMin(e.at), to); logChange(T, 'edit', {status:'CREW', machine:n, startTime:e.at, endTime: nx ? nx.at : e.at, durationMin: Math.max(0, to-toMin(e.at)), reason: e.w}, null);
+  const pv = lg[i-1] && String(lg[i-1].w||'').startsWith('Not here') ? lg[i-1].w : null; // v205.123: they had gone home / weren't in — put them back to that, not "free"
+  removeRunCrewTime(T, [n], toMin(e.at), to);
+  if(pv && d.where[n]){ const A = toMin(e.at); let k = d.where[n].findIndex(x=>toMin(x.at)>=A && !x.w); while(k>-1 && d.where[n][k] && !d.where[n][k].w){ d.where[n].splice(k,1); }
+    d.where[n] = d.where[n].filter((x,j,a)=>j===0 || x.w!==a[j-1].w); d.place = d.place || {}; if(!d.place[n] || !d.place[n].w || d.place[n].w==='__none') d.place[n] = {w: pv, at: (d.where[n].filter(x=>x.w===pv).pop()||{}).at || e.at}; }
+  logChange(T, 'edit', {status:'CREW', machine:n, startTime:e.at, endTime: nx ? nx.at : e.at, durationMin: Math.max(0, to-toMin(e.at)), reason: e.w}, null);
   await Store.saveDayLog(); toast(`${n} — move removed`); render(); }
+function freeAfterAway(n, i){ const lg = (((dayLogFor(todayStr())||{}).where)||{})[n] || []; return !!(lg[i] && !lg[i].w && lg[i-1] && String(lg[i-1].w||'').startsWith('Not here')); } // v205.123: a "free" after going home can be removed
 function crewHistoryHTML(){
   const T = todayStr(), d = dayLogFor(T) || {}, W = d.where || {};
   const brks = crewBreaksOf(T); // v205.108
@@ -4541,7 +4546,7 @@ function crewHistoryHTML(){
   const ppl = [...crewRoster(), ...OFFLINE_ROLES].filter(n=>(W[n]||[]).length);
   const und = d.undoLog || [];
   return `${brkCard}${missMoveHTML()}${ppl.length ? ppl.map(n=>`<div class="card" style="padding:10px 12px;margin-bottom:8px;"><div style="display:flex;justify-content:space-between;"><b>${escapeHtml(n)}</b><span class="cb-mut" style="font-size:12px;">${(W[n]||[]).length} move${(W[n]||[]).length===1?'':'s'}</span></div>
-      ${personMovesToday(n).map(e=>`<div style="display:flex;gap:10px;font-size:13px;padding:3px 0;align-items:center;"><span class="mono cb-mut" style="min-width:64px;">${fmtTime12(e.at)}</span><span style="flex:1;">→ ${escapeHtml(e.to)}</span>${e.w ? `<span class="cb-link" style="font-size:11.5px;color:var(--wait);" onclick="removeCrewMove('${n.replace(/\\/g,'\\\\').replace(/'/g,"\\'")}', ${e.i})">✕ remove</span>` : ''}</div>`).join('')}</div>`).join('') : '<div class="card"><div class="cb-mut">No crew moves recorded yet today.</div></div>'}
+      ${personMovesToday(n).map(e=>`<div style="display:flex;gap:10px;font-size:13px;padding:3px 0;align-items:center;"><span class="mono cb-mut" style="min-width:64px;">${fmtTime12(e.at)}</span><span style="flex:1;">→ ${escapeHtml(e.to)}</span>${e.w || freeAfterAway(n, e.i) ? `<span class="cb-link" style="font-size:11.5px;color:var(--wait);" onclick="removeCrewMove('${n.replace(/\\/g,'\\\\').replace(/'/g,"\\'")}', ${e.i})">✕ remove</span>` : ''}</div>`).join('')}</div>`).join('') : '<div class="card"><div class="cb-mut">No crew moves recorded yet today.</div></div>'}
     ${und.length ? `<div class="card" style="padding:10px 12px;"><div class="cb-lbl" style="margin:0 0 6px;">UNDONE TODAY</div>${und.map(u=>`<div style="font-size:13px;padding:3px 0;"><span class="mono cb-mut">${fmtTime12(u.at)}</span> ↩ ${escapeHtml(u.what)}</div>`).join('')}</div>` : ''}
     <div class="cb-mut" style="font-size:11.5px;margin-top:6px;">Full hours by person: Reports → 👥 Crew Hours &amp; Positions.</div>`;
 }
