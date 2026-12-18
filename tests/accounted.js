@@ -8,7 +8,7 @@ const { chromium } = require('playwright'); const fs=require('fs'); const path=r
     for(const n of ['Stanley','Sandeep','Mohamad','Jeevan']){ placeSetup={name:n, w:'Runner / Floater', at:'08:00'}; await savePlace(); placeSetup=null; }
     placeSetup={name:'Jeevan', w:'__none', at:'08:10'}; await savePlace(); placeSetup=null;
     H.at('09:00'); Router.go('crew'); crewSec='list'; render(); const t1 = document.getElementById('main').innerText;
-    ok('box', /1 not on a station/i.test(t1) && /Jeevan/.test(t1), t1.slice(0,400));
+    ok('box', /not on a station · 1/i.test(t1) && /Jeevan/.test(t1), t1.slice(0,400));
     const btn = [...document.querySelectorAll('#main button')].find(x=>/→ V2/i.test(x.innerText)); ok('btn', !!btn);
     if(btn){ btn.click(); await new Promise(r=>setTimeout(r,300)); await H.sync(); }
     ok('onV2', lineNowInfo('Variovac 2').names.includes('Jeevan'), lineNowInfo('Variovac 2').names);
