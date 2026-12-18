@@ -241,7 +241,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.130 - 2026-12-17 (Command machines: crew-first cards — big names one per line with since / how long, ✓ All accounted for check, idle machines folded, Everyone else card)';
+const APP_VERSION = 'v205.131 - 2026-12-17 (Command: one box at the top — who is not on a station and where to send them (→ short line button or Send ›); green when everyone is on a station)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -4384,6 +4384,20 @@ function lineSinceMin(m){ const l = Store.liveRuns[m]; if(!l) return 0; const no
   const o = (l.downtimeSegments||[]).slice(-1)[0]; return o ? Math.max(0, now - toMin(o.start)) : 0; }
 /* ============ v205.122: COMMAND CENTER (the Crew tab's List) — one place to run the floor ============
    Live is no longer a tab: tapping a machine row opens the same machine screen (← Command Center brings you back). */
+function ccAccountedHTML(){ // v205.131: who's not on a station, and where to send them
+  const T = todayStr(); if(!(namesCrewActive(T) || todaysCrewActive())) return '';
+  const a = crewActivity(), W = (((dayLogFor(T)||{}).where)||{}), now = toMin(nowHHMM());
+  const free = [...(a.groups['free']||[]).map(n=>{ const lg = W[n]||[]; return {n, m: lg.length ? Math.max(0, now - toMin(lg[lg.length-1].at)) : 0}; }),
+                ...a.notPlaced.map(n=>({n, m: Math.max(0, now - toMin(crewRowOf(T, n).start || '08:00'))}))].sort((x,y)=>y.m-x.m);
+  const short = []; MACHINES.forEach(m=>{ const li = lineNowInfo(m), need = LINE_NEED[m]??2; if(li.running && need && li.names.length < need) for(let k=li.names.length;k<need;k++) short.push(m); });
+  if(!free.length) return `<div style="border:2px solid var(--run);border-radius:10px;padding:10px 12px;margin-bottom:10px;"><div style="font-weight:800;font-size:16px;color:var(--run);">✓ Everyone is on a station</div>${short.length ? `<div style="font-size:13px;color:var(--wait);font-weight:700;margin-top:4px;">${escapeHtml(uniq(short).map(m=>`${shortM(m)} short ${short.filter(x=>x===m).length}`).join(' · '))} — nobody free to send</div>` : ''}</div>`;
+  const sq = short.slice();
+  const rows = free.map(p=>{ const to = sq.shift(); const c = p.m>=10 ? 'var(--wait)' : 'var(--change)';
+    return `<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line);"><span style="font-size:17px;font-weight:800;">${escapeHtml(p.n)}</span><span style="font-size:12.5px;font-weight:700;color:${c};">${p.m ? fmtShort(p.m)+' idle' : 'not placed'}</span><span style="flex:1;"></span>
+      ${to ? `<button type="button" class="cb-btn" style="flex:0 0 auto;padding:7px 12px;border-color:var(--run);color:var(--run);font-weight:800;" onclick="sendNamesTo(['${cjs(p.n)}'],'${to}')">→ ${escapeHtml(shortM(to))}</button>` : ''}
+      <button type="button" class="cb-btn" style="flex:0 0 auto;padding:7px 12px;" onclick="crewSheet={n:'${cjs(p.n)}'};render()">Send ›</button></div>`; }).join('');
+  const left = sq.length ? `<div style="font-size:12.5px;color:var(--wait);font-weight:700;padding-top:6px;border-top:1px solid var(--line);">Still short after that: ${escapeHtml(uniq(sq).map(m=>`${shortM(m)} ${sq.filter(x=>x===m).length}`).join(' · '))}</div>` : '';
+  return `<div style="border:2px solid var(--change);border-radius:10px;padding:10px 12px;margin-bottom:10px;"><div style="font-weight:800;font-size:16px;color:var(--change);margin-bottom:2px;">⚠ ${free.length} not on a station — send them</div>${rows}${left}</div>`; }
 function ccNeedsYouHTML(){ const T = todayStr(); if(!(namesCrewActive(T) || todaysCrewActive())) return '';
   const a = crewActivity(), W = (((dayLogFor(T)||{}).where)||{}), now = toMin(nowHHMM());
   const esc = m=>m>=10?'var(--wait)':m>=5?'var(--change)':'var(--muted)';
@@ -4440,7 +4454,7 @@ function ccMachinesHTML(){ // v205.130: crew-first machine cards + "accounted fo
   const ok = !free, acc = `<div style="border:2px solid ${ok?'var(--run)':'var(--change)'};border-radius:10px;padding:9px 12px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;"><span style="font-weight:800;font-size:15px;color:${ok?'var(--run)':'var(--change)'};">${ok ? `✓ All ${here} accounted for` : `⚠ ${free} of ${here} not on anything`}</span><span class="cb-mut" style="font-size:12px;text-align:right;">${free} not placed · ${away} away</span></div>`;
   const idleRow = idle.length ? `<div onclick="ccIdleOpen=!ccIdleOpen;render()" style="cursor:pointer;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin-bottom:8px;display:flex;justify-content:space-between;gap:8px;"><span class="cb-mut" style="font-size:13px;">Idle: ${escapeHtml(idle.map(x=>x.lab).join(' · '))}</span><span class="cb-mut">${ccIdleOpen?'▲':'▼'}</span></div>${ccIdleOpen ? idle.map(x=>`<div onclick="goToLiveMachine('${x.m}')" class="cb-row" style="cursor:pointer;padding:9px 12px;margin:-4px 0 8px;"><span style="font-weight:700;">${escapeHtml(x.lab)}</span><span style="flex:1;"></span><span style="color:var(--run);font-weight:700;font-size:13px;">${x.m==='MAREL'?'Open':'Start'} ›</span></div>`).join('') : ''}` : '';
   const others = rows.length || faded.length ? `<div style="background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--brk);padding:10px 12px;margin-bottom:10px;"><div class="cb-lbl" style="margin:0 0 2px;">EVERYONE ELSE</div><div style="border-top:1px solid var(--line);padding-top:2px;">${rows.join('')}${faded.join('')}</div></div>` : '';
-  return `${acc}<div class="cb-lbl" style="margin:0 0 6px;">MACHINES · tap a name to move · tap the machine to open</div>${out.join('')}${idleRow}${others}`; }
+  return `<div class="cb-lbl" style="margin:0 0 6px;">MACHINES · tap a name to move · tap the machine to open</div>${out.join('')}${idleRow}${others}`; }
 function ccActionsRow2HTML(){ const act = boxSwapsFor(todayStr()).filter(x=>!x.to), open = openAllLineStops().length || openCrewPlanned();
   const qa = (ic, lab, c, on)=>`<button type="button" onclick="${on}" style="flex:1;min-width:0;padding:10px 4px;border-radius:12px;border:none;background:${c};color:#fff;display:flex;flex-direction:column;align-items:center;gap:3px;font-family:'Oswald',sans-serif;font-size:11.5px;letter-spacing:.03em;text-transform:uppercase;"><span style="font-size:18px;line-height:1;">${ic}</span>${lab}</button>`;
   return `<div style="display:flex;gap:6px;margin-bottom:10px;">${qa('⏸', open ? 'Planned stop on ›' : 'Planned stop all', '#8a5cc4', "liveScrollTarget='__allline';Router.go('live');"+(open?'':"openAllLineSetup();"))}${qa('📦', act.length ? 'Out of '+escapeHtml(act.map(x=>boxShort(x.out)).join(', ')) : 'Ran out of a box?', '#b8862a', "openBoxes();setTimeout(()=>{ const c=[...document.querySelectorAll('h3')].find(h=>/Ran out/i.test(h.textContent)); if(c) c.scrollIntoView({block:'start'}); },80)")}</div>`; }
@@ -4585,7 +4599,7 @@ function crewHistoryHTML(){
 function renderCrewTab(){
   const T = todayStr(), active = namesCrewActive(T) || todaysCrewActive();
   let body = '';
-  if(crewSec==='list') body = `${renderScalesBar()}${active ? `${shortBannerHTML()}${helpersNowStripHTML()}${ccNeedsYouHTML()}${crewDowntimeAlerts()}${ccMachinesHTML()}${crewQuickActions()}${ccActionsRow2HTML()}${crewSupportCard()}` : `<div class="card"><div class="cb-mut">Today's crew isn't confirmed yet — open <b>Crew Setup</b> and tap ✓ Confirm today's crew.</div></div>`}<div class="cb-lbl" style="margin:4px 0 6px;">CREW LIST · tap a name to move them</div>${crewRowsHTML()}`;
+  if(crewSec==='list') body = `${renderScalesBar()}${active ? `${shortBannerHTML()}${helpersNowStripHTML()}${ccAccountedHTML()}${crewDowntimeAlerts()}${ccMachinesHTML()}${crewQuickActions()}${ccActionsRow2HTML()}${crewSupportCard()}` : `<div class="card"><div class="cb-mut">Today's crew isn't confirmed yet — open <b>Crew Setup</b> and tap ✓ Confirm today's crew.</div></div>`}<div class="cb-lbl" style="margin:4px 0 6px;">CREW LIST · tap a name to move them</div>${crewRowsHTML()}`;
   else if(crewSec==='history') body = crewHistoryHTML();
   else body = `${renderCrewList()}${helpersCardHTML()}`; // v205.116: line staffing now sits at the top of Setup (Staffing check)
   return `${crewSummaryBar()}${arriveCardHTML()}${body}${crewSheetHTML()}`;
