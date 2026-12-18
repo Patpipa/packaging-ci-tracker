@@ -241,7 +241,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.133 - 2026-12-17 (After Finish → Another job: only lines, side machines, clean V1–V3 and the 4 used Lent spots — repeats of the main buttons and unused spots removed)';
+const APP_VERSION = 'v205.134 - 2026-12-18 (Command box: during stretching / crew talk / any all-crew planned stop or break it shows that stop and who is in it — not idle)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -4391,11 +4391,18 @@ function ccAccountedHTML(){ // v205.132: one box — left: who's not on a statio
   const free = [...(a.groups['free']||[]).map(n=>{ const lg = W[n]||[]; return {n, m: lg.length ? Math.max(0, now - toMin(lg[lg.length-1].at)) : 0}; }),
                 ...a.notPlaced.map(n=>({n, m: Math.max(0, now - toMin(crewRowOf(T, n).start || '08:00'))}))].sort((x,y)=>y.m-x.m);
   const short = []; MACHINES.forEach(m=>{ const li = lineNowInfo(m), need = LINE_NEED[m]??2; if(li.running && need && li.names.length < need) for(let k=li.names.length;k<need;k++) short.push(m); });
+  // v205.134: during an all-crew planned stop (stretching, crew talk…) or a break, the unplaced crew are IN it — not idle
+  const cpN = openCrewPlanned(), brN = !cpN && breakNow(), grpStop = cpN || brN;
+  const inStop = grpStop ? free.splice(0) : [];
   const watch = [];
   uniq(short).forEach(m=>watch.push({t:`${shortM(m)} short ${short.filter(x=>x===m).length}`, c:'var(--wait)', on:`goToLiveMachine('${m}')`}));
   MACHINES.forEach(m=>{ const l = Store.liveRuns[m]; if(!l || isStaleLive(l) || l.status==='RUNNING') return; const o = (l.downtimeSegments||[]).slice(-1)[0]; if(!o || o.end || !['WAITING','NO_WORK'].includes(o.status)) return;
     const n = liveNames(l).length; if(!n) return; watch.push({t:`${shortM(m)} ${o.status==='NO_WORK'?'no work':'waiting'} ${fmtShort(Math.max(0, now - toMin(o.start)))} · ${n} crew`, c:'var(--wait)', on:`goToLiveMachine('${m}')`}); });
   const late = crewRoster().filter(n=>isLateNow(n)); if(late.length) watch.push({t:`${late.length} not in yet: ${late.join(', ')}`, c:'var(--change)', on:`crewSec='setup';render()`});
+  const stopHTML = grpStop ? (()=>{ const st = (cpN||brN).start, mins = Math.max(0, now - toMin(st)), c = cpN ? 'var(--planned)' : 'var(--brk)', lab = cpN ? `⏸ ${cpN.reason}` : '☕ Break';
+      return `<div style="border:2px solid ${c};border-radius:12px;padding:10px 12px;margin-bottom:10px;"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;"><span style="font-weight:800;font-size:17px;color:${c};">${escapeHtml(lab)}</span><span style="font-weight:800;color:${c};white-space:nowrap;">${fmtShort(mins)}</span></div>
+        <div class="cb-mut" style="font-size:12.5px;margin-top:2px;">since ${fmtTime12(st)}${inStop.length ? ` · ${inStop.length} crew in it: ${escapeHtml(inStop.map(p=>p.n).join(', '))}` : ''}</div></div>`; })() : '';
+  if(grpStop && !watch.length) return stopHTML;
   if(!free.length && !watch.length) return `<div style="border:2px solid var(--run);border-radius:12px;padding:12px 14px;margin-bottom:10px;font-weight:800;font-size:17px;color:var(--run);">✓ Everyone is on a station · all lines staffed</div>`;
   const sq = short.slice();
   const left = free.length ? free.map(p=>{ const to = sq.shift(), c = p.m>=10 ? 'var(--wait)' : 'var(--change)';
@@ -4405,7 +4412,7 @@ function ccAccountedHTML(){ // v205.132: one box — left: who's not on a statio
   const right = watch.length ? watch.map(w=>`<div onclick="${w.on}" style="cursor:pointer;padding:8px 0;border-top:1px solid var(--line);font-size:14px;font-weight:800;color:${w.c};">⚠ ${escapeHtml(w.t)} ›</div>`).join('')
     : `<div style="padding:8px 0;border-top:1px solid var(--line);font-weight:800;color:var(--run);font-size:14px;">✓ All lines staffed</div>`;
   const bc = free.length || watch.some(w=>w.c==='var(--wait)') ? 'var(--change)' : 'var(--run)';
-  return `<div style="border:2px solid ${bc};border-radius:12px;padding:10px 12px;margin-bottom:10px;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:12px;">
+  return `${stopHTML}<div style="border:2px solid ${bc};border-radius:12px;padding:10px 12px;margin-bottom:10px;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:12px;">
     <div><div class="cb-lbl" style="margin:0 0 2px;color:${free.length?'var(--change)':'var(--run)'};">${free.length ? `NOT ON A STATION · ${free.length}` : 'CREW'}</div>${left}</div>
     <div style="border-left:1px solid var(--line);padding-left:12px;"><div class="cb-lbl" style="margin:0 0 2px;">WATCH</div>${right}</div></div>`; }
 function ccNeedsYouHTML(){ const T = todayStr(); if(!(namesCrewActive(T) || todaysCrewActive())) return '';
