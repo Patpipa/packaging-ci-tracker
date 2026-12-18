@@ -241,7 +241,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.129 - 2026-12-17 (Command → Setup: Lead Hand and Yield Operator can be set Not in yet / Sick / Absent / Vacation like the crew)';
+const APP_VERSION = 'v205.130 - 2026-12-17 (Command machines: crew-first cards — big names one per line with since / how long, ✓ All accounted for check, idle machines folded, Everyone else card)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -4394,24 +4394,53 @@ function ccNeedsYouHTML(){ const T = todayStr(); if(!(namesCrewActive(T) || toda
   const rows = [...short.map(l=>`<div onclick="goToLiveMachine('${l.m}')" class="cb-row" style="cursor:pointer;padding:9px 10px;gap:8px;"><span class="cb-nm">${escapeHtml(shortM(l.m))}</span><span style="color:var(--wait);font-weight:700;font-size:13px;">short ${(LINE_NEED[l.m]??2)-l.names.length}</span><span style="flex:1;"></span><span style="color:var(--wait);font-weight:700;">›</span></div>`),
                 ...ppl.map(p=>`<div onclick="crewSheet={n:'${cjs(p.n)}'};render()" class="cb-row" style="cursor:pointer;padding:9px 10px;gap:8px;"><span class="cb-nm">${escapeHtml(p.n)}</span><span class="cb-mut" style="font-size:12.5px;">${p.t}</span><span style="flex:1;"></span><span style="color:${esc(p.m)};font-weight:700;font-size:13px;">${fmtShort(p.m)} ›</span></div>`)].join('');
   return `<div class="card" style="padding:10px 12px;margin-bottom:10px;border-color:var(--change);"><div class="cb-lbl" style="margin:0 0 4px;color:var(--change);">⚠ NEEDS YOU · tap to fix</div>${rows}</div>`; }
-function ccMachinesHTML(){ const T = todayStr(), now = toMin(nowHHMM()), d = dayLogFor(T)||{};
-  const dot = c=>`<span style="width:10px;height:10px;border-radius:50%;background:${c};flex:0 0 auto;"></span>`;
-  const line = m=>{ const li = lineNowInfo(m), live = Store.liveRuns[m], c = li.active ? (li.running ? 'var(--run)' : (li.color||'var(--change)')) : 'var(--muted2)';
-    const st = !li.active ? '' : li.running ? '' : (li.word || 'Stopped'), p = li.active && live && live.product ? splitProd(live.product) : null, need = LINE_NEED[m]??2, sh = li.running && need && li.names.length < need;
-    const trn = lineTraineesNow(m);
-    return `<div onclick="goToLiveMachine('${m}')" class="cb-row" style="cursor:pointer;padding:10px 10px;gap:8px;align-items:center;">${dot(c)}
-      <span style="min-width:0;flex:1;"><span style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;"><b style="font-family:'Oswald',sans-serif;font-size:15px;letter-spacing:.03em;">${escapeHtml(shortM(m)==='Manual'?'Manual':shortM(m))}</b>${p&&p.id?`<span style="font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:800;font-size:16px;color:var(--amber);letter-spacing:.5px;">${escapeHtml(p.id)}</span>`:''}${st?`<span style="font-size:12.5px;font-weight:700;color:${c};">${escapeHtml(st)}</span>`:''}${sh?`<span style="font-size:12px;font-weight:700;color:var(--wait);">short ${need-li.names.length}</span>`:''}</span>
-      ${li.active ? `<span class="cb-mut" style="font-size:12px;display:block;">${li.names.length ? escapeHtml(li.names.map(n=>trn.includes(n)?n+' 🎓':n).join(', ')) : 'no crew'}</span>` : ''}</span>
-      <span style="font-size:12.5px;font-weight:700;white-space:nowrap;color:${li.active?'var(--muted)':'var(--run)'};">${li.active ? fmtShort(lineSinceMin(m))+' ›' : 'Start ›'}</span></div>`; };
-  const side = sm=>{ const m = sm.name, run = openSideRuns(T).find(x=>x.machine===m), bp = !run && breakPausedRun(T, m), pr = peopleAtPlace('Set-up · '+m), di = peopleAtPlace('Dismantle · '+m);
-    let t = 'idle', c = 'var(--muted2)', names = [], since = 0;
-    if(run){ const pz = sideOpenWait(run); t = pz ? 'paused' : 'running'; c = pz ? 'var(--wait)' : 'var(--run)'; names = run.names||[]; since = Math.max(0, now - toMin(pz ? pz.start : run.start)); }
-    else if(bp){ const cp0 = !breakNow() && openCrewPlanned(); t = cp0 ? cp0.reason : 'break'; c = cp0 ? 'var(--planned)' : 'var(--brk)'; names = bp.names||[]; }
-    else if(pr.length){ t = 'set-up'; c = 'var(--amber)'; names = pr; } else if(di.length){ t = disLabel(m).toLowerCase(); c = '#e8742a'; names = di; }
-    const trn = run ? (run.trainNames||[]) : [];
-    return `<div onclick="goToLiveMachine('${m}')" class="cb-row" style="cursor:pointer;padding:9px 10px;gap:8px;align-items:center;${t==='idle'?'opacity:.7;':''}">${dot(c)}<span style="min-width:0;flex:1;"><b style="font-size:14px;">${escapeHtml(m)}</b> <span style="font-size:12.5px;font-weight:700;color:${c};">${escapeHtml(t)}</span>${names.length?`<span class="cb-mut" style="font-size:12px;display:block;">${escapeHtml(names.map(n=>trn.includes(n)?n+' 🎓':n).join(', '))}</span>`:''}</span><span class="cb-mut" style="font-size:12.5px;font-weight:700;white-space:nowrap;">${since?fmtShort(since)+' ':''}›</span></div>`; };
-  const marel = `<div onclick="goToLiveMachine('MAREL')" class="cb-row" style="cursor:pointer;padding:9px 10px;gap:8px;align-items:center;${d.marelStart&&!d.marelEnd?'':'opacity:.7;'}">${dot(d.marelStart && !d.marelEnd ? 'var(--run)' : 'var(--muted2)')}<span style="flex:1;"><b style="font-size:14px;">Marel</b> <span class="cb-mut" style="font-size:12.5px;">${d.marelStart ? (d.marelEnd ? `${fmtTime12(d.marelStart)} – ${fmtTime12(d.marelEnd)}` : `running since ${fmtTime12(d.marelStart)}`) : 'not started'}</span></span><span class="cb-mut" style="font-weight:700;">›</span></div>`;
-  return `<div class="card" style="padding:10px 12px;margin-bottom:10px;"><div class="cb-lbl" style="margin:0 0 4px;">MACHINES · tap to open</div>${MACHINES.map(line).join('')}<div style="height:6px;"></div>${SIDE_MACHINES.map(side).join('')}${marel}</div>`; }
+let ccIdleOpen = false;
+function ccSinceOf(n){ const T = todayStr(), lg = ((((dayLogFor(T)||{}).where)||{})[n]) || []; const l = lg[lg.length-1]; return l ? l.at : (crewRowOf(T, n).start || '08:00'); }
+function ccPersonRow(n, extra, faded){ const T = todayStr(), now = toMin(nowHHMM()), at = ccSinceOf(n), m = Math.max(0, now - toMin(at)), trn = MACHINES.some(x=>lineTraineesNow(x).includes(n)) || openSideRuns(T).some(s=>(s.trainNames||[]).includes(n));
+  return `<div onclick="event.stopPropagation();crewSheet={n:'${cjs(n)}'};render()" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;${faded?'opacity:.55;':''}"><span style="font-size:16px;font-weight:700;">${escapeHtml(n)}${trn?' <span style="background:rgba(240,168,48,.18);color:var(--amber);font-size:11px;font-weight:700;padding:1px 6px;border-radius:6px;">🎓 trainee</span>':''}</span><span class="cb-mut" style="font-size:12.5px;text-align:right;">${faded==='off' ? escapeHtml(extra)+' today' : `${extra?escapeHtml(extra)+' · ':''}since ${fmtTime12(at).replace(':00 ',' ')}${faded?'':' · '+fmtShort(m)}`}</span></div>`; }
+function ccMachinesHTML(){ // v205.130: crew-first machine cards + "accounted for" check
+  const T = todayStr(), d = dayLogFor(T)||{}, now = toMin(nowHHMM());
+  const card = (m, col, st, stCol, right, names, onHead, trnLine)=>`<div style="background:var(--panel);border:1px solid var(--line);border-left:5px solid ${col};padding:10px 12px;margin-bottom:8px;">
+      <div onclick="${onHead}" style="cursor:pointer;display:flex;justify-content:space-between;align-items:baseline;gap:8px;"><span style="font-family:'Oswald',sans-serif;font-size:17px;letter-spacing:.03em;">${escapeHtml(m)} <span style="font-family:Inter,sans-serif;font-size:12.5px;font-weight:700;color:${stCol};">● ${escapeHtml(st)}</span></span>${right}</div>
+      <div style="border-top:1px solid var(--line);margin-top:6px;padding-top:2px;">${names.length ? names.map(n=>ccPersonRow(n)).join('') : '<div class="cb-mut" style="padding:5px 0;font-size:13px;">no crew on it</div>'}</div>
+      <div onclick="${onHead}" class="cb-mut" style="cursor:pointer;font-size:11.5px;text-align:right;">open ›</div></div>`;
+  const out = [], idle = [];
+  MACHINES.forEach(m=>{ const li = lineNowInfo(m), live = Store.liveRuns[m];
+    if(!li.active){ idle.push({m, lab: shortM(m)==='Manual'?'Manual':shortM(m)}); return; }
+    const need = LINE_NEED[m]??2, sh = li.running && need && li.names.length < need, p = live && live.product ? splitProd(live.product) : null;
+    const col = sh ? 'var(--wait)' : li.running ? 'var(--run)' : (li.color||'var(--change)');
+    const st = (li.running ? 'running' : (li.word||'stopped').toLowerCase()) + (sh ? ` · short ${need-li.names.length}` : '');
+    out.push(card(shortM(m), col, st, sh ? 'var(--wait)' : li.running ? 'var(--run)' : (li.color||'var(--change)'), p&&p.id ? `<span style="font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:800;font-size:17px;color:var(--amber);">${escapeHtml(p.id)}</span>` : `<span class="cb-mut" style="font-size:12.5px;">${fmtShort(lineSinceMin(m))}</span>`, li.names, `goToLiveMachine('${m}')`)); });
+  SIDE_MACHINES.forEach(sm=>{ const m = sm.name, run = openSideRuns(T).find(x=>x.machine===m), bp = !run && breakPausedRun(T, m), pr = peopleAtPlace('Set-up · '+m), di = peopleAtPlace('Dismantle · '+m);
+    let st = '', c = '', names = [];
+    if(run){ const pz = sideOpenWait(run); st = pz ? 'paused' : 'running'; c = pz ? 'var(--wait)' : 'var(--run)'; names = run.names||[]; }
+    else if(bp){ const cp0 = !breakNow() && openCrewPlanned(); st = cp0 ? cp0.reason : 'break'; c = cp0 ? 'var(--planned)' : 'var(--brk)'; names = bp.names||[]; }
+    else if(pr.length){ st = 'set-up'; c = 'var(--amber)'; names = pr; } else if(di.length){ st = disLabel(m).toLowerCase(); c = '#e8742a'; names = di; }
+    if(!st){ idle.push({m, lab:m}); return; }
+    out.push(card(m, c, st, c, '', names, `goToLiveMachine('${m}')`)); });
+  const marelOn = d.marelStart && !d.marelEnd;
+  if(marelOn) out.push(`<div onclick="goToLiveMachine('MAREL')" style="cursor:pointer;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--run);padding:10px 12px;margin-bottom:8px;display:flex;justify-content:space-between;"><span style="font-family:'Oswald',sans-serif;font-size:17px;">Marel <span style="font-family:Inter,sans-serif;font-size:12.5px;font-weight:700;color:var(--run);">● running since ${fmtTime12(d.marelStart)}</span></span><span class="cb-mut">›</span></div>`);
+  else idle.push({m:'MAREL', lab:'Marel'});
+  // everyone else: places, Lead / Yield, lent / not in / went home (faded)
+  const roster = crewRoster(), onM = new Set(), notP = new Set([...(notPlacedYet ? notPlacedYet() : [])]);
+  MACHINES.forEach(m=>{ const li = lineNowInfo(m); if(li.active) li.names.forEach(n=>onM.add(n)); });
+  openSideRuns(T).forEach(r=>(r.names||[]).forEach(n=>onM.add(n)));
+  SIDE_MACHINES.forEach(sm=>{ [...peopleAtPlace('Set-up · '+sm.name), ...peopleAtPlace('Dismantle · '+sm.name)].forEach(n=>onM.add(n)); const bp = breakPausedRun(T, sm.name); if(bp) (bp.names||[]).forEach(n=>onM.add(n)); });
+  const rows = [], faded = [];
+  let here = 0, free = 0, away = 0;
+  roster.forEach(n=>{ const r = crewRowOf(T, n), w = String(whereOf(n)||'');
+    if(r.st!=='here'){ away++; faded.push(ccPersonRow(n, ({sick:'sick',absent:'absent',vacation:'vacation',lent:'lent'}[r.st])||r.st, 'off')); return; }
+    if(w.startsWith('Not here')){ away++; faded.push(ccPersonRow(n, w==='Not here · Late' ? 'not in yet' : w.replace('Not here · ','').toLowerCase(), true)); return; }
+    if(w.startsWith('Lent')){ away++; faded.push(ccPersonRow(n, 'lent → '+w.replace('Lent · ',''), true)); return; }
+    here++;
+    if(onM.has(n)) return;
+    if(OFFLINE_ROLES.includes(n)){ const on = openOffline(T).find(o=>o.role===n); rows.push(ccPersonRow(n, on ? 'on line' : (w && w!=='__none' ? placeLabel(w) : 'off line · on duty'))); return; }
+    if(notP.has(n) || !w || w==='__none'){ free++; return; }
+    rows.push(ccPersonRow(n, placeLabel(w))); });
+  const ok = !free, acc = `<div style="border:2px solid ${ok?'var(--run)':'var(--change)'};border-radius:10px;padding:9px 12px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;"><span style="font-weight:800;font-size:15px;color:${ok?'var(--run)':'var(--change)'};">${ok ? `✓ All ${here} accounted for` : `⚠ ${free} of ${here} not on anything`}</span><span class="cb-mut" style="font-size:12px;text-align:right;">${free} not placed · ${away} away</span></div>`;
+  const idleRow = idle.length ? `<div onclick="ccIdleOpen=!ccIdleOpen;render()" style="cursor:pointer;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin-bottom:8px;display:flex;justify-content:space-between;gap:8px;"><span class="cb-mut" style="font-size:13px;">Idle: ${escapeHtml(idle.map(x=>x.lab).join(' · '))}</span><span class="cb-mut">${ccIdleOpen?'▲':'▼'}</span></div>${ccIdleOpen ? idle.map(x=>`<div onclick="goToLiveMachine('${x.m}')" class="cb-row" style="cursor:pointer;padding:9px 12px;margin:-4px 0 8px;"><span style="font-weight:700;">${escapeHtml(x.lab)}</span><span style="flex:1;"></span><span style="color:var(--run);font-weight:700;font-size:13px;">${x.m==='MAREL'?'Open':'Start'} ›</span></div>`).join('') : ''}` : '';
+  const others = rows.length || faded.length ? `<div style="background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--brk);padding:10px 12px;margin-bottom:10px;"><div class="cb-lbl" style="margin:0 0 2px;">EVERYONE ELSE</div><div style="border-top:1px solid var(--line);padding-top:2px;">${rows.join('')}${faded.join('')}</div></div>` : '';
+  return `${acc}<div class="cb-lbl" style="margin:0 0 6px;">MACHINES · tap a name to move · tap the machine to open</div>${out.join('')}${idleRow}${others}`; }
 function ccActionsRow2HTML(){ const act = boxSwapsFor(todayStr()).filter(x=>!x.to), open = openAllLineStops().length || openCrewPlanned();
   const qa = (ic, lab, c, on)=>`<button type="button" onclick="${on}" style="flex:1;min-width:0;padding:10px 4px;border-radius:12px;border:none;background:${c};color:#fff;display:flex;flex-direction:column;align-items:center;gap:3px;font-family:'Oswald',sans-serif;font-size:11.5px;letter-spacing:.03em;text-transform:uppercase;"><span style="font-size:18px;line-height:1;">${ic}</span>${lab}</button>`;
   return `<div style="display:flex;gap:6px;margin-bottom:10px;">${qa('⏸', open ? 'Planned stop on ›' : 'Planned stop all', '#8a5cc4', "liveScrollTarget='__allline';Router.go('live');"+(open?'':"openAllLineSetup();"))}${qa('📦', act.length ? 'Out of '+escapeHtml(act.map(x=>boxShort(x.out)).join(', ')) : 'Ran out of a box?', '#b8862a', "openBoxes();setTimeout(()=>{ const c=[...document.querySelectorAll('h3')].find(h=>/Ran out/i.test(h.textContent)); if(c) c.scrollIntoView({block:'start'}); },80)")}</div>`; }
