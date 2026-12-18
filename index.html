@@ -241,7 +241,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.132 - 2026-12-17 (Command: short-staffed banner and downtime alert cards folded into the one box — left: not on a station + send buttons, right: Watch (short lines, lines waiting with crew, not in yet))';
+const APP_VERSION = 'v205.133 - 2026-12-17 (After Finish → Another job: only lines, side machines, clean V1–V3 and the 4 used Lent spots — repeats of the main buttons and unused spots removed)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -3348,11 +3348,12 @@ function afterStashHTML(m){ const a = afterStash[m]; if(!a || (liveAfterFinish &
     if(m && !Store.liveRuns[m] && nm.length){ afterSet({m, names: nm, sel: nm.slice(), at}); render(); }
   }; }
 function toggleAfterSel(i){ const a = liveAfterFinish; if(!a) return; const n = a.names[i]; if(n==null) return; a.sel = a.sel.includes(n) ? a.sel.filter(x=>x!==n) : [...a.sel, n]; render(); }
+const AFTER_HIDE = ['Closing · Closing tasks','Garbage run','Runner / Floater','Break · own','__other','Lent · Burger Room','Lent · Other dept','Clean-up · Fajita'];
 function afterFinishHTML(m){
   const a = liveAfterFinish; if(!a || a.m!==m) return afterStashHTML(m);
   const btn = (lab, js, col, on)=>`<button type="button" class="cb-btn" style="flex:1 1 45%;font-size:12.5px;padding:12px 6px;${col?`border-color:${col};color:${col};`:''}${on?'background:var(--brk-dim);':''}" onclick="${js}">${lab}</button>`;
   const isSide = SIDE_MACHINES.some(x=>x.name===m), cleanW = isSide ? `Clean-up · ${m}` : `Clean-up · ${m}`;
-  const dests = a.mode==='move' ? moveDests('') : [];
+  const dests = a.mode==='move' ? moveDests('').filter(d=>!AFTER_HIDE.includes(d.key)) : []; // v205.133: no repeats of the main buttons, no unused spots
   const sel = 'border-color:var(--brk);color:var(--brk);background:var(--brk-dim);';
   const grp = g=>`<div class="cb-mut" style="margin:8px 0 4px;">${g}</div><div style="display:flex;gap:5px;flex-wrap:wrap;">${dests.map((d,i)=>d.grp!==g?'':`<button type="button" class="cb-btn" style="flex:1 1 30%;font-size:12px;${a.dest===d.key?sel:''}" onclick="liveAfterFinish.dest=moveDests('')[${i}].key;render()">${escapeHtml(d.label)}${d.sub?`<div style="font-size:10px;opacity:.75;text-transform:none;">${d.sub}</div>`:''}</button>`).join('')}</div>`;
   return `<div class="${isSide?'cb-row':'live-card'}" style="border-color:var(--brk);margin-bottom:10px;${isSide?'flex-direction:column;align-items:stretch;':''}">
