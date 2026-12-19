@@ -93,6 +93,21 @@ h2{margin:0 0 8px;font-size:18px}
 .mmwarn{color:#9a3412;font-weight:700;font-size:13px;margin-top:2px}
 .mmbox{background:#fff7ed;border:1.5px solid #f97316;color:#7c2d12;border-radius:10px;padding:10px 12px;font-size:14px}
 .tick.mm{border-color:#f97316}
+.searchbox{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;background:#fff;border:2px solid #0f766e;border-radius:12px;padding:0 14px;color:#4b5563;font-size:16px;text-align:left}
+.searchbox.inputbox input{flex:1;border:0;outline:none;font:600 18px inherit;font-family:inherit;background:transparent;min-height:50px;color:#111827}
+.sv.t{color:#0f766e}
+.tbay{font-size:12px;font-weight:800;padding:4px 8px;border-radius:8px;background:#ccfbf1;color:#134e4a}
+.tbay.none{background:#f3f4f6;color:#6b7280;border:1px dashed #9ca3af}.tbay.picked{background:#e5e7eb;color:#4b5563;text-decoration:line-through}
+.tstat.teal{background:#ccfbf1;color:#134e4a}
+.whbox{background:#f0fdfa;border:2px solid #0f766e;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.whbox.picked{background:#f9fafb;border-color:#9ca3af}
+.whlbl{font-size:12px;font-weight:800;letter-spacing:1px;color:#0f766e}
+.whloc{font-size:28px;font-weight:900;color:#134e4a;line-height:1.15}.whnone{font-size:18px;font-weight:800;color:#6b7280}
+.btn.wh{background:#0f766e;border-color:#0f766e;color:#fff;font-weight:800}.btn.whline{border:2px solid #0f766e;color:#134e4a;font-weight:800}
+.chipbtn.on{background:#0f766e;border-color:#0f766e;color:#fff}
+.rescard{display:flex;flex-direction:column;gap:5px;text-align:left;width:100%;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:10px 12px}
+.resloc{font-size:18px;font-weight:900;color:#134e4a}.resloc.none{color:#6b7280;font-size:15px}
+.grp{font-size:12px;font-weight:800;letter-spacing:1px;color:#6b7280;margin-top:4px}.grp.teal{color:#0f766e}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(120px);background:#111827;color:#fff;padding:12px 18px;border-radius:10px;font-weight:600;z-index:50;transition:transform .2s;max-width:90vw;text-align:center}
 #toast.show{transform:translateX(-50%) translateY(0)}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}}
@@ -1376,7 +1391,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v1.8';
+const APP_VERSION = 'v2.0';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1414,7 +1429,7 @@ function recentCheckers(){ try{ return JSON.parse(localStorage.getItem('skid_che
 function rememberChecker(n){ try{ const a=recentCheckers().filter(x=>x.toLowerCase()!==n.toLowerCase()); a.unshift(n); localStorage.setItem('skid_checkers',JSON.stringify(a.slice(0,6))); }catch(e){} }
 
 /* ---------- state ---------- */
-const S = { storage:{}, user:null, date:todayStr(), day:{skids:[],total:0}, loaded:false, unsub:null, view:'home', skidId:null, modal:null, lib:[], pdf:{} };
+const S = { storage:{}, index:{}, settings:{areas:[]}, search:'', pendingOpen:null, user:null, date:todayStr(), day:{skids:[],total:0}, loaded:false, unsub:null, view:'home', skidId:null, modal:null, lib:[], pdf:{} };
 let db = null;
 
 function dayRef(ds){ return db.collection('tracker').doc('mixedSkids_'+ds); }
@@ -1434,6 +1449,7 @@ async function mutate(fn){
       t.set(ref, {data: JSON.stringify(day), updatedAt: Date.now()});
     });
     if(saved && ds===S.date){ S.day = saved; S.loaded = true; }
+    if(saved) updateIndex(ds, saved);
     return out;
   }catch(e){ console.error('save failed', e); toast('Not saved — check Wi-Fi and try again'); return false; }
 }
@@ -1441,6 +1457,7 @@ function hist(sk, action, detail){ sk.history = sk.history||[]; sk.history.unshi
 
 /* ---------- Firebase start ---------- */
 function start(){
+  readHash();
   firebase.initializeApp(FIREBASE_CONFIG);
   db = firebase.firestore();
   try{ db.enablePersistence({synchronizeTabs:true}).catch(()=>{}); }catch(e){}
@@ -1454,9 +1471,19 @@ function start(){
     db.collection('tracker').doc('skidStorage').onSnapshot(snap=>{
       try{ S.storage = (snap.exists && snap.data().data) ? JSON.parse(snap.data().data) : {}; }catch(e){ S.storage={}; }
     }, ()=>{});
+    db.collection('tracker').doc('skidIndex').onSnapshot(snap=>{
+      try{ S.index = (snap.exists && snap.data().data) ? JSON.parse(snap.data().data) : {}; }catch(e){ S.index={}; }
+      if(S.view==='search') renderResults();
+    }, ()=>{});
+    db.collection('tracker').doc('skidSettings').onSnapshot(snap=>{
+      try{ const d=(snap.exists && snap.data().data) ? JSON.parse(snap.data().data) : {}; S.settings={areas:Array.isArray(d.areas)?d.areas:[]}; }catch(e){ S.settings={areas:[]}; }
+    }, ()=>{});
     watchDay();
   });
 }
+/* A QR on the sheet is a link like …/skidtrack/#s=2026-12-19.<id> — opening it jumps straight to that skid. */
+function readHash(){ const m=/^#s=(\d{4}-\d{2}-\d{2})\.([a-z0-9]+)$/i.exec(location.hash||''); if(m){ S.date=m[1]; S.pendingOpen=m[2]; } }
+function skidLink(sk){ return location.origin+location.pathname+'#s='+sk.date+'.'+sk.id; }
 function watchDay(){
   if(S.unsub){ try{ S.unsub(); }catch(e){} }
   S.loaded=false; S.day={skids:[],total:0}; render();
@@ -1464,6 +1491,7 @@ function watchDay(){
   S.unsub = dayRef(ds).onSnapshot(snap=>{
     if(ds!==S.date) return;
     S.day = parseDay(snap); S.loaded=true;
+    if(S.pendingOpen){ const id=S.pendingOpen; S.pendingOpen=null; if(S.day.skids.some(x=>x.id===id)){ S.skidId=id; S.view='skid'; } else toast('That skid was not found — it may have been deleted'); try{ history.replaceState(null,'',location.pathname); }catch(e){} }
     if(!S.modal || S.modal.type!=='line') render(); else renderBehindModal();
   }, err=>{ console.error(err); toast('Could not load — check Wi-Fi'); });
 }
@@ -1506,17 +1534,36 @@ async function learnStorage(sk){
   }catch(e){ console.error('learn storage failed', e); }
 }
 
+/* ---------- search index: one small list of every skid (last 45 days) so a job # can be found on any day ---------- */
+function idxEntry(sk){ return {date:sk.date, num:sk.num, code:sk.code, type:sk.type, status:sk.status, sentAt:sk.sentAt||null,
+  jobs:(sk.lines||[]).map(l=>({job:l.job, product:l.product, cases:l.cases})), loc:sk.loc||null, picked:sk.picked||null}; }
+async function updateIndex(ds, day){
+  const ref=db.collection('tracker').doc('skidIndex'); const cutoff=addDays(todayStr(),-45);
+  try{ await db.runTransaction(async t=>{ const snap=await t.get(ref); let m={}; if(snap.exists && snap.data().data) m=JSON.parse(snap.data().data);
+      Object.keys(m).forEach(k=>{ if(m[k].date===ds || m[k].date<cutoff) delete m[k]; });
+      day.skids.forEach(sk=>{ m[sk.id]=idxEntry(sk); });
+      t.set(ref,{data:JSON.stringify(m), updatedAt:Date.now()}); });
+  }catch(e){ console.error('index update failed', e); }
+}
+/* ---------- warehouse location ---------- */
+function locText(loc, short){ if(!loc) return ''; const p=[]; if(loc.area) p.push(loc.area); if(loc.bay) p.push((short||!loc.area?'':'Bay ')+loc.bay); return p.join(' · '); }
+function hasLbs(lines){ return (lines||[]).some(l=>num(l.lbs)>0); }
+function areaWarn(area, type){ const a=String(area||'').toLowerCase(); if(type==='FROZEN' && /(cool|fridge|refrig)/.test(a)) return 'This is a FROZEN skid — '+area+' sounds like a cooler.'; if(type==='REFRIGERATED' && /(freez|frozen)/.test(a)) return 'This is a REFRIGERATED skid — '+area+' sounds like a freezer.'; return ''; }
+function recentBays(){ try{ return JSON.parse(localStorage.getItem('skid_bays')||'[]'); }catch(e){ return []; } }
+function rememberBay(b){ try{ const a=recentBays().filter(x=>x!==b); a.unshift(b); localStorage.setItem('skid_bays',JSON.stringify(a.slice(0,8))); }catch(e){} }
+
 /* ---------- rendering ---------- */
 function render(){
   const app = $('app');
   if(!S.user){ app.innerHTML = loginView(); return; }
-  app.innerHTML = (S.view==='skid' && curSkid()) ? skidView() : homeView();
+  app.innerHTML = S.view==='search' ? searchView() : (S.view==='skid' && curSkid()) ? skidView() : homeView();
+  if(S.view==='search') renderResults();
   if(S.view==='skid' && !curSkid() && S.loaded){ S.view='home'; app.innerHTML = homeView(); }
   $('modal').innerHTML = S.modal ? modalView() : '';
   $('modal').className = S.modal ? 'open' : '';
   const sk = curSkid(); if(S.view==='skid' && sk && sk.status==='sent') prebuildPdf(sk);
 }
-function renderBehindModal(){ const app=$('app'); app.innerHTML = (S.view==='skid' && curSkid()) ? skidView() : homeView(); }
+function renderBehindModal(){ const app=$('app'); app.innerHTML = S.view==='search' ? searchView() : (S.view==='skid' && curSkid()) ? skidView() : homeView(); if(S.view==='search') renderResults(); }
 
 function loginView(){
   return `<div class="login"><div class="card" style="max-width:360px;width:100%">
@@ -1536,24 +1583,28 @@ function statusChip(sk){
   return `<span class="chip green">SENT · LOCKED</span>`;
 }
 function tileStatus(sk){
+  if(sk.picked) return `<span class="tstat gray">Picked ${clock(sk.picked.at)}</span>`;
   if(sk.status==='open') return `<span class="tstat gray">Checking…</span>`;
   if(sk.status==='editing') return `<span class="tstat amber">Editing now</span>`;
   if((sk.version||1)>1) return `<span class="tstat amber">Updated v${sk.version} · ${clock(sk.updatedAt)}</span>`;
   return `<span class="tstat green">Sent ${clock(sk.sentAt)}</span>`;
 }
 function typeBadge(type){ return type==='FROZEN' ? `<span class="tbadge fz">FROZEN</span>` : `<span class="tbadge rf">REFRIGERATED</span>`; }
+const PIN='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>';
+const SEARCH_ICON='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4b5563" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>';
 function homeView(){
   const isToday = S.date===todayStr();
   const skids = [...S.day.skids].sort((a,b)=>a.num-b.num);
-  const sent = skids.filter(s=>s.sentAt).length, fz = skids.filter(s=>s.type==='FROZEN').length, rf = skids.length-fz;
+  const sent = skids.filter(s=>s.sentAt).length, inBay = skids.filter(s=>s.loc && !s.picked).length, picked = skids.filter(s=>s.picked).length;
   const boxes = skids.reduce((a,s)=>a+totals(s.lines||[]).cs,0);
   const stat=(v,l,c)=>`<div class="stat"><span class="sv ${c||''}">${v}</span><span class="sl">${l}</span></div>`;
   const tiles = skids.map(sk=>`<button class="tile ${sk.status!=='sent'?'active':''}" onclick="openSkid('${sk.id}')" aria-label="Skid ${sk.num}, ${sk.type}, ${totals(sk.lines||[]).cs} boxes">
       <span class="tname">SKID ${sk.num}</span>${typeBadge(sk.type)}
-      <span class="tnum">${totals(sk.lines||[]).cs}</span><span class="tunit">boxes</span>${tileStatus(sk)}</button>`).join('');
+      <span class="tnum">${totals(sk.lines||[]).cs}</span><span class="tunit">boxes</span>${tileStatus(sk)}${sk.sentAt?(sk.loc?`<span class="tbay ${sk.picked?'picked':''}">${PIN} ${h(locText(sk.loc,true))}</span>`:`<span class="tbay none">${PIN} No bay yet</span>`):''}</button>`).join('');
   return `<header class="top"><div><div class="brand">SkidTrack</div><div class="sub">Mixed skids · Packaging</div></div>
       <button class="btn ghost" onclick="openModal('settings')">Settings</button></header>
     <main class="wrap">
+      <button class="searchbox" onclick="openSearch()">${SEARCH_ICON}<span>Find a job # — which skid and bay?</span></button>
       <div class="card datebar">
         <div class="row between">
           <button class="btn sq" onclick="changeDate(-1)" aria-label="Previous day">‹</button>
@@ -1562,7 +1613,7 @@ function homeView(){
         </div>
         ${isToday?'':`<button class="btn small-btn" style="margin-top:8px;width:100%" onclick="setDate(todayStr())">Back to today</button>`}
       </div>
-      <div class="stats">${stat(skids.length,'SKIDS')}${stat(sent,'SENT','g')}${stat(fz,'FROZEN','b')}${stat(rf,'REFRIG')}${stat(boxes,'BOXES')}</div>
+      <div class="stats">${stat(skids.length,'SKIDS')}${stat(sent,'SENT','g')}${stat(inBay,'IN BAY','t')}${stat(picked,'PICKED')}${stat(boxes,'BOXES')}</div>
       <div class="row between"><h2 style="margin:0;letter-spacing:1px;font-size:15px">${isToday?"TODAY'S SKIDS":'SKIDS'}</h2><span class="muted small">${skids.length} so far</span></div>
       ${!S.loaded?'<div class="muted center pad">Loading…</div>':`<div class="tiles">${tiles}<button class="tile newtile" onclick="openModal('new')"><span class="plus">+</span><span class="tname">New skid</span></button></div>`}
       <div class="muted small center">Tap a skid to add, change, print or send it.</div>
@@ -1575,7 +1626,7 @@ function skidView(){
   const editable = sk.status!=='sent';
   const rows = lines.map((l,i)=>{ const mm=mismatch(l.job, sk.type); return `<div class="line ${mm?'mm':''}">
       <div class="lmain"><div class="ljob">Job ${h(l.job||'—')} ${storeBadge(l.job)}</div><div class="lprod">${h(l.product||'')}</div>${mm?`<div class="mmwarn">⚠ Usually ${mm} — this is a ${sk.type} skid</div>`:''}</div>
-      <div class="lnum"><div><b>${h(l.cases)}</b> cs</div><div class="muted small">${lbsFmt(l.lbs)} lb</div></div>
+      <div class="lnum"><div><b>${h(l.cases)}</b> cs</div>${num(l.lbs)>0?`<div class="muted small">${lbsFmt(l.lbs)} lb</div>`:''}</div>
       ${editable?`<button class="btn ghost small-btn" onclick="openLine('${l.id}')" aria-label="Edit line ${i+1}">Edit</button>`:''}
     </div>`; }).join('');
   const banner = `<div class="banner ${sk.type==='FROZEN'?'frozen':'refr'}">${sk.type}</div>`;
@@ -1603,13 +1654,83 @@ function skidView(){
       <div class="center"><div class="brand small">Skid ${sk.num}</div><div class="sub">${h(sk.code)} · ${h(niceDate(S.date))}</div></div>${statusChip(sk)}</header>
     <main class="wrap">
       ${banner}
+      ${sk.sentAt?whPanel(sk):''}
       ${sk.status==='editing'?`<div class="warn">Editing a sent skid. When you lock it again it becomes <b>version ${(sk.version||1)+1}</b> and the sheet says <b>UPDATED</b>. Reprint it and resend it to Teams.</div>`:''}
-      <div class="card"><div class="row between"><h2>Jobs on this skid</h2><span class="muted">${lines.length} job${lines.length===1?"":"s"} · ${t.cs} cs · ${lbsFmt(t.lb)} lb</span></div>
+      <div class="card"><div class="row between"><h2>Jobs on this skid</h2><span class="muted">${lines.length} job${lines.length===1?"":"s"} · ${t.cs} cs${t.lb>0?' · '+lbsFmt(t.lb)+' lb':''}</span></div>
         ${rows || '<div class="empty">No jobs yet. Tap “Add job / product”.</div>'}</div>
       ${actions}
       ${histHtml?`<div class="card"><h2>History</h2>${histHtml}</div>`:''}
     </main>`;
 }
+
+function whPanel(sk){
+  if(!sk.loc) return `<div class="whbox"><div class="whlbl">WAREHOUSE LOCATION</div><div class="whnone">${PIN} No bay yet</div>
+    <button class="btn wh big" onclick="openLoc()">Set location / bay</button></div>`;
+  const who = sk.loc.by && sk.loc.by!=='—' ? ' by '+h(sk.loc.by) : '';
+  return `<div class="whbox ${sk.picked?'picked':''}"><div class="whlbl">WAREHOUSE LOCATION${sk.picked?' · PICKED':''}</div>
+    <div class="whloc">${PIN.replace(/14/g,'24')} ${h(locText(sk.loc))}</div>
+    <div class="muted small">${sk.picked?`Picked ${stamp(sk.picked.at)}${sk.picked.by&&sk.picked.by!=='—'?' by '+h(sk.picked.by):''}`:`Put away ${stamp(sk.loc.at)}${who} · In bay`}</div>
+    <div class="row2">${sk.picked?`<button class="btn" onclick="undoPicked()">Undo picked</button><button class="btn" onclick="openLoc()">Change bay</button>`
+      :`<button class="btn wh" onclick="openLoc()">Move / change bay</button><button class="btn whline" onclick="markPicked()">Mark picked</button>`}</div></div>`;
+}
+function searchView(){
+  return `<header class="top"><button class="btn ghost" onclick="goHome()">‹ Skids</button><div class="center"><div class="brand small">Find a job</div><div class="sub">All skids · last 45 days</div></div><span style="width:70px"></span></header>
+    <main class="wrap"><label class="searchbox inputbox" for="q">${SEARCH_ICON}<input id="q" value="${h(S.search)}" placeholder="Job # or product name" inputmode="search" autocomplete="off" autocorrect="off" spellcheck="false" oninput="S.search=this.value;renderResults()" autofocus></label>
+    <div id="results"></div></main>`;
+}
+function renderResults(){
+  const box=$('results'); if(!box) return; const q=S.search.trim().toLowerCase();
+  if(q.length<3){ box.innerHTML='<div class="muted center pad">Type at least 3 characters of a job # or product.</div>'; return; }
+  const hits=[]; Object.entries(S.index).forEach(([id,e])=>{ const jobs=(e.jobs||[]).filter(j=>String(j.job||'').toLowerCase().includes(q)||String(j.product||'').toLowerCase().includes(q)); if(jobs.length) hits.push({id,e,jobs}); });
+  if(!hits.length){ box.innerHTML='<div class="empty">No skid found with that job # in the last 45 days.</div>'; return; }
+  hits.sort((a,b)=>(b.e.date+pad2(b.e.num)).localeCompare(a.e.date+pad2(a.e.num)));
+  const card=x=>{ const e=x.e; return `<button class="rescard" onclick="openFromIndex('${e.date}','${x.id}')">
+      <div class="row between"><b>Skid ${e.num} · ${h(niceDate(e.date))}</b>${typeBadge(e.type)}</div>
+      ${x.jobs.map(j=>`<div class="small">Job <b>${h(j.job)}</b> ${h(j.product||'')} · <b>${h(j.cases)} cs</b></div>`).join('')}
+      <div class="row between"><span class="resloc ${e.loc?'':'none'}">${PIN} ${e.loc?h(locText(e.loc)):'No bay yet'}</span>${e.picked?'<span class="tstat gray">Picked '+MONs[new Date(e.picked.at).getMonth()]+' '+new Date(e.picked.at).getDate()+'</span>':e.loc?'<span class="tstat teal">In bay</span>':(e.sentAt?'<span class="tstat gray">Sent</span>':'<span class="tstat gray">Not sent</span>')}</div></button>`; };
+  const inBay=hits.filter(x=>x.e.loc&&!x.e.picked), noBay=hits.filter(x=>!x.e.loc&&!x.e.picked), picked=hits.filter(x=>x.e.picked);
+  box.innerHTML = (inBay.length?`<div class="grp teal">IN THE BAY NOW</div>${inBay.map(card).join('')}`:'')+(noBay.length?`<div class="grp">NO BAY YET</div>${noBay.map(card).join('')}`:'')+(picked.length?`<div class="grp">ALREADY PICKED</div>${picked.map(card).join('')}`:'');
+}
+function openSearch(){ S.view='search'; render(); setTimeout(()=>{ const q=$('q'); if(q) q.focus(); },60); }
+function openFromIndex(ds,id){ if(ds===S.date && S.day.skids.some(x=>x.id===id)){ openSkid(id); return; } S.pendingOpen=id; S.date=ds; S.view='home'; watchDay(); }
+function openLoc(){ const sk=curSkid(); openModal('loc', {area: sk.loc?sk.loc.area||'':'', bay: sk.loc?sk.loc.bay||'':''}); }
+function locModal(){
+  const sk=curSkid(), m=S.modal, areas=S.settings.areas||[], warn=areaWarn(m.area, sk.type);
+  return sheet(`<h2>Where is Skid ${sk.num}?</h2><div class="muted small">KEEP ${sk.type} · ${totals(sk.lines||[]).cs} cs · ${(sk.lines||[]).length} jobs</div>
+    ${areas.length?`<div class="lbl">AREA</div><div class="row wrapr">${areas.map((a,k)=>`<button class="chipbtn ${m.area===a?'on':''}" onclick="S.modal.area=${m.area===a?"''":`S.settings.areas[${k}]`};render()">${h(a)}</button>`).join('')}</div>`
+      :`<div class="muted small">No area names yet — type the whole location below (for example "Cooler 2 B4"). Add area names in Settings later.</div>`}
+    <label class="lbl" for="bayInp">${areas.length?'BAY':'LOCATION / BAY'}</label><input class="inp" id="bayInp" value="${h(m.bay)}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" oninput="S.modal.bay=this.value">
+    ${recentBays().length?`<div class="muted small">Recent</div><div class="row wrapr">${recentBays().map((b,k)=>`<button class="chipbtn" onclick="S.modal.bay=recentBays()[${k}];render()">${h(b)}</button>`).join('')}</div>`:''}
+    ${warn?`<div class="mmbox">⚠ ${h(warn)}</div>`:''}
+    <button class="btn wh big" onclick="saveLoc()">Save location</button>
+    ${sk.loc?`<button class="btn" onclick="clearLoc()">Remove location</button>`:''}
+    <button class="btn" onclick="closeModal()">Cancel</button>`);
+}
+async function saveLoc(){
+  const sk=curSkid(), area=String(S.modal.area||'').trim(), bay=String(($('bayInp')||{}).value||S.modal.bay||'').trim();
+  if(!area && !bay){ toast('Pick an area or type a bay'); return; }
+  if(bay) rememberBay(bay); S.modal=null;
+  await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s) return false; const prev=s.loc; const loc={area, bay, at:Date.now(), by:getName()||'—'};
+    if(prev && prev.area===area && prev.bay===bay) return false;
+    s.loc=loc; hist(s, prev?'Moved':'Put away', `${locText(loc)}${prev?' (was '+locText(prev)+')':''}`); });
+  render(); toast('Location saved');
+}
+async function clearLoc(){ const sk=curSkid(); if(!confirm('Remove the location from this skid?')) return; S.modal=null;
+  await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||!s.loc) return false; hist(s,'Location removed', locText(s.loc)); delete s.loc; delete s.picked; }); render(); }
+async function markPicked(){ const sk=curSkid(); if(!confirm(`Mark Skid ${sk.num} as picked (gone from ${locText(sk.loc)})?`)) return;
+  await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.picked) return false; s.picked={at:Date.now(), by:getName()||'—'}; hist(s,'Marked picked', 'from '+locText(s.loc)); }); render(); }
+async function undoPicked(){ const sk=curSkid();
+  await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||!s.picked) return false; delete s.picked; hist(s,'Picked undone', 'back in '+locText(s.loc)); }); render(); }
+function areasModal(){ const areas=S.settings.areas||[];
+  return sheet(`<h2>Warehouse areas</h2><div class="muted small">The names Warehouse uses for rooms or zones. They show as buttons when setting a skid's location.</div>
+    ${areas.length?areas.map((a,k)=>`<div class="row between line"><b>${h(a)}</b><button class="btn danger small-btn" onclick="removeArea(${k})" aria-label="Remove ${h(a)}">Remove</button></div>`).join(''):'<div class="empty">No areas yet.</div>'}
+    <label class="lbl" for="areaInp">Add an area</label><div class="row"><input class="inp" id="areaInp" placeholder="e.g. Cooler 1" autocomplete="off"><button class="btn wh" onclick="addArea()">Add</button></div>
+    <button class="btn" onclick="openModal('settings')">Done</button>`); }
+async function saveSettings(fn){ const ref=db.collection('tracker').doc('skidSettings');
+  try{ await db.runTransaction(async t=>{ const snap=await t.get(ref); let d={}; if(snap.exists && snap.data().data) d=JSON.parse(snap.data().data); d.areas=Array.isArray(d.areas)?d.areas:[]; fn(d); S.settings={areas:d.areas.slice()}; t.set(ref,{data:JSON.stringify(d), updatedAt:Date.now()}); }); render(); }
+  catch(e){ console.error(e); toast('Not saved — check Wi-Fi'); } }
+function addArea(){ const v=($('areaInp').value||'').trim(); if(!v) return; saveSettings(d=>{ if(!d.areas.some(a=>a.toLowerCase()===v.toLowerCase())) d.areas.push(v); }); }
+function removeArea(k){ const a=(S.settings.areas||[])[k]; if(!a||!confirm(`Remove area "${a}"? Skids already in it keep their location.`)) return; saveSettings(d=>{ d.areas=d.areas.filter(x=>x!==a); }); }
 
 /* ---------- modals ---------- */
 function openModal(type, extra){ S.modal = Object.assign({type}, extra||{}); if(type==='check'){ S.modal.ticks={}; S.modal.by = recentCheckers()[0]||getName(); } render(); setTimeout(()=>{ const f=document.querySelector('#modal [autofocus]'); if(f) f.focus(); },50); }
@@ -1621,12 +1742,15 @@ function modalView(){
       <button class="btn big typebtn frozen" onclick="newSkid('FROZEN')">FROZEN</button>
       <button class="btn" onclick="closeModal()">Cancel</button>`);
   if(m.type==='line') return lineModal();
+  if(m.type==='loc') return locModal();
+  if(m.type==='areas') return areasModal();
   if(m.type==='check') return checkModal();
   if(m.type==='name') return sheet(`<h2>${m.first?'Welcome to SkidTrack':'Your name'}</h2><div class="muted">Your name goes in each skid's history on this iPad.</div>
       <label class="lbl" for="nameInp">Your name</label><input class="inp" id="nameInp" value="${h(getName())}" autofocus>
       <button class="btn primary big" onclick="saveName()">Save</button>`);
   if(m.type==='settings') return sheet(`<h2>Settings</h2>
       <div class="row between"><span>Name on this device: <b>${h(getName()||'—')}</b></span><button class="btn small-btn" onclick="openModal('name')">Change</button></div>
+      <button class="btn" onclick="openModal('areas')">Warehouse areas (${(S.settings.areas||[]).length})</button>
       <button class="btn" onclick="openTour(false)">How it works (replay tour)</button>
       <button class="btn" onclick="shareTour()">Share the tour link</button>
       <div class="muted small">SkidTrack ${APP_VERSION} · signed in as ${h(S.user&&S.user.email||'')}</div>
@@ -1648,9 +1772,9 @@ function lineModal(){
     <label class="lbl" for="fProd">Product description</label><input class="inp" id="fProd" name="skid-product-desc" ${NOFILL} value="${h(l.product)}" oninput="prodInput(this.value)">
     <div id="libNote" class="muted small">${libNoteText()}</div>
     <div id="storeNote">${storeNoteHtml()}</div>
-    <div id="sugg"></div>
+    <div id="sugg">${(!m.picked && !l.autoFilled && String(l.product||"").trim()) ? suggHtml(searchLib(l.product,false),'prod') : ''}</div>
     <div class="row2"><div><label class="lbl" for="fCs">Cases</label><input class="inp" id="fCs" name="skid-cases" inputmode="numeric" ${NOFILL} value="${h(l.cases)}" oninput="S.modal.draft.cases=this.value"></div>
-      <div><label class="lbl" for="fLb">Lbs</label><input class="inp" id="fLb" name="skid-lbs" inputmode="decimal" ${NOFILL} value="${h(l.lbs)}" oninput="S.modal.draft.lbs=this.value"></div></div>
+      <div><label class="lbl" for="fLb">Lbs (optional)</label><input class="inp" id="fLb" name="skid-lbs" inputmode="decimal" ${NOFILL} value="${h(l.lbs)}" oninput="S.modal.draft.lbs=this.value"></div></div>
     <div id="lineErr" class="err" style="display:none"></div>
     <button class="btn primary big" onclick="saveLine()">Save</button>
     ${m.lineId?`<button class="btn danger" onclick="deleteLine()">Remove from skid</button>`:''}
@@ -1811,11 +1935,9 @@ function qrText(sk, mode){
   L.push('--', `TOTAL ${lines.length} jobs | ${t.cs} cs | ${lbsFmt(t.lb)} lb`);
   return L.join('\n');
 }
-/* QR is kept to version 16 or smaller (81x81) so phone cameras read it easily from print. */
+/* The QR is a link that opens this skid in SkidTrack (the full list is printed on the sheet). */
 function makeSkidQR(sk){
-  for(const mode of ['full','compact','summary']) for(const lvl of ['M','L']){
-    try{ const q=new SkidQRLib.QRCode(-1, SkidQRLib.ECL[lvl]); q.addData(unescape(encodeURIComponent(qrText(sk,mode)))); q.make(); if(q.getModuleCount()<=81) return q; }catch(e){}
-  }
+  for(const lvl of ['M','L']){ try{ const q=new SkidQRLib.QRCode(-1, SkidQRLib.ECL[lvl]); q.addData(unescape(encodeURIComponent(skidLink(sk)))); q.make(); return q; }catch(e){} }
   return null;
 }
 const W=816, H=1056, PADX=40, SCALE=2.5;
@@ -1828,7 +1950,7 @@ function drawSheetPages(sk){
   const lines=sk.lines||[], t=totals(lines), upd=(sk.version||1)>1;
   const qr=makeSkidQR(sk);
   const rowH=40, headRow=34, totRow=42, footH=60+18+78+18+84; // sign lines + sent box + note
-  const cols=[0.13,0.57,0.12,0.18], cw=W-2*PADX;
+  const showLb=hasLbs(lines), cols=showLb?[0.13,0.57,0.12,0.18]:[0.15,0.67,0.18], cw=W-2*PADX;
   const pages=[]; let i=0, pageNo=0;
   const plan=[]; // how many rows per page
   (function(){ let rest=lines.length, first=true; const topFirst=40+124+18+(upd?52:0)+230+18, topCont=40+70+18;
@@ -1863,7 +1985,7 @@ function drawSheetPages(sk){
         for(let r=0;r<n;r++) for(let cc=0;cc<n;cc++) if(qr.isDark(r,cc)) x.fillRect(ox+m*(cc+1), oy+m*(r+1), m, m);
         x.restore(); }
       else { x.lineWidth=2; x.strokeRect(qx,y,qrSize,qrSize); x.font=`bold 14px ${FONT}`; x.textAlign='center'; x.fillText('List too long', qx+qrSize/2, y+qrSize/2); }
-      x.font=`bold 13px ${FONT}`; x.textAlign='center'; x.fillText('SCAN FOR FULL LIST', qx+qrSize/2, y+qrSize+20);
+      x.font=`bold 13px ${FONT}`; x.textAlign='center'; x.fillText('SCAN TO OPEN IN SKIDTRACK', qx+qrSize/2, y+qrSize+20);
       y+=230; x.fillRect(PADX,y,cw,4); y+=18;
     } else {
       x.lineWidth=4; x.strokeRect(PADX+2,y+2,cw-4,66); x.textAlign='left'; x.font=`bold 30px ${FONT}`;
@@ -1875,14 +1997,14 @@ function drawSheetPages(sk){
     const rowsHere=lines.slice(i,i+count); i+=count;
     const tableH=headRow+rowsHere.length*rowH+(last?totRow:0);
     x.fillStyle='#eee'; x.fillRect(PADX,y,cw,headRow); x.fillStyle='#111';
-    x.font=`bold 13px ${FONT}`; const hy=y+22; x.textAlign='left'; x.fillText('JOB #',colX[0]+12,hy); x.fillText('PRODUCT',colX[1]+8,hy); x.textAlign='right'; x.fillText('CASES',colX[3]-12,hy); x.fillText('LBS',colX[4]-12,hy);
+    x.font=`bold 13px ${FONT}`; const hy=y+22; x.textAlign='left'; x.fillText('JOB #',colX[0]+12,hy); x.fillText('PRODUCT',colX[1]+8,hy); x.textAlign='right'; x.fillText('CASES',colX[3]-12,hy); if(showLb) x.fillText('LBS',colX[4]-12,hy);
     let ry=y+headRow;
     rowsHere.forEach(l=>{ x.fillStyle='#999'; x.fillRect(PADX,ry,cw,1); x.fillStyle='#111'; const by=ry+27;
       x.font=`bold 19px ${FONT}`; fitText(x,l.job||'',colX[0]+12,by,colX[1]-colX[0]-16);
       x.font=`18px ${FONT}`; fitText(x,l.product||'',colX[1]+8,by,colX[2]-colX[1]-12);
-      x.textAlign='right'; x.fillText(String(l.cases),colX[3]-12,by); x.fillText(lbsFmt(l.lbs),colX[4]-12,by); ry+=rowH; });
+      x.textAlign='right'; if(!showLb) x.font=`bold 22px ${FONT}`; x.fillText(String(l.cases),colX[3]-12,by); if(showLb) x.fillText(lbsFmt(l.lbs),colX[4]-12,by); ry+=rowH; });
     if(last){ x.fillRect(PADX,ry,cw,2.5); const by=ry+29; x.font=`bold 19px ${FONT}`; x.textAlign='left'; x.fillText('TOTAL',colX[0]+12,by); x.fillText(`${lines.length} jobs`,colX[1]+8,by);
-      x.textAlign='right'; x.font=`bold 21px ${FONT}`; x.fillText(String(t.cs),colX[3]-12,by); x.fillText(lbsFmt(t.lb),colX[4]-12,by); ry+=totRow; }
+      x.textAlign='right'; x.font=`bold ${showLb?21:26}px ${FONT}`; x.fillText(String(t.cs),colX[3]-12,by); if(showLb) x.fillText(lbsFmt(t.lb),colX[4]-12,by); ry+=totRow; }
     x.lineWidth=2.5; x.strokeRect(PADX+1.25,y+1.25,cw-2.5,tableH-2.5);
     y+=tableH+18;
     if(!last){ x.font=`bold 16px ${FONT}`; x.textAlign='center'; x.fillText('CONTINUED ON NEXT PAGE', W/2, y+14); }

@@ -61,6 +61,15 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   const saveSheet=async(name)=>{ const r=await page.evaluate(async()=>{ const p=getPdf(curSkid()); const buf=new Uint8Array(await p.blob.arrayBuffer()); let s=''; for(let i=0;i<buf.length;i++) s+=String.fromCharCode(buf[i]); return {pdf:btoa(s), imgs:p.pages.map(c=>c.toDataURL('image/png').split(',')[1])}; });
     fs.writeFileSync(out+'/'+name+'.pdf',Buffer.from(r.pdf,'base64')); r.imgs.forEach((im,i)=>fs.writeFileSync(out+`/${name}-p${i+1}.png`,Buffer.from(im,'base64'))); return r.imgs.length; };
   ok(await saveSheet('sheet-v1')===1,'one page for 3 lines');
+  // warehouse location
+  ok(await page.isVisible('.whbox >> text=No bay yet'),'warehouse panel shows no bay');
+  await page.click('button:has-text("Set location / bay")'); await page.fill('#bayInp','Cooler 2 B4'); await page.click('button:has-text("Save location")'); await page.waitForTimeout(300);
+  ok(await page.isVisible('.whloc >> text=Cooler 2 B4'),'location saved and shown');
+  await page.click('button:has-text("Mark picked")'); await page.waitForTimeout(250);
+  ok(await page.isVisible('text=WAREHOUSE LOCATION · PICKED'),'marked picked');
+  await page.click('button:has-text("Undo picked")'); await page.waitForTimeout(250);
+  ok(await page.isVisible('button:has-text("Mark picked")'),'picked undone');
+  ok(await page.evaluate(()=>curSkid().history.slice(0,3).map(h=>h.action).join('|'))==='Picked undone|Marked picked|Put away','location history recorded');
   // unlock + edit
   await page.click('text=Unlock to edit'); await page.waitForTimeout(200);
   ok(await page.isVisible('text=EDITING · v2'),'editing status');
@@ -99,7 +108,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.click('text=‹ Skids'); await page.waitForTimeout(150);
   ok(await page.locator('.tile:not(.newtile)').count()===2,'two skid tiles');
   const stats=await page.innerText('.stats'); console.log(stats.replace(/\n/g,' '));
-  ok(/2\s*SKIDS/.test(stats) && /2\s*SENT/.test(stats) && /1\s*FROZEN/.test(stats) && /1\s*REFRIG/.test(stats),'summary row counts');
+  ok(/2\s*SKIDS/.test(stats) && /2\s*SENT/.test(stats) && /1\s*IN BAY/.test(stats) && /0\s*PICKED/.test(stats),'summary row counts');
   ok(await page.isVisible('.tile >> text=UPDATED') || await page.isVisible('.tile >> text=Updated v2'),'tile shows updated status');
   await page.screenshot({path:out+'/5-home.png',fullPage:true});
   // delete rule: new skid 3, delete it; can't delete sent
@@ -120,6 +129,33 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   for(const [fmt,m] of [['A4','0'],['Letter','0'],['Letter','0.5in'],['A4','0.5in']]){ const buf=await page.pdf({format:fmt, margin:{top:m,bottom:m,left:m,right:m}, preferCSSPageSize:false}); const n=(buf.toString('latin1').match(/\/Type\s*\/Page[^s]/g)||[]).length; ok(n===1, `prints on 1 page: ${fmt} margin ${m} (got ${n})`); if(fmt==='Letter'&&m==='0.5in') fs.writeFileSync(out+'/printed-letter.pdf',buf); }
 
   await page.emulateMedia({media:'screen'});
+  // search by job #
+  await page.waitForTimeout(300);
+  await page.click('button.searchbox').catch(async()=>{ await page.click('text=‹ Skids'); await page.click('button.searchbox'); });
+  await page.waitForTimeout(150); await page.fill('#q','4821'); await page.waitForTimeout(150);
+  const rtxt=await page.innerText('#results'); console.log(rtxt.replace(/\n/g,' | ').slice(0,200));
+  ok(/IN THE BAY NOW/.test(rtxt) && /Cooler 2 B4/.test(rtxt),'search finds job with its bay');
+  await page.click('.rescard >> nth=0'); await page.waitForTimeout(250);
+  ok(await page.evaluate(()=>S.view==='skid' && curSkid().num===1),'search result opens the skid');
+  // QR link opens the skid
+  const link=await page.evaluate(()=>skidLink(curSkid()));
+  ok(/#s=\d{4}-\d{2}-\d{2}\.[a-z0-9]+$/.test(link),'QR link: '+link);
+  await page.evaluate((h)=>{ goHome(); location.hash=h; readHash(); S.view='home'; watchDay(); }, link.slice(link.indexOf('#'))); await page.waitForTimeout(400);
+  ok(await page.evaluate(()=>S.view==='skid' && curSkid() && curSkid().num===1),'opening the QR link shows the skid');
+  // areas + wrong-room warning
+  await page.click('text=‹ Skids'); await page.click('button:has-text("Settings")'); await page.click('button:has-text("Warehouse areas")');
+  await page.fill('#areaInp','Cooler 1'); await page.click('.sheet >> button:text-is("Add")'); await page.waitForTimeout(250);
+  ok(await page.evaluate(()=>S.settings.areas.includes('Cooler 1')),'area added');
+  await page.click('.sheet >> button:text-is("Done")'); await page.click('.sheet >> button:text-is("Close")');
+  await page.click('.tile >> nth=0'); await page.waitForTimeout(150);
+  await page.click('button:has-text("Move / change bay")'); await page.click('.chipbtn:has-text("Cooler 1")'); await page.waitForTimeout(80);
+  ok(!(await page.isVisible('.mmbox')),'refrigerated skid in cooler: no warning');
+  await page.click('.sheet >> button:text-is("Cancel")');
+  ok(await page.evaluate(()=>/sounds like a cooler/.test(areaWarn('Cooler 1','FROZEN')) && /sounds like a freezer/.test(areaWarn('Freezer 2','REFRIGERATED'))),'wrong-room warnings');
+  ok(await page.evaluate(()=>!hasLbs([{lbs:'0.0'},{lbs:''}]) && hasLbs([{lbs:'2'}])),'lbs column hidden when no weights');
+  await page.click('text=‹ Skids'); await page.waitForTimeout(100);
+  await page.screenshot({path:out+'/8-home-wh.png',fullPage:true});
+  await page.click('.tile >> nth=0'); await page.waitForTimeout(150);
   // phone width: banner must fit
   await page.setViewportSize({width:390,height:844}); await page.screenshot({path:out+'/6-phone.png',fullPage:true});
   const fit=await page.evaluate(()=>{ const b=document.querySelector('.banner'); return b.scrollWidth<=b.clientWidth+1; }); ok(fit,'banner text fits on phone');
