@@ -107,6 +107,7 @@ h2{margin:0 0 8px;font-size:18px}
 .pbar{flex:1;height:12px;background:#d1d5db;border-radius:6px;overflow:hidden}.pbar i{display:block;height:100%;background:#0f766e}
 .pickrow{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}.pickrow.on{border:2px solid #0f766e}
 .pickval{width:64px;height:52px;text-align:center;font-size:22px;font-weight:900;font-family:inherit;color:#9ca3af;border:2px solid #9ca3af;border-radius:10px;background:#fff}.pickval.on{color:#0f766e;border-color:#0f766e}.pickval:focus{outline:3px solid #93c5fd}
+.pickerbar{display:flex;align-items:center;gap:8px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;padding:6px 10px;font-size:15px}.pickerbar .btn{margin-left:auto}
 .pickinfo{background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;padding:10px 12px;font-size:14px;color:#134e4a}
 .picknote{font-size:12px;font-weight:700;color:#0f766e}.lprod.struck{text-decoration:line-through;color:#9ca3af}.leftnum{font-size:20px}
 .whlbl{font-size:12px;font-weight:800;letter-spacing:1px;color:#0f766e}
@@ -1400,7 +1401,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v2.4';
+const APP_VERSION = 'v2.5';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1462,7 +1463,7 @@ async function mutate(fn){
     return out;
   }catch(e){ console.error('save failed', e); toast('Not saved — check Wi-Fi and try again'); return false; }
 }
-function hist(sk, action, detail){ sk.history = sk.history||[]; sk.history.unshift({at:Date.now(), by:getName()||'—', action, detail:detail||''}); }
+function hist(sk, action, detail, by){ sk.history = sk.history||[]; sk.history.unshift({at:Date.now(), by:by||getName()||'—', action, detail:detail||''}); }
 
 /* ---------- Firebase start ---------- */
 function start(){
@@ -1694,11 +1695,23 @@ function whPanel(sk){
       :`<button class="btn wh" onclick="openPick()">Pick items</button><button class="btn whline" onclick="openLoc()">Move / change bay</button>`}</div>
     ${partly?`<button class="btn" onclick="undoLastPick()">Undo last pick</button>`:''}</div>`;
 }
-function openPick(){ const sk=curSkid(); const q={}; (sk.lines||[]).forEach(l=>q[l.id]=0); openModal('pick',{q, order:''}); }
+function recentPickers(){ try{ return JSON.parse(localStorage.getItem('skid_pickers')||'[]'); }catch(e){ return []; } }
+function rememberPicker(n){ try{ const a=recentPickers().filter(x=>x.toLowerCase()!==n.toLowerCase()); a.unshift(n); localStorage.setItem('skid_pickers',JSON.stringify(a.slice(0,8))); }catch(e){} }
+/* Accountability: nobody sees the pick list (or can undo a pick) until they enter their name. */
+function openPick(){ openModal('picker',{next:'pick', who:''}); }
+function pickerModal(){ const m=S.modal, sk=curSkid();
+  return sheet(`<h2>Who is picking?</h2><div class="muted">Enter your name to ${m.next==='undo'?'undo the last pick on':'pick from'} <b>Skid ${sk.num}</b>. It's saved with every case you pick.</div>
+    <label class="lbl" for="whoInp">YOUR NAME</label><input class="inp" id="whoInp" value="${h(m.who)}" autocomplete="off" autocorrect="off" spellcheck="false" oninput="S.modal.who=this.value;$('whoGo').disabled=this.value.trim().length<2" autofocus>
+    ${recentPickers().length?`<div class="muted small">Tap your name if it's here</div><div class="row wrapr">${recentPickers().map((n,k)=>`<button class="chipbtn" onclick="S.modal.who=recentPickers()[${k}];pickerGo()">${h(n)}</button>`).join('')}</div>`:''}
+    <button class="btn wh big" id="whoGo" ${m.who.trim().length<2?'disabled':''} onclick="pickerGo()">${m.next==='undo'?'Continue':'Open pick list'}</button>
+    <button class="btn" onclick="closeModal()">Cancel</button>`); }
+function pickerGo(){ const who=String(S.modal.who||'').trim(); if(who.length<2){ toast('Enter your name first'); return; } rememberPicker(who);
+  if(S.modal.next==='undo'){ S.modal=null; render(); doUndoLastPick(who); return; }
+  const sk=curSkid(); const q={}; (sk.lines||[]).forEach(l=>q[l.id]=0); openModal('pick',{q, order:'', who}); }
 function pickTotal(){ return Object.values(S.modal.q).reduce((a,b)=>a+b,0); }
 function pickModal(){
   const sk=curSkid(), m=S.modal, lines=(sk.lines||[]).filter(l=>csLeft(l)>0), tot=pickTotal(), stay=skidLeft(sk)-tot;
-  return sheet(`<h2>Pick from Skid ${sk.num}</h2><div class="muted small">${pin(14)} ${h(locText(sk.loc))} · choose what's taken off. Leave a line at <b>0</b> if it stays.</div>
+  return sheet(`<h2>Pick from Skid ${sk.num}</h2><div class="pickerbar">Picker: <b>${h(m.who)}</b> <button class="btn small-btn" onclick="openModal('picker',{next:'pick', who:''})">Not you?</button></div><div class="muted small">${pin(14)} ${h(locText(sk.loc))} · choose what's taken off. Leave a line at <b>0</b> if it stays.</div>
     ${lines.map(l=>{ const v=m.q[l.id]||0, lf=csLeft(l); return `<div class="pickrow ${v?'on':''}">
       <div><div class="ljob">Job ${h(l.job)}</div><div class="lprod">${h(l.product)}</div><div class="muted small">${lf} cs on the skid</div></div>
       <div class="row pickctl"><span class="small" style="font-weight:700;margin-right:auto">Pick</span>
@@ -1721,25 +1734,27 @@ function pickAdj(id,d){ const l=(curSkid().lines||[]).find(x=>x.id===id); if(!l)
 function pickAll(id){ const l=(curSkid().lines||[]).find(x=>x.id===id); if(!l) return; S.modal.q[id] = S.modal.q[id]===csLeft(l) ? 0 : csLeft(l); keepScroll(render); }
 function keepScroll(fn){ const el=document.querySelector('#modal .sheet'); const y=el?el.scrollTop:0; fn(); const el2=document.querySelector('#modal .sheet'); if(el2) el2.scrollTop=y; }
 async function savePick(whole){
-  const sk=curSkid(), q={...S.modal.q}, order=String(($('ordInp')||{}).value||S.modal.order||'').trim();
+  const sk=curSkid(), q={...S.modal.q}, who=S.modal.who, order=String(($('ordInp')||{}).value||S.modal.order||'').trim();
+  if(!who){ openPick(); return; }
   if(whole && !confirm(`Pick everything left on Skid ${sk.num} (${skidLeft(sk)} cs)?`)) return;
   S.modal=null;
   const res = await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.picked) return false;
     const items=[]; (s.lines||[]).forEach(l=>{ const want = whole ? csLeft(l) : Math.min(csLeft(l), q[l.id]||0); if(want>0){ l.pickedCs=Math.round(num(l.pickedCs||0))+want; items.push({lineId:l.id, job:l.job, cs:want, all:csLeft(l)===0}); } });
     if(!items.length) return false;
-    const now=Date.now(), by=getName()||'—', n=items.reduce((a,i)=>a+i.cs,0);
+    const now=Date.now(), by=who, n=items.reduce((a,i)=>a+i.cs,0);
     s.picks=s.picks||[]; s.picks.push({at:now, by, order, items});
-    hist(s, `Picked ${n} cs`, `${order?order+' · ':''}${items.map(i=>`${i.job} × ${i.cs}${i.all?' (all)':''}`).join(', ')}`);
-    if(skidLeft(s)===0){ s.picked={at:now, by}; hist(s,'All picked', 'Skid is empty'); return 'all'; }
+    hist(s, `Picked ${n} cs`, `${order?order+' · ':''}${items.map(i=>`${i.job} × ${i.cs}${i.all?' (all)':''}`).join(', ')}`, by);
+    if(skidLeft(s)===0){ s.picked={at:now, by}; hist(s,'All picked', 'Skid is empty', by); return 'all'; }
     return 'part'; });
   render(); if(res==='all') toast('Skid fully picked'); else if(res==='part') toast('Pick saved');
 }
-async function undoLastPick(){ const sk=curSkid(); const last=(sk.picks||[]).slice(-1)[0];
+function undoLastPick(){ openModal('picker',{next:'undo', who:''}); }
+async function doUndoLastPick(who){ const sk=curSkid(); const last=(sk.picks||[]).slice(-1)[0];
   if(!last && !sk.picked) return;
   if(!confirm(last?`Undo the last pick (${last.items.reduce((a,i)=>a+i.cs,0)} cs at ${clock(last.at)})?`:'Undo "picked" on this skid?')) return;
   await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s) return false; const p=(s.picks||[]).pop();
-    if(p){ p.items.forEach(i=>{ const l=(s.lines||[]).find(x=>x.id===i.lineId); if(l) l.pickedCs=Math.max(0,Math.round(num(l.pickedCs||0))-i.cs); }); hist(s,'Pick undone', `${p.items.reduce((a,i)=>a+i.cs,0)} cs back on the skid`); }
-    else hist(s,'Picked undone','back in '+locText(s.loc));
+    if(p){ p.items.forEach(i=>{ const l=(s.lines||[]).find(x=>x.id===i.lineId); if(l) l.pickedCs=Math.max(0,Math.round(num(l.pickedCs||0))-i.cs); }); hist(s,'Pick undone', `${p.items.reduce((a,i)=>a+i.cs,0)} cs back on the skid (picked by ${p.by||'—'} at ${clock(p.at)})`, who); }
+    else hist(s,'Picked undone','back in '+locText(s.loc), who);
     if(skidLeft(s)>0 || !p) delete s.picked; }); render(); }
 function searchView(){
   return `<header class="top"><button class="btn ghost" onclick="goHome()">‹ Skids</button><div class="center"><div class="brand small">Find a job</div><div class="sub">All skids · last 45 days</div></div><span style="width:70px"></span></header>
@@ -1811,6 +1826,7 @@ function modalView(){
   if(m.type==='line') return lineModal();
   if(m.type==='loc') return locModal();
   if(m.type==='pick') return pickModal();
+  if(m.type==='picker') return pickerModal();
   if(m.type==='areas') return areasModal();
   if(m.type==='check') return checkModal();
   if(m.type==='name') return sheet(`<h2>${m.first?'Welcome to SkidTrack':'Your name'}</h2><div class="muted">Your name goes in each skid's history on this iPad.</div>

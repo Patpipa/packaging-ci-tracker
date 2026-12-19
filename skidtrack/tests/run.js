@@ -72,6 +72,9 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.screenshot({path:out+'/9-moved.png'});
   await page.click('button:has-text("Move / change bay")'); await page.fill('#bayInp','Cooler 2 B4'); await page.click('button:has-text("Save location")'); await page.waitForTimeout(300);
   await page.click('button:has-text("Pick items")'); await page.waitForTimeout(100);
+  ok(await page.isVisible('text=Who is picking?') && !(await page.isVisible('.pickrow')) && await page.isDisabled('#whoGo'),'name required before the pick list');
+  await page.fill('#whoInp','Raj'); await page.click('#whoGo'); await page.waitForTimeout(100);
+  ok(await page.isVisible('.pickerbar >> text=Raj'),'picker name shown on pick list');
   ok(await page.isDisabled('.sheet >> button:has-text("Save pick")'),'save pick disabled at 0');
   await page.fill('[aria-label="Cases to pick of 48213"]','50'); await page.waitForTimeout(50);
   ok(await page.inputValue('[aria-label="Cases to pick of 48213"]')==='12','typed amount capped at cases on skid');
@@ -81,10 +84,13 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.screenshot({path:out+'/10-pick.png'});
   await page.click('.sheet >> button:has-text("Save pick")'); await page.waitForTimeout(300);
   ok(await page.isVisible('.whbox >> text=13 of 26 cs left') && await page.isVisible('text=PARTLY PICKED'),'partly picked with cases left');
+  ok(await page.evaluate(()=>curSkid().picks[0].by==='Raj' && curSkid().history[0].by==='Raj'),'pick recorded under the picker name');
   ok(await page.isVisible('.picknote >> text=All picked') && await page.isVisible('.picknote >> text=1 picked'),'per-line picked notes');
   ok(await page.evaluate(()=>{ const i=S.index[curSkid().id]; return i && i.jobs.find(j=>j.job==='48213').left===0 && i.jobs.find(j=>j.job==='48217').left===7; }),'search index has cases left');
   await page.screenshot({path:out+'/11-partial.png',fullPage:true});
-  await page.click('.whbox >> button:has-text("Undo last pick")'); await page.waitForTimeout(300);
+  await page.click('.whbox >> button:has-text("Undo last pick")'); await page.waitForTimeout(100);
+  ok(await page.isVisible('text=Who is picking?'),'undo also asks for a name');
+  await page.click('.chipbtn:has-text("Raj")'); await page.waitForTimeout(300);
   ok(await page.evaluate(()=>skidLeft(curSkid()))===26 && !(await page.isVisible('text=PARTLY PICKED')),'undo last pick restores cases');
   ok(await page.evaluate(()=>curSkid().history.slice(0,5).map(h=>h.action).join('|'))==='Pick undone|Picked 13 cs|Moved|Moved|Put away','pick history recorded');
   // unlock + edit
@@ -173,7 +179,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.click('text=‹ Skids'); await page.waitForTimeout(100);
   await page.screenshot({path:out+'/8-home-wh.png',fullPage:true});
   await page.click('.tile >> nth=0'); await page.waitForTimeout(150);
-  await page.click('button:has-text("Pick items")'); await page.click('.sheet >> button:has-text("Pick the whole skid")'); await page.waitForTimeout(300);
+  await page.click('button:has-text("Pick items")'); await page.click('.chipbtn:has-text("Raj")'); await page.click('.sheet >> button:has-text("Pick the whole skid")'); await page.waitForTimeout(300);
   ok(await page.isVisible('text=WAREHOUSE LOCATION · PICKED') && await page.evaluate(()=>skidLeft(curSkid())===0 && !!curSkid().picked),'whole skid picked');
   await page.click('text=‹ Skids'); await page.click('button.searchbox'); await page.fill('#q','48213'); await page.waitForTimeout(300);
   ok(/ALREADY PICKED/.test(await page.innerText('#results')),'picked skid moves to Already picked in search');
