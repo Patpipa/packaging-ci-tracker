@@ -106,7 +106,8 @@ h2{margin:0 0 8px;font-size:18px}
 .btn.wh{background:#0f766e;border-color:#0f766e;color:#fff;font-weight:800}.btn.whline{border:2px solid #0f766e;color:#134e4a;font-weight:800}
 .chipbtn.on{background:#0f766e;border-color:#0f766e;color:#fff}
 .rescard{display:flex;flex-direction:column;gap:5px;text-align:left;width:100%;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:10px 12px}
-.resloc{font-size:18px;font-weight:900;color:#134e4a}.resloc.none{color:#6b7280;font-size:15px}
+.resskid{font-size:24px;font-weight:900;letter-spacing:.5px}.resdate{font-size:15px;font-weight:600;color:#374151}
+.resloc{font-size:24px;font-weight:900;color:#134e4a;line-height:1.2}.resloc.none{color:#6b7280;font-size:16px;font-weight:800}
 .grp{font-size:12px;font-weight:800;letter-spacing:1px;color:#6b7280;margin-top:4px}.grp.teal{color:#0f766e}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(120px);background:#111827;color:#fff;padding:12px 18px;border-radius:10px;font-weight:600;z-index:50;transition:transform .2s;max-width:90vw;text-align:center}
 #toast.show{transform:translateX(-50%) translateY(0)}
@@ -1391,7 +1392,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v2.0';
+const APP_VERSION = 'v2.1';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1685,9 +1686,10 @@ function renderResults(){
   if(!hits.length){ box.innerHTML='<div class="empty">No skid found with that job # in the last 45 days.</div>'; return; }
   hits.sort((a,b)=>(b.e.date+pad2(b.e.num)).localeCompare(a.e.date+pad2(a.e.num)));
   const card=x=>{ const e=x.e; return `<button class="rescard" onclick="openFromIndex('${e.date}','${x.id}')">
-      <div class="row between"><b>Skid ${e.num} · ${h(niceDate(e.date))}</b>${typeBadge(e.type)}</div>
+      <div class="row between"><span><span class="resskid">SKID ${e.num}</span> <span class="resdate">${h(niceDate(e.date))}</span></span>${typeBadge(e.type)}</div>
       ${x.jobs.map(j=>`<div class="small">Job <b>${h(j.job)}</b> ${h(j.product||'')} · <b>${h(j.cases)} cs</b></div>`).join('')}
-      <div class="row between"><span class="resloc ${e.loc?'':'none'}">${PIN} ${e.loc?h(locText(e.loc)):'No bay yet'}</span>${e.picked?'<span class="tstat gray">Picked '+MONs[new Date(e.picked.at).getMonth()]+' '+new Date(e.picked.at).getDate()+'</span>':e.loc?'<span class="tstat teal">In bay</span>':(e.sentAt?'<span class="tstat gray">Sent</span>':'<span class="tstat gray">Not sent</span>')}</div></button>`; };
+      <div class="resloc ${e.loc?'':'none'}">${e.loc?PIN.replace(/14/g,'22')+' '+h(locText(e.loc)):PIN+' No bay yet'}</div>
+      ${e.picked?'<div class="muted small">Picked '+MONs[new Date(e.picked.at).getMonth()]+' '+new Date(e.picked.at).getDate()+'</div>':''}</button>`; };
   const inBay=hits.filter(x=>x.e.loc&&!x.e.picked), noBay=hits.filter(x=>!x.e.loc&&!x.e.picked), picked=hits.filter(x=>x.e.picked);
   box.innerHTML = (inBay.length?`<div class="grp teal">IN THE BAY NOW</div>${inBay.map(card).join('')}`:'')+(noBay.length?`<div class="grp">NO BAY YET</div>${noBay.map(card).join('')}`:'')+(picked.length?`<div class="grp">ALREADY PICKED</div>${picked.map(card).join('')}`:'');
 }

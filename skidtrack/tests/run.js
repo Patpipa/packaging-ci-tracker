@@ -134,7 +134,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.click('button.searchbox').catch(async()=>{ await page.click('text=‹ Skids'); await page.click('button.searchbox'); });
   await page.waitForTimeout(150); await page.fill('#q','4821'); await page.waitForTimeout(150);
   const rtxt=await page.innerText('#results'); console.log(rtxt.replace(/\n/g,' | ').slice(0,200));
-  ok(/IN THE BAY NOW/.test(rtxt) && /Cooler 2 B4/.test(rtxt),'search finds job with its bay');
+  ok(/IN THE BAY NOW/.test(rtxt) && /Cooler 2 B4/.test(rtxt) && /SKID 1/.test(rtxt),'search finds job with its bay');
   await page.click('.rescard >> nth=0'); await page.waitForTimeout(250);
   ok(await page.evaluate(()=>S.view==='skid' && curSkid().num===1),'search result opens the skid');
   // QR link opens the skid
