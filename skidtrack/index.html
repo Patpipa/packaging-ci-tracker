@@ -49,7 +49,7 @@ h2{margin:0 0 8px;font-size:18px}
 .empty{color:#4b5563;text-align:center;padding:22px 10px;background:#fff;border:1px dashed #d1d5db;border-radius:12px}
 .warn{background:#fffbeb;border:1px solid #f59e0b;color:#78350f;border-radius:10px;padding:10px 12px;font-size:14px}
 .err{background:#fef2f2;border:1px solid #fca5a5;color:#991b1b;border-radius:10px;padding:10px 12px;margin:8px 0;font-size:14px}
-.banner{border-radius:10px;text-align:center;font-weight:900;font-size:44px;letter-spacing:3px;padding:10px}
+.banner{border-radius:10px;text-align:center;font-weight:900;font-size:min(44px,8vw);letter-spacing:min(3px,.3vw);padding:10px 6px;white-space:nowrap;overflow:hidden}
 .banner.frozen{background:#111827;color:#fff}.banner.refr{border:5px solid #111827;background:#fff}
 .banner.small{font-size:26px;padding:6px;margin:6px 0}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:#e5e7eb;padding:4px;border-radius:12px}
@@ -65,7 +65,7 @@ h2{margin:0 0 8px;font-size:18px}
 .backdrop{position:fixed;inset:0;background:rgba(17,24,39,.55);z-index:20;display:flex;align-items:flex-end;justify-content:center}
 .sheet{background:#fff;width:100%;max-width:620px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
 @media (min-width:700px){.backdrop{align-items:center}.sheet{border-radius:16px}}
-.typebtn{font-size:30px;font-weight:900;letter-spacing:2px;min-height:80px}
+.typebtn{font-size:min(30px,7vw);font-weight:900;letter-spacing:2px;min-height:80px}
 .typebtn.frozen{background:#111827;color:#fff}.typebtn.refr{border:5px solid #111827}
 .sugg{display:block;width:100%;text-align:left;min-height:44px;border:1px solid #e5e7eb;background:#f9fafb;border-radius:8px;padding:8px 10px;margin-top:4px}
 .tick{display:flex;align-items:center;gap:10px;text-align:left;width:100%;min-height:52px;border:1.5px solid #d1d5db;background:#fff;border-radius:10px;padding:6px 10px}
@@ -1353,7 +1353,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v1.0';
+const APP_VERSION = 'v1.1';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1580,27 +1580,58 @@ function modalView(){
 }
 function sheet(inner){ return `<div class="backdrop" onclick="if(event.target===this)closeModal()"><div class="sheet" role="dialog" aria-modal="true">${inner}</div></div>`; }
 
+function libName(it){ return String(it.name||'').trim(); }
+function libById(id){ id=String(id||'').trim(); return id ? S.lib.find(it=>String(it.id||'').trim()===id) : null; }
+function searchLib(q, byId){ q=String(q||'').trim().toLowerCase(); if(q.length<(byId?3:2)) return [];
+  return S.lib.filter(it=> byId ? String(it.id||'').toLowerCase().startsWith(q) : (String(it.id||'').toLowerCase().includes(q)||libName(it).toLowerCase().includes(q))).slice(0,6); }
+const NOFILL='autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"';
 function lineModal(){
   const m=S.modal, l=m.draft;
-  const q=(l.product||'').trim().toLowerCase();
-  const sugg = (q.length>=2 && !m.picked) ? S.lib.filter(it=>String(it.id||'').toLowerCase().includes(q)||String(it.name||'').toLowerCase().includes(q)).slice(0,6) : [];
   return sheet(`<h2>${m.lineId?'Edit job':'Add job / product'}</h2>
-    <label class="lbl" for="fJob">Job #</label><input class="inp" id="fJob" inputmode="numeric" value="${h(l.job)}" oninput="S.modal.draft.job=this.value" autofocus>
-    <label class="lbl" for="fProd">Product (type code or name)</label><input class="inp" id="fProd" value="${h(l.product)}" oninput="prodInput(this.value)" autocomplete="off">
-    <div id="sugg">${suggHtml(sugg)}</div>
-    <div class="row2"><div><label class="lbl" for="fCs">Cases</label><input class="inp" id="fCs" inputmode="numeric" value="${h(l.cases)}" oninput="S.modal.draft.cases=this.value"></div>
-      <div><label class="lbl" for="fLb">Lbs</label><input class="inp" id="fLb" inputmode="decimal" value="${h(l.lbs)}" oninput="S.modal.draft.lbs=this.value"></div></div>
+    <label class="lbl" for="fJob">Job # (product code)</label><input class="inp" id="fJob" name="skid-job-code" inputmode="numeric" ${NOFILL} value="${h(l.job)}" oninput="jobInput(this.value)" autofocus>
+    <div id="jobSugg">${suggHtml(m.picked?[]:searchLib(l.job,true),'job')}</div>
+    <label class="lbl" for="fProd">Product description</label><input class="inp" id="fProd" name="skid-product-desc" ${NOFILL} value="${h(l.product)}" oninput="prodInput(this.value)">
+    <div id="libNote" class="muted small">${libNoteText()}</div>
+    <div id="sugg"></div>
+    <div class="row2"><div><label class="lbl" for="fCs">Cases</label><input class="inp" id="fCs" name="skid-cases" inputmode="numeric" ${NOFILL} value="${h(l.cases)}" oninput="S.modal.draft.cases=this.value"></div>
+      <div><label class="lbl" for="fLb">Lbs</label><input class="inp" id="fLb" name="skid-lbs" inputmode="decimal" ${NOFILL} value="${h(l.lbs)}" oninput="S.modal.draft.lbs=this.value"></div></div>
     <div id="lineErr" class="err" style="display:none"></div>
     <button class="btn primary big" onclick="saveLine()">Save</button>
     ${m.lineId?`<button class="btn danger" onclick="deleteLine()">Remove from skid</button>`:''}
     <button class="btn" onclick="closeModal()">Cancel</button>`);
 }
-function suggHtml(list){ return list.map((it,i)=>`<button class="sugg" onclick="pickProd(${S.lib.indexOf(it)})">${h(it.id||'')} <span class="muted">${h(it.name||'')}</span></button>`).join(''); }
-function prodInput(v){ S.modal.draft.product=v; S.modal.picked=false; const q=v.trim().toLowerCase();
-  const list = q.length>=2 ? S.lib.filter(it=>String(it.id||'').toLowerCase().includes(q)||String(it.name||'').toLowerCase().includes(q)).slice(0,6) : [];
-  $('sugg').innerHTML = suggHtml(list); }
-function pickProd(i){ const it=S.lib[i]; if(!it) return; const v=((it.id?it.id+' ':'')+(it.name||'')).trim(); S.modal.draft.product=v; S.modal.picked=true; $('fProd').value=v; $('sugg').innerHTML=''; $('fCs').focus(); }
-
+function libNoteText(){ const d=S.modal.draft, job=String(d.job||'').trim();
+  if(!job) return 'Type the code and the description fills in from the product library.';
+  if(libById(job)) return '✓ Found in the product library.';
+  return d.product.trim() ? 'New code — it will be added to the product library when you save.' : 'Not in the library yet — type the description.'; }
+function suggHtml(list, kind){ return list.map(it=>`<button class="sugg" onclick="pickProd(${S.lib.indexOf(it)})">${h(it.id||'')} <span class="muted">${h(libName(it))}</span></button>`).join(''); }
+function refreshLineHints(){ const d=S.modal.draft; $('libNote').textContent=libNoteText(); }
+function jobInput(v){ const d=S.modal.draft; d.job=v; S.modal.picked=false;
+  const hit=libById(v);
+  if(hit && (d.autoFilled || !d.product.trim())){ d.product=libName(hit); d.autoFilled=true; $('fProd').value=d.product; }
+  else if(!hit && d.autoFilled){ d.product=''; d.autoFilled=false; $('fProd').value=''; }
+  $('jobSugg').innerHTML = hit ? '' : suggHtml(searchLib(v,true),'job'); $('sugg').innerHTML=''; refreshLineHints(); }
+function prodInput(v){ const d=S.modal.draft; d.product=v; d.autoFilled=false; S.modal.picked=false;
+  $('sugg').innerHTML = suggHtml(searchLib(v,false),'prod'); $('jobSugg').innerHTML=''; refreshLineHints(); }
+function pickProd(i){ const it=S.lib[i]; if(!it) return; const d=S.modal.draft;
+  d.product=libName(it); d.autoFilled=true; if(it.id) d.job=String(it.id).trim(); S.modal.picked=true;
+  $('fProd').value=d.product; $('fJob').value=d.job; $('sugg').innerHTML=''; $('jobSugg').innerHTML=''; refreshLineHints(); $('fCs').focus(); }
+/* Adds a new code to the CI Tracker product library. Only ever ADDS: existing products are never changed or removed. */
+async function addToLibrary(id, name){
+  id=String(id||'').trim(); name=String(name||'').trim(); if(!id||!name) return false;
+  const ref=db.collection('tracker').doc('productLibrary'); let added=false;
+  try{
+    await db.runTransaction(async t=>{
+      const snap=await t.get(ref); let lib=[];
+      if(snap.exists && snap.data().data){ lib=JSON.parse(snap.data().data); if(!Array.isArray(lib)) throw new Error('library format not recognised'); }
+      else if(snap.exists && snap.data() && Object.keys(snap.data()).length) throw new Error('library format not recognised');
+      if(lib.some(it=>String(it.id||'').trim()===id)){ added=false; return; }
+      lib.push({id, name, category:'', targetPLH:null}); added=true;
+      t.set(ref, {data: JSON.stringify(lib), updatedAt: Date.now()});
+    });
+  }catch(e){ console.error('add to library failed', e); toast('Saved the skid, but could not add the product to the library'); return false; }
+  return added;
+}
 function checkModal(){
   const sk=curSkid(), m=S.modal, lines=sk.lines||[], allTicked = lines.every(l=>m.ticks[l.id]);
   const names = checkerNames();
@@ -1643,7 +1674,7 @@ async function setType(type){ const sk=curSkid(); if(!sk||sk.type===type) return
   await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status==='sent') return false; s.type=type; }); }
 function openLine(lineId){
   const sk=curSkid(); const l = lineId ? (sk.lines||[]).find(x=>x.id===lineId) : null;
-  openModal('line', {lineId, draft: l ? {...l} : {id:uid(), job:'', product:'', cases:'', lbs:''}, picked: !!l});
+  openModal('line', {lineId, draft: l ? {...l, autoFilled:false} : {id:uid(), job:'', product:'', cases:'', lbs:'', autoFilled:false}, picked: !!l});
 }
 async function saveLine(){
   const d=S.modal.draft, err=$('lineErr');
@@ -1651,10 +1682,12 @@ async function saveLine(){
   const bad = !d.job ? 'Enter the job #' : !d.product ? 'Enter the product' : !(num(d.cases)>0) ? 'Enter the number of cases' : (String(d.lbs).trim()!=='' && !(num(d.lbs)>=0)) ? 'Lbs must be a number' : '';
   if(bad){ err.textContent=bad; err.style.display='block'; return; }
   d.cases = String(Math.round(num(d.cases))); d.lbs = lbsFmt(d.lbs);
-  const sk=curSkid(), lineId=S.modal.lineId; S.modal=null;
-  await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status==='sent') return false; s.lines=s.lines||[];
-    const i=s.lines.findIndex(x=>x.id===d.id); if(i>=0) s.lines[i]={...d}; else s.lines.push({...d}); });
+  const sk=curSkid(), lineId=S.modal.lineId; S.modal=null; const isNew=!libById(d.job);
+  const line={id:d.id, job:d.job, product:d.product, cases:d.cases, lbs:d.lbs};
+  const ok = await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status==='sent') return false; s.lines=s.lines||[];
+    const i=s.lines.findIndex(x=>x.id===line.id); if(i>=0) s.lines[i]=line; else s.lines.push(line); });
   render();
+  if(ok!==false && isNew && await addToLibrary(d.job, d.product)) toast(`Added ${d.job} to the product library`);
 }
 async function deleteLine(){ const id=S.modal.draft.id, sk=curSkid(); if(!confirm('Remove this job from the skid?')) return; S.modal=null;
   await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status==='sent') return false; s.lines=(s.lines||[]).filter(x=>x.id!==id); }); render(); }

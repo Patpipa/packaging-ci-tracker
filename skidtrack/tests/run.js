@@ -14,14 +14,28 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.click('button:has-text("New mixed skid")'); await page.click('.typebtn.refr'); await page.waitForTimeout(200);
   ok(await page.isVisible('text=Skid 1 of 1'),'skid 1 created');
   // validation
-  await page.click('button:has-text("Add job / product")'); await page.click('.sheet >> text=Save'); ok(await page.isVisible('text=Enter the job #'),'validation shows');
-  await page.fill('#fJob','48213'); await page.fill('#fProd','6036'); await page.waitForTimeout(80); console.log('lib',await page.evaluate(()=>[S.lib.length, document.getElementById('sugg')&&document.getElementById('sugg').innerHTML.length, S.modal&&S.modal.draft.product]));
+  await page.click('button:has-text("Add job / product")'); await page.click('.sheet >> button:text-is("Save")'); ok(await page.isVisible('text=Enter the job #'),'validation shows');
+  await page.fill('#fJob','48213'); await page.fill('#fProd','6036'); await page.waitForTimeout(250); console.log('lib',await page.evaluate(()=>[S.lib.length, document.getElementById('sugg')&&document.getElementById('sugg').innerHTML.length, S.modal&&S.modal.draft.product]));
   ok(await page.isVisible('.sugg'),'product suggestion shows'); await page.click('.sugg'); 
-  ok((await page.inputValue('#fProd'))==='603630 Earls Sirloin 6oz','suggestion fills product');
-  await page.fill('#fCs','12'); await page.fill('#fLb','240'); await page.click('.sheet >> text=Save'); await page.waitForTimeout(150);
-  const add=async(j,p,c,l)=>{ await page.click('button:has-text("Add job / product")'); await page.fill('#fJob',j); await page.fill('#fProd',p); await page.fill('#fCs',c); await page.fill('#fLb',l); await page.click('.sheet >> text=Save'); await page.waitForTimeout(150); };
+  ok((await page.inputValue('#fProd'))==='Earls Sirloin 6oz' && (await page.inputValue('#fJob'))==='603630','picking a product fills description and code');
+  await page.fill('#fJob',''); await page.fill('#fProd',''); await page.type('#fJob','604411'); await page.waitForTimeout(50);
+  ok((await page.inputValue('#fProd'))==='Chicken Fajita Strips','typing an exact code fills the description automatically');
+  ok(await page.isVisible('text=Found in the product library'),'found note shows');
+  await page.fill('#fJob',''); await page.type('#fJob','48213'); await page.waitForTimeout(50);
+  ok((await page.inputValue('#fProd'))==='','auto-filled description clears when code no longer matches');
+  await page.fill('#fProd','Earls Sirloin 6oz');
+  await page.fill('#fCs','12'); await page.fill('#fLb','240'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(150);
+  const add=async(j,p,c,l)=>{ await page.click('button:has-text("Add job / product")'); await page.fill('#fJob',j); await page.fill('#fProd',p); await page.fill('#fCs',c); await page.fill('#fLb',l); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(350); };
   await add('48217','Chicken Fajita Strips','8','160'); await add('48220','Pork Loin Cutlets 4 oz','6','90.25');
-  ok(await page.isVisible('text=3 jobs · 26 cs · 490.3 lb'),'totals on skid view');
+  const okTot=await page.isVisible('text=3 jobs · 26 cs · 490.3 lb'); if(!okTot) console.log('DEBUG', JSON.stringify(await page.evaluate(()=>curSkid().lines)), await page.evaluate(()=>!!S.modal&&S.modal.type)); ok(okTot,'totals on skid view');
+  const lib=await page.evaluate(()=>JSON.parse(window.__fbstore.productLibrary.data));
+  console.log(JSON.stringify(lib));
+  ok(lib.length===5 && lib[0].id==='603630' && lib[0].name==='Earls Sirloin 6oz' && lib[1].name==='Chicken Fajita Strips','existing library products untouched');
+  ok(lib.some(x=>x.id==='48213'&&x.name==='Earls Sirloin 6oz') && lib.some(x=>x.id==='48217') && lib.some(x=>x.id==='48220'),'new codes added to library');
+  await add('48217','Different name typed','1','1'); 
+  const lib2=await page.evaluate(()=>JSON.parse(window.__fbstore.productLibrary.data));
+  ok(lib2.length===5 && lib2.find(x=>x.id==='48217').name==='Chicken Fajita Strips','existing code never overwritten');
+  await page.evaluate(async()=>{ await mutate(day=>{ const s=day.skids[0]; s.lines.pop(); }); });
   await page.screenshot({path:out+'/2-skid-open.png',fullPage:true});
   // final check
   await page.click('text=Final check & lock'); ok(await page.isDisabled('#lockBtn'),'lock disabled before ticks');
@@ -41,7 +55,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   // unlock + edit
   await page.click('text=Unlock to edit'); await page.waitForTimeout(200);
   ok(await page.isVisible('text=EDITING · v2'),'editing status');
-  await page.click('[aria-label="Edit line 1"]'); await page.fill('#fCs','14'); await page.click('.sheet >> text=Save'); await page.waitForTimeout(150);
+  await page.click('[aria-label="Edit line 1"]'); await page.fill('#fCs','14'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(150);
   await add('48240','Pork Back Ribs','6','120');
   await page.click('text=Final check & lock'); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(300);
   ok(await page.isVisible('text=SENT & LOCKED · v2 · UPDATED'),'locked v2 updated');
@@ -79,8 +93,10 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.click('button:has-text("Print")'); await page.waitForTimeout(500);
   ok(await page.evaluate(()=>window.__printed)===1,'print prepares 1 page image');
   await page.emulateMedia({media:'print'}); await page.pdf({path:out+'/printed.pdf',format:'A4'}); await page.emulateMedia({media:'screen'});
-  // phone width
+  // phone width: banner must fit
   await page.setViewportSize({width:390,height:844}); await page.screenshot({path:out+'/6-phone.png',fullPage:true});
+  const fit=await page.evaluate(()=>{ const b=document.querySelector('.banner'); return b.scrollWidth<=b.clientWidth+1; }); ok(fit,'banner text fits on phone');
+  await page.setViewportSize({width:320,height:640}); ok(await page.evaluate(()=>{ const b=document.querySelector('.banner'); return b.scrollWidth<=b.clientWidth+1; }),'banner fits on small phone');
   ok(errs.length===0,'no page errors '+errs.join(' | '));
   console.log(fails.length?'FAILED '+fails.length:'ALL PASS'); await b.close(); process.exit(fails.length?1:0);
 })();
