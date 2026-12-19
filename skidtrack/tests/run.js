@@ -1,0 +1,86 @@
+const { chromium } = require('playwright'); const fs=require('fs');
+const out=require('os').tmpdir()+'/skidtrack-test'; fs.mkdirSync(out,{recursive:true});
+const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} else console.log('✓',m); };
+(async()=>{
+  const b=await chromium.launch({executablePath: process.env.CHROME || undefined});
+  const ctx=await b.newContext({viewport:{width:820,height:1180}, deviceScaleFactor:1});
+  const page=await ctx.newPage(); const errs=[]; page.on('pageerror',e=>errs.push(e.message)); page.on('console',m=>{ if(m.type()==='error') errs.push(m.text()); });
+  page.on('dialog', d=>d.accept());
+  await page.route('**/*', r=>{ const u=r.request().url(); if(u.includes('firebase-app-compat')) return r.fulfill({body:fs.readFileSync(__dirname+'/fakefb.js','utf8'),contentType:'application/javascript'}); if(u.startsWith('file:')) return r.continue(); return r.fulfill({body:'',contentType:'application/javascript'}); });
+  await page.goto('file://'+__dirname+'/../index.html'); await page.waitForTimeout(300);
+  ok(await page.isVisible('#nameInp'),'asks for name first time');
+  await page.fill('#nameInp','Walter'); await page.click('text=Save'); await page.waitForTimeout(100);
+  await page.screenshot({path:out+'/1-home-empty.png'});
+  await page.click('button:has-text("New mixed skid")'); await page.click('.typebtn.refr'); await page.waitForTimeout(200);
+  ok(await page.isVisible('text=Skid 1 of 1'),'skid 1 created');
+  // validation
+  await page.click('button:has-text("Add job / product")'); await page.click('.sheet >> text=Save'); ok(await page.isVisible('text=Enter the job #'),'validation shows');
+  await page.fill('#fJob','48213'); await page.fill('#fProd','6036'); await page.waitForTimeout(80); console.log('lib',await page.evaluate(()=>[S.lib.length, document.getElementById('sugg')&&document.getElementById('sugg').innerHTML.length, S.modal&&S.modal.draft.product]));
+  ok(await page.isVisible('.sugg'),'product suggestion shows'); await page.click('.sugg'); 
+  ok((await page.inputValue('#fProd'))==='603630 Earls Sirloin 6oz','suggestion fills product');
+  await page.fill('#fCs','12'); await page.fill('#fLb','240'); await page.click('.sheet >> text=Save'); await page.waitForTimeout(150);
+  const add=async(j,p,c,l)=>{ await page.click('button:has-text("Add job / product")'); await page.fill('#fJob',j); await page.fill('#fProd',p); await page.fill('#fCs',c); await page.fill('#fLb',l); await page.click('.sheet >> text=Save'); await page.waitForTimeout(150); };
+  await add('48217','Chicken Fajita Strips','8','160'); await add('48220','Pork Loin Cutlets 4 oz','6','90.25');
+  ok(await page.isVisible('text=3 jobs · 26 cs · 490.3 lb'),'totals on skid view');
+  await page.screenshot({path:out+'/2-skid-open.png',fullPage:true});
+  // final check
+  await page.click('text=Final check & lock'); ok(await page.isDisabled('#lockBtn'),'lock disabled before ticks');
+  await page.click('.tick >> nth=0'); await page.click('.tick >> nth=1'); ok(await page.isDisabled('#lockBtn'),'still disabled with one unticked');
+  await page.click('.tick >> nth=2'); await page.fill('#byInp','');  await page.fill('#byInp','Walter'); ok(!(await page.isDisabled('#lockBtn')),'enabled after all ticked + name');
+  await page.screenshot({path:out+'/3-check.png'});
+  await page.click('#lockBtn'); await page.waitForTimeout(300);
+  ok(await page.isVisible('text=SENT & LOCKED · v1'),'locked v1');
+  ok(!(await page.isVisible('button:has-text("Add job / product")')),'no adding while locked');
+  const fn=await page.evaluate(()=>fileName(curSkid())); const today=await page.evaluate(()=>todayStr());
+  ok(fn===`${today} Mixed Skid 1 of 1 REFRIGERATED.pdf`,'file name: '+fn);
+  await page.screenshot({path:out+'/4-skid-locked.png',fullPage:true});
+  // PDF + sheet image
+  const saveSheet=async(name)=>{ const r=await page.evaluate(async()=>{ const p=getPdf(curSkid()); const buf=new Uint8Array(await p.blob.arrayBuffer()); let s=''; for(let i=0;i<buf.length;i++) s+=String.fromCharCode(buf[i]); return {pdf:btoa(s), imgs:p.pages.map(c=>c.toDataURL('image/png').split(',')[1])}; });
+    fs.writeFileSync(out+'/'+name+'.pdf',Buffer.from(r.pdf,'base64')); r.imgs.forEach((im,i)=>fs.writeFileSync(out+`/${name}-p${i+1}.png`,Buffer.from(im,'base64'))); return r.imgs.length; };
+  ok(await saveSheet('sheet-v1')===1,'one page for 3 lines');
+  // unlock + edit
+  await page.click('text=Unlock to edit'); await page.waitForTimeout(200);
+  ok(await page.isVisible('text=EDITING · v2'),'editing status');
+  await page.click('[aria-label="Edit line 1"]'); await page.fill('#fCs','14'); await page.click('.sheet >> text=Save'); await page.waitForTimeout(150);
+  await add('48240','Pork Back Ribs','6','120');
+  await page.click('text=Final check & lock'); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(300);
+  ok(await page.isVisible('text=SENT & LOCKED · v2 · UPDATED'),'locked v2 updated');
+  const hist=await page.evaluate(()=>curSkid().history.map(h=>h.action+' | '+h.detail));
+  console.log(hist.join('\n'));
+  ok(hist[0].includes('v2') && hist[0].includes('Added 48240') && hist[0].includes('12→14 cs'),'history shows exact changes');
+  ok(await page.evaluate(()=>fileName(curSkid())).then(f=>f.endsWith('REFRIGERATED UPDATED v2.pdf')),'updated file name');
+  await saveSheet('sheet-v2');
+  // unlock and relock with no changes
+  await page.click('text=Unlock to edit'); await page.waitForTimeout(100); await page.click('text=Final check & lock'); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(200);
+  ok(await page.evaluate(()=>curSkid().version)===2,'no-change relock keeps v2');
+  // second skid frozen with many lines
+  await page.click('text=‹ Skids'); await page.click('button:has-text("New mixed skid")'); await page.click('.typebtn.frozen'); await page.waitForTimeout(200);
+  ok(await page.isVisible('text=Skid 2 of 2'),'skid 2 of 2');
+  await page.evaluate(async()=>{ await mutate(day=>{ const s=day.skids.find(x=>x.num===2); for(let i=0;i<26;i++) s.lines.push({id:'x'+i,job:String(49000+i),product:'Very long product description number '+i+' Beef Top Sirloin Slices Marinated Extra Long Name',cases:String(i+1),lbs:String((i+1)*20)}); }); });
+  await page.waitForTimeout(200);
+  await page.click('text=Final check & lock'); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(300);
+  const pages=await saveSheet('sheet-frozen-long'); ok(pages>=2,'long skid spans '+pages+' pages');
+  // home stale warning
+  await page.click('text=‹ Skids'); await page.waitForTimeout(100);
+  ok(await page.isVisible('text=Sheet says "of 1"'),'stale total warning on skid 1');
+  await page.click('[aria-label="Fewer skids"]'); await page.waitForTimeout(150);
+  ok(await page.evaluate(()=>dayTotal(S.day))===2,'cannot go below skid count');
+  await page.click('[aria-label="More skids"]'); await page.waitForTimeout(150);
+  ok(await page.isVisible('text=Skid 1 of 3'),'total raised to 3');
+  await page.screenshot({path:out+'/5-home.png',fullPage:true});
+  // delete rule: new skid 3, delete it; can't delete sent
+  await page.click('button:has-text("New mixed skid")'); await page.click('.typebtn.refr'); await page.waitForTimeout(200);
+  ok(await page.isVisible('text=Delete this skid'),'delete offered for unsent newest skid');
+  await page.click('text=Delete this skid'); await page.waitForTimeout(200);
+  ok(await page.evaluate(()=>S.day.skids.length)===2,'skid deleted');
+  // print path builds images
+  await page.click('.skidcard >> nth=0'); await page.waitForTimeout(150); console.log((await page.innerText('#app')).slice(0,400));
+  await page.evaluate(()=>{ window.print=()=>{ window.__printed=document.querySelectorAll('#printArea img').length; }; });
+  await page.click('button:has-text("Print")'); await page.waitForTimeout(500);
+  ok(await page.evaluate(()=>window.__printed)===1,'print prepares 1 page image');
+  await page.emulateMedia({media:'print'}); await page.pdf({path:out+'/printed.pdf',format:'A4'}); await page.emulateMedia({media:'screen'});
+  // phone width
+  await page.setViewportSize({width:390,height:844}); await page.screenshot({path:out+'/6-phone.png',fullPage:true});
+  ok(errs.length===0,'no page errors '+errs.join(' | '));
+  console.log(fails.length?'FAILED '+fails.length:'ALL PASS'); await b.close(); process.exit(fails.length?1:0);
+})();
