@@ -1376,7 +1376,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v1.7';
+const APP_VERSION = 'v1.8';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1447,7 +1447,7 @@ function start(){
   firebase.auth().onAuthStateChanged(u=>{
     S.user = u;
     if(!u){ render(); return; }
-    if(!getName()) S.modal = {type:'name', first:true};
+    if(!getName()) S.modal = {type:'name', first:true}; else if(!tourSeen()) setTimeout(()=>openTour(true), 400);
     db.collection('tracker').doc('productLibrary').onSnapshot(snap=>{
       try{ S.lib = (snap.exists && snap.data().data) ? JSON.parse(snap.data().data) : []; }catch(e){ S.lib=[]; }
     }, ()=>{});
@@ -1474,6 +1474,25 @@ async function attemptLogin(){
   try{ await firebase.auth().signInWithEmailAndPassword(em,pw); S.loginError=''; }
   catch(e){ S.loginError = 'Sign in failed — check your email and password'; render(); }
 }
+
+/* ---------- walkthrough tour (tour.html: same page in-app and as a shareable link) ---------- */
+const TOUR_KEY='skid_tour_seen_v1';
+function tourSeen(){ try{ return localStorage.getItem(TOUR_KEY)==='1'; }catch(e){ return true; } }
+async function openTour(auto){
+  if($('tourOverlay')) return;
+  try{ const r=await fetch('tour.html',{method:'HEAD',cache:'no-store'}); if(!r.ok) throw 0; }catch(e){ if(!auto) toast('Tour unavailable — check your connection'); return; }
+  S.modal=null; render();
+  const ov=document.createElement('div'); ov.id='tourOverlay';
+  ov.style.cssText='position:fixed;inset:0;z-index:100;background:#111827';
+  ov.innerHTML='<iframe src="tour.html?app=1" title="SkidTrack tour" style="border:0;width:100%;height:100%;display:block;background:#111827"></iframe>';
+  document.body.appendChild(ov); document.body.style.overflow='hidden';
+}
+function closeTour(){ const ov=$('tourOverlay'); if(ov) ov.remove(); document.body.style.overflow=''; try{ localStorage.setItem(TOUR_KEY,'1'); }catch(e){} }
+window.addEventListener('message', e=>{ if(e.origin!==location.origin) return; if(e.data && e.data.type==='skid-tour-done') closeTour(); });
+function tourLink(){ return new URL('tour.html', location.href).href; }
+async function shareTour(){ const link=tourLink();
+  if(navigator.share){ try{ await navigator.share({title:'How SkidTrack works', url:link}); return; }catch(e){ if(e&&e.name==='AbortError') return; } }
+  try{ await navigator.clipboard.writeText(link); toast('Tour link copied'); }catch(e){ prompt('Copy this link:', link); } }
 
 /* ---------- storage memory: which job # is usually frozen / refrigerated (SkidTrack's own list) ---------- */
 function usualType(job){ const r=S.storage[String(job||'').trim()]; return r ? r.type : null; }
@@ -1608,6 +1627,8 @@ function modalView(){
       <button class="btn primary big" onclick="saveName()">Save</button>`);
   if(m.type==='settings') return sheet(`<h2>Settings</h2>
       <div class="row between"><span>Name on this device: <b>${h(getName()||'—')}</b></span><button class="btn small-btn" onclick="openModal('name')">Change</button></div>
+      <button class="btn" onclick="openTour(false)">How it works (replay tour)</button>
+      <button class="btn" onclick="shareTour()">Share the tour link</button>
       <div class="muted small">SkidTrack ${APP_VERSION} · signed in as ${h(S.user&&S.user.email||'')}</div>
       <button class="btn" onclick="signOut()">Sign out</button><button class="btn" onclick="closeModal()">Close</button>`);
   return '';
@@ -1695,7 +1716,7 @@ function setDate(ds){ if(!ds) return; S.date=ds; S.view='home'; watchDay(); }
 function changeDate(n){ setDate(addDays(S.date,n)); }
 function goHome(){ S.view='home'; S.skidId=null; render(); }
 function openSkid(id){ S.skidId=id; S.view='skid'; render(); window.scrollTo(0,0); }
-function saveName(){ const v=$('nameInp').value.trim(); if(!v){ toast('Type your name'); return; } setName(v); S.modal=null; render(); }
+function saveName(){ const v=$('nameInp').value.trim(); if(!v){ toast('Type your name'); return; } const first=S.modal&&S.modal.first; setName(v); S.modal=null; render(); if(first && !tourSeen()) openTour(true); }
 async function signOut(){ if(!confirm('Sign out of SkidTrack on this device?')) return; await firebase.auth().signOut(); location.reload(); }
 
 async function newSkid(type){

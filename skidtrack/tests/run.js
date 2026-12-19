@@ -6,10 +6,19 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   const ctx=await b.newContext({viewport:{width:820,height:1180}, deviceScaleFactor:1});
   const page=await ctx.newPage(); const errs=[]; page.on('pageerror',e=>errs.push(e.message)); page.on('console',m=>{ if(m.type()==='error') errs.push(m.text()); });
   page.on('dialog', d=>d.accept());
-  await page.route('**/*', r=>{ const u=r.request().url(); if(u.includes('firebase-app-compat')) return r.fulfill({body:fs.readFileSync(__dirname+'/fakefb.js','utf8'),contentType:'application/javascript'}); if(u.startsWith('file:')) return r.continue(); return r.fulfill({body:'',contentType:'application/javascript'}); });
-  await page.goto('file://'+__dirname+'/../index.html'); await page.waitForTimeout(300);
+  const root=require('path').resolve(__dirname, process.env.SKID_ROOT||'..');
+  const srv=require('http').createServer((q,res)=>{ const p=require('path').join(root, decodeURIComponent(q.url.split('?')[0])); if(!p.startsWith(root)||!fs.existsSync(p)||fs.statSync(p).isDirectory()){ res.statusCode=404; return res.end(); } res.setHeader('Content-Type', p.endsWith('.html')?'text/html':'application/octet-stream'); res.end(q.method==='HEAD'?undefined:fs.readFileSync(p)); });
+  await new Promise(r=>srv.listen(0,'127.0.0.1',r)); const base='http://127.0.0.1:'+srv.address().port;
+  await page.route('**/*', r=>{ const u=r.request().url(); if(u.includes('firebase-app-compat')) return r.fulfill({body:fs.readFileSync(__dirname+'/fakefb.js','utf8'),contentType:'application/javascript'}); if(u.startsWith(base)) return r.continue(); return r.fulfill({body:'',contentType:'application/javascript'}); });
+  await page.goto(base+'/index.html'); await page.waitForTimeout(300);
   ok(await page.isVisible('#nameInp'),'asks for name first time');
-  await page.fill('#nameInp','Walter'); await page.click('text=Save'); await page.waitForTimeout(100);
+  await page.fill('#nameInp','Walter'); await page.click('text=Save'); await page.waitForTimeout(600);
+  ok(await page.isVisible('#tourOverlay'),'tour opens first time');
+  const fr=page.frameLocator('#tourOverlay iframe');
+  for(let k=0;k<5;k++){ await fr.locator('#next').click(); await page.waitForTimeout(80); }
+  ok((await fr.locator('#next').innerText()).includes('Start using'),'tour reaches last card');
+  await fr.locator('#next').click(); await page.waitForTimeout(200);
+  ok(!(await page.isVisible('#tourOverlay')) && await page.evaluate(()=>localStorage.getItem('skid_tour_seen_v1'))==='1','tour closes and is remembered');
   await page.screenshot({path:out+'/1-home-empty.png'});
   await page.click('.newtile'); await page.click('.typebtn.refr'); await page.waitForTimeout(200);
   ok(await page.evaluate(()=>S.view==='skid'&&curSkid().num===1),'skid 1 created');
@@ -116,5 +125,5 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   const fit=await page.evaluate(()=>{ const b=document.querySelector('.banner'); return b.scrollWidth<=b.clientWidth+1; }); ok(fit,'banner text fits on phone');
   await page.setViewportSize({width:320,height:640}); ok(await page.evaluate(()=>{ const b=document.querySelector('.banner'); return b.scrollWidth<=b.clientWidth+1; }),'banner fits on small phone');
   ok(errs.length===0,'no page errors '+errs.join(' | '));
-  console.log(fails.length?'FAILED '+fails.length:'ALL PASS'); await b.close(); process.exit(fails.length?1:0);
+  console.log(fails.length?'FAILED '+fails.length:'ALL PASS'); srv.close(); await b.close(); process.exit(fails.length?1:0);
 })();
