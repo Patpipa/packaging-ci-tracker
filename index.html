@@ -241,7 +241,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.136 - 2026-12-18 (Command: "Crew Command Center" line removed; box says "Nobody on the floor right now" when everyone has gone home)';
+const APP_VERSION = 'v205.137 - 2026-12-18 (Command: ⇥ Next product on running Variovac tiles — finishes the run, starts the next with the same crew, opens the job picker; lbs/cases later in History)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -4451,11 +4451,16 @@ function ccMachinesHTML(){
     tiles.push(`<div onclick="goToLiveMachine('${m}')" style="cursor:pointer;background:var(--panel);border:1px solid var(--line);border-top:4px solid ${s.col};border-radius:10px;padding:9px 10px;">
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;"><b style="font-family:'Oswald',sans-serif;font-size:16px;letter-spacing:.03em;">${escapeHtml(lab)}</b><span style="font-size:11.5px;font-weight:800;color:${s.col};text-align:right;">${escapeHtml(s.st)}</span></div>
       ${s.id ? `<div style="font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:800;font-size:16px;color:var(--amber);letter-spacing:.5px;">${escapeHtml(s.id)}</div>` : ''}
-      <div class="cb-mut" style="font-size:12px;margin-top:2px;">${s.n} crew${s.trn?` · ${s.trn} 🎓`:''}</div></div>`); });
+      <div class="cb-mut" style="font-size:12px;margin-top:2px;">${s.n} crew${s.trn?` · ${s.trn} 🎓`:''}${MACHINES.includes(m) && Store.liveRuns[m] && Store.liveRuns[m].status==='RUNNING' ? ` · ${fmtShort(lineSinceMin(m))}` : ''}</div>
+      ${MACHINES.includes(m) && Store.liveRuns[m] && Store.liveRuns[m].status==='RUNNING' ? `<button type="button" onclick="event.stopPropagation();ccNextProduct('${m}')" style="margin-top:8px;width:100%;border:none;border-radius:8px;padding:9px 4px;background:var(--amber);color:#1a1a1a;font-family:'Oswald',sans-serif;font-size:14px;letter-spacing:.04em;text-transform:uppercase;cursor:pointer;">⇥ Next product</button>` : ''}</div>`); });
   if(d.marelStart && !d.marelEnd) tiles.push(`<div onclick="goToLiveMachine('MAREL')" style="cursor:pointer;background:var(--panel);border:1px solid var(--line);border-top:4px solid var(--run);border-radius:10px;padding:9px 10px;"><div style="display:flex;justify-content:space-between;"><b style="font-family:'Oswald',sans-serif;font-size:16px;">Marel</b><span style="font-size:11.5px;font-weight:800;color:var(--run);">cutting</span></div><div class="cb-mut" style="font-size:12px;margin-top:2px;">since ${fmtTime12(d.marelStart)}</div></div>`);
   else idle.push({m:'MAREL', lab:'Marel'});
   const idleRow = idle.length ? `<div onclick="ccIdleOpen=!ccIdleOpen;render()" style="cursor:pointer;border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-top:6px;display:flex;justify-content:space-between;gap:8px;"><span class="cb-mut" style="font-size:12.5px;">Idle: ${escapeHtml(idle.map(x=>x.lab).join(' · '))}</span><span class="cb-mut">${ccIdleOpen?'▲':'▼'}</span></div>${ccIdleOpen ? `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:6px;">${idle.map(x=>`<button type="button" class="cb-btn" style="padding:10px 6px;" onclick="goToLiveMachine('${x.m}')">${escapeHtml(x.lab)} · <span style="color:var(--run);">${x.m==='MAREL'?'open':'start'} ›</span></button>`).join('')}</div>` : ''}` : '';
   return `<div class="cb-lbl" style="margin:2px 0 6px;">MACHINES · tap to open</div>${tiles.length ? `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;">${tiles.join('')}</div>` : ''}${idleRow}`; }
+async function ccNextProduct(m){ // v205.137: finish the current run and start the next on the same line, same crew — lbs / cases added later in History
+  const l = Store.liveRuns[m]; if(!l || l.status!=='RUNNING'){ toast(`${m} isn't running`); return; }
+  const p = splitProd(l.product); if(!confirm(`Finish ${p.id || l.product || 'this run'} on ${m} now and start the next product?\n\nSame crew carries on. Lbs and cases can be added later in History.`)) return;
+  await switchProduct(m); if(Store.liveRuns[m] && Store.liveRuns[m].status==='RUNNING') openProductPicker('active', m); }
 function ccPill(t, kind){ const c = {run:['rgba(63,174,106,.18)','#5fd08e'], warn:['rgba(240,168,48,.18)','#f0c75a'], bad:['rgba(227,93,93,.18)','#ff8a8a'], blue:['rgba(107,140,255,.18)','#9fb4ff'], purple:['rgba(138,92,196,.2)','#c3a6f0'], grey:['rgba(150,160,170,.15)','#aab3bb']}[kind] || ['rgba(150,160,170,.15)','#aab3bb'];
   return `<span style="display:inline-block;background:${c[0]};color:${c[1]};border-radius:6px;padding:2px 6px;font-size:10.5px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(t)}</span>`; }
 function ccCrewTableHTML(){
