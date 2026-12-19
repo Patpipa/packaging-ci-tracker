@@ -65,11 +65,15 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   ok(await page.isVisible('.whbox >> text=No bay yet'),'warehouse panel shows no bay');
   await page.click('button:has-text("Set location / bay")'); await page.fill('#bayInp','Cooler 2 B4'); await page.click('button:has-text("Save location")'); await page.waitForTimeout(300);
   ok(await page.isVisible('.whloc >> text=Cooler 2 B4'),'location saved and shown');
+  await page.click('button:has-text("Move / change bay")'); await page.fill('#bayInp','Cooler 2 B6'); await page.click('button:has-text("Save location")'); await page.waitForTimeout(300);
+  ok(await page.isVisible('.whmoved >> text=from Cooler 2 B4') && await page.isVisible('.whbox >> text=Put away'),'move shows time stamp and old bay, put-away time kept');
+  await page.screenshot({path:out+'/9-moved.png'});
+  await page.click('button:has-text("Move / change bay")'); await page.fill('#bayInp','Cooler 2 B4'); await page.click('button:has-text("Save location")'); await page.waitForTimeout(300);
   await page.click('button:has-text("Mark picked")'); await page.waitForTimeout(250);
   ok(await page.isVisible('text=WAREHOUSE LOCATION · PICKED'),'marked picked');
   await page.click('button:has-text("Undo picked")'); await page.waitForTimeout(250);
   ok(await page.isVisible('button:has-text("Mark picked")'),'picked undone');
-  ok(await page.evaluate(()=>curSkid().history.slice(0,3).map(h=>h.action).join('|'))==='Picked undone|Marked picked|Put away','location history recorded');
+  ok(await page.evaluate(()=>curSkid().history.slice(0,5).map(h=>h.action).join('|'))==='Picked undone|Marked picked|Moved|Moved|Put away','location history recorded');
   // unlock + edit
   await page.click('text=Unlock to edit'); await page.waitForTimeout(200);
   ok(await page.isVisible('text=EDITING · v2'),'editing status');

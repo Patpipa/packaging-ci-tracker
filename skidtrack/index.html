@@ -101,6 +101,7 @@ h2{margin:0 0 8px;font-size:18px}
 .tstat.teal{background:#ccfbf1;color:#134e4a}
 .whbox{background:#f0fdfa;border:2px solid #0f766e;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
 .whbox.picked{background:#f9fafb;border-color:#9ca3af}
+.whmoved{font-size:14px;font-weight:800;color:#78350f;background:#fef3c7;border-radius:8px;padding:6px 9px}
 .whlbl{font-size:12px;font-weight:800;letter-spacing:1px;color:#0f766e}
 .whloc{font-size:28px;font-weight:900;color:#134e4a;line-height:1.15}.whnone{font-size:18px;font-weight:800;color:#6b7280}
 .btn.wh{background:#0f766e;border-color:#0f766e;color:#fff;font-weight:800}.btn.whline{border:2px solid #0f766e;color:#134e4a;font-weight:800}
@@ -1392,7 +1393,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v2.1';
+const APP_VERSION = 'v2.2';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1591,6 +1592,7 @@ function tileStatus(sk){
   return `<span class="tstat green">Sent ${clock(sk.sentAt)}</span>`;
 }
 function typeBadge(type){ return type==='FROZEN' ? `<span class="tbadge fz">FROZEN</span>` : `<span class="tbadge rf">REFRIGERATED</span>`; }
+function pin(n){ return PIN.replace('width="14" height="14"',`width="${n}" height="${n}"`); }
 const PIN='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>';
 const SEARCH_ICON='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4b5563" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>';
 function homeView(){
@@ -1669,8 +1671,10 @@ function whPanel(sk){
     <button class="btn wh big" onclick="openLoc()">Set location / bay</button></div>`;
   const who = sk.loc.by && sk.loc.by!=='—' ? ' by '+h(sk.loc.by) : '';
   return `<div class="whbox ${sk.picked?'picked':''}"><div class="whlbl">WAREHOUSE LOCATION${sk.picked?' · PICKED':''}</div>
-    <div class="whloc">${PIN.replace(/14/g,'24')} ${h(locText(sk.loc))}</div>
-    <div class="muted small">${sk.picked?`Picked ${stamp(sk.picked.at)}${sk.picked.by&&sk.picked.by!=='—'?' by '+h(sk.picked.by):''}`:`Put away ${stamp(sk.loc.at)}${who} · In bay`}</div>
+    <div class="whloc">${pin(24)} ${h(locText(sk.loc))}</div>
+    ${sk.loc.moves?`<div class="whmoved">Moved ${stamp(sk.loc.at)}${who}<span class="muted"> · from ${h(sk.loc.from||'')}${sk.loc.moves>1?' · moved '+sk.loc.moves+' times':''}</span></div>`:''}
+    <div class="muted small">Put away ${stamp(sk.loc.putAt||sk.loc.at)}${(sk.loc.putBy||sk.loc.by)&&(sk.loc.putBy||sk.loc.by)!=='—'?' by '+h(sk.loc.putBy||sk.loc.by):''}</div>
+    ${sk.picked?`<div class="muted small"><b>Picked</b> ${stamp(sk.picked.at)}${sk.picked.by&&sk.picked.by!=='—'?' by '+h(sk.picked.by):''}</div>`:''}
     <div class="row2">${sk.picked?`<button class="btn" onclick="undoPicked()">Undo picked</button><button class="btn" onclick="openLoc()">Change bay</button>`
       :`<button class="btn wh" onclick="openLoc()">Move / change bay</button><button class="btn whline" onclick="markPicked()">Mark picked</button>`}</div></div>`;
 }
@@ -1688,7 +1692,7 @@ function renderResults(){
   const card=x=>{ const e=x.e; return `<button class="rescard" onclick="openFromIndex('${e.date}','${x.id}')">
       <div class="row between"><span><span class="resskid">SKID ${e.num}</span> <span class="resdate">${h(niceDate(e.date))}</span></span>${typeBadge(e.type)}</div>
       ${x.jobs.map(j=>`<div class="small">Job <b>${h(j.job)}</b> ${h(j.product||'')} · <b>${h(j.cases)} cs</b></div>`).join('')}
-      <div class="resloc ${e.loc?'':'none'}">${e.loc?PIN.replace(/14/g,'22')+' '+h(locText(e.loc)):PIN+' No bay yet'}</div>
+      <div class="resloc ${e.loc?'':'none'}">${e.loc?pin(22)+' '+h(locText(e.loc)):PIN+' No bay yet'}</div>
       ${e.picked?'<div class="muted small">Picked '+MONs[new Date(e.picked.at).getMonth()]+' '+new Date(e.picked.at).getDate()+'</div>':''}</button>`; };
   const inBay=hits.filter(x=>x.e.loc&&!x.e.picked), noBay=hits.filter(x=>!x.e.loc&&!x.e.picked), picked=hits.filter(x=>x.e.picked);
   box.innerHTML = (inBay.length?`<div class="grp teal">IN THE BAY NOW</div>${inBay.map(card).join('')}`:'')+(noBay.length?`<div class="grp">NO BAY YET</div>${noBay.map(card).join('')}`:'')+(picked.length?`<div class="grp">ALREADY PICKED</div>${picked.map(card).join('')}`:'');
@@ -1714,6 +1718,7 @@ async function saveLoc(){
   if(bay) rememberBay(bay); S.modal=null;
   await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s) return false; const prev=s.loc; const loc={area, bay, at:Date.now(), by:getName()||'—'};
     if(prev && prev.area===area && prev.bay===bay) return false;
+    if(prev){ loc.putAt=prev.putAt||prev.at; loc.putBy=prev.putBy||prev.by; loc.moves=(prev.moves||0)+1; loc.from=locText(prev); } else { loc.putAt=loc.at; loc.putBy=loc.by; }
     s.loc=loc; hist(s, prev?'Moved':'Put away', `${locText(loc)}${prev?' (was '+locText(prev)+')':''}`); });
   render(); toast('Location saved');
 }
