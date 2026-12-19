@@ -87,6 +87,12 @@ h2{margin:0 0 8px;font-size:18px}
 .tstat{font-size:12px;font-weight:700;padding:4px 8px;border-radius:999px;text-align:center}
 .tstat.green{background:#dcfce7;color:#14532d}.tstat.amber{background:#fef3c7;color:#78350f}.tstat.gray{background:#e5e7eb;color:#111827}
 .newtile{border:2px dashed #9ca3af;background:transparent}.newtile .plus{font-size:42px;font-weight:800;color:#f97316;line-height:1}
+.sbadge{font-size:11px;font-weight:800;letter-spacing:.5px;padding:2px 6px;border-radius:5px;vertical-align:middle;margin-left:4px}
+.sbadge.fz{background:#1e3a8a;color:#fff}.sbadge.rf{border:1.5px solid #111827;color:#111827}.sbadge.new{background:#e5e7eb;color:#374151}
+.line.mm{background:#fff7ed;border-radius:8px;padding:10px 8px}
+.mmwarn{color:#9a3412;font-weight:700;font-size:13px;margin-top:2px}
+.mmbox{background:#fff7ed;border:1.5px solid #f97316;color:#7c2d12;border-radius:10px;padding:10px 12px;font-size:14px}
+.tick.mm{border-color:#f97316}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(120px);background:#111827;color:#fff;padding:12px 18px;border-radius:10px;font-weight:600;z-index:50;transition:transform .2s;max-width:90vw;text-align:center}
 #toast.show{transform:translateX(-50%) translateY(0)}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}}
@@ -1370,7 +1376,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v1.6';
+const APP_VERSION = 'v1.7';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1408,7 +1414,7 @@ function recentCheckers(){ try{ return JSON.parse(localStorage.getItem('skid_che
 function rememberChecker(n){ try{ const a=recentCheckers().filter(x=>x.toLowerCase()!==n.toLowerCase()); a.unshift(n); localStorage.setItem('skid_checkers',JSON.stringify(a.slice(0,6))); }catch(e){} }
 
 /* ---------- state ---------- */
-const S = { user:null, date:todayStr(), day:{skids:[],total:0}, loaded:false, unsub:null, view:'home', skidId:null, modal:null, lib:[], pdf:{} };
+const S = { storage:{}, user:null, date:todayStr(), day:{skids:[],total:0}, loaded:false, unsub:null, view:'home', skidId:null, modal:null, lib:[], pdf:{} };
 let db = null;
 
 function dayRef(ds){ return db.collection('tracker').doc('mixedSkids_'+ds); }
@@ -1445,6 +1451,9 @@ function start(){
     db.collection('tracker').doc('productLibrary').onSnapshot(snap=>{
       try{ S.lib = (snap.exists && snap.data().data) ? JSON.parse(snap.data().data) : []; }catch(e){ S.lib=[]; }
     }, ()=>{});
+    db.collection('tracker').doc('skidStorage').onSnapshot(snap=>{
+      try{ S.storage = (snap.exists && snap.data().data) ? JSON.parse(snap.data().data) : {}; }catch(e){ S.storage={}; }
+    }, ()=>{});
     watchDay();
   });
 }
@@ -1464,6 +1473,18 @@ async function attemptLogin(){
   $('loginBtn').disabled=true; $('loginBtn').textContent='Signing in…';
   try{ await firebase.auth().signInWithEmailAndPassword(em,pw); S.loginError=''; }
   catch(e){ S.loginError = 'Sign in failed — check your email and password'; render(); }
+}
+
+/* ---------- storage memory: which job # is usually frozen / refrigerated (SkidTrack's own list) ---------- */
+function usualType(job){ const r=S.storage[String(job||'').trim()]; return r ? r.type : null; }
+function storeBadge(job){ const t=usualType(job); return t ? `<span class="sbadge ${t==='FROZEN'?'fz':'rf'}" title="Usually ${t}">${t==='FROZEN'?'FZ':'REF'}</span>` : `<span class="sbadge new" title="Not learned yet">NEW</span>`; }
+function mismatch(job, skidType){ const t=usualType(job); return t && t!==skidType ? t : null; }
+async function learnStorage(sk){
+  const ref=db.collection('tracker').doc('skidStorage'); const now=Date.now();
+  try{ await db.runTransaction(async t=>{ const snap=await t.get(ref); let m={}; if(snap.exists && snap.data().data) m=JSON.parse(snap.data().data);
+      (sk.lines||[]).forEach(l=>{ const id=String(l.job||'').trim(); if(!id) return; const r=m[id]||{n:{}}; r.n=r.n||{}; r.n[sk.type]=(r.n[sk.type]||0)+1; r.type=sk.type; r.at=now; r.name=l.product||r.name||''; m[id]=r; });
+      t.set(ref,{data:JSON.stringify(m), updatedAt:now}); });
+  }catch(e){ console.error('learn storage failed', e); }
 }
 
 /* ---------- rendering ---------- */
@@ -1533,11 +1554,11 @@ function homeView(){
 function skidView(){
   const sk = curSkid(), lines = sk.lines||[], t = totals(lines);
   const editable = sk.status!=='sent';
-  const rows = lines.map((l,i)=>`<div class="line">
-      <div class="lmain"><div class="ljob">Job ${h(l.job||'—')}</div><div class="lprod">${h(l.product||'')}</div></div>
+  const rows = lines.map((l,i)=>{ const mm=mismatch(l.job, sk.type); return `<div class="line ${mm?'mm':''}">
+      <div class="lmain"><div class="ljob">Job ${h(l.job||'—')} ${storeBadge(l.job)}</div><div class="lprod">${h(l.product||'')}</div>${mm?`<div class="mmwarn">⚠ Usually ${mm} — this is a ${sk.type} skid</div>`:''}</div>
       <div class="lnum"><div><b>${h(l.cases)}</b> cs</div><div class="muted small">${lbsFmt(l.lbs)} lb</div></div>
       ${editable?`<button class="btn ghost small-btn" onclick="openLine('${l.id}')" aria-label="Edit line ${i+1}">Edit</button>`:''}
-    </div>`).join('');
+    </div>`; }).join('');
   const banner = `<div class="banner ${sk.type==='FROZEN'?'frozen':'refr'}">${sk.type}</div>`;
   let actions = '';
   if(editable){
@@ -1564,7 +1585,7 @@ function skidView(){
     <main class="wrap">
       ${banner}
       ${sk.status==='editing'?`<div class="warn">Editing a sent skid. When you lock it again it becomes <b>version ${(sk.version||1)+1}</b> and the sheet says <b>UPDATED</b>. Reprint it and resend it to Teams.</div>`:''}
-      <div class="card"><div class="row between"><h2>Jobs on this skid</h2><span class="muted">${lines.length} jobs · ${t.cs} cs · ${lbsFmt(t.lb)} lb</span></div>
+      <div class="card"><div class="row between"><h2>Jobs on this skid</h2><span class="muted">${lines.length} job${lines.length===1?"":"s"} · ${t.cs} cs · ${lbsFmt(t.lb)} lb</span></div>
         ${rows || '<div class="empty">No jobs yet. Tap “Add job / product”.</div>'}</div>
       ${actions}
       ${histHtml?`<div class="card"><h2>History</h2>${histHtml}</div>`:''}
@@ -1605,6 +1626,7 @@ function lineModal(){
     <div id="jobSugg">${suggHtml(m.picked?[]:searchLib(l.job,true),'job')}</div>
     <label class="lbl" for="fProd">Product description</label><input class="inp" id="fProd" name="skid-product-desc" ${NOFILL} value="${h(l.product)}" oninput="prodInput(this.value)">
     <div id="libNote" class="muted small">${libNoteText()}</div>
+    <div id="storeNote">${storeNoteHtml()}</div>
     <div id="sugg"></div>
     <div class="row2"><div><label class="lbl" for="fCs">Cases</label><input class="inp" id="fCs" name="skid-cases" inputmode="numeric" ${NOFILL} value="${h(l.cases)}" oninput="S.modal.draft.cases=this.value"></div>
       <div><label class="lbl" for="fLb">Lbs</label><input class="inp" id="fLb" name="skid-lbs" inputmode="decimal" ${NOFILL} value="${h(l.lbs)}" oninput="S.modal.draft.lbs=this.value"></div></div>
@@ -1618,7 +1640,10 @@ function libNoteText(){ const d=S.modal.draft, job=String(d.job||'').trim();
   if(libById(job)) return '✓ Found in the product library.';
   return d.product.trim() ? 'New code — it will be added to the product library when you save.' : 'Not in the library yet — type the description.'; }
 function suggHtml(list, kind){ return list.map(it=>`<button class="sugg" onclick="pickProd(${S.lib.indexOf(it)})">${h(it.id||'')} <span class="muted">${h(libName(it))}</span></button>`).join(''); }
-function refreshLineHints(){ const d=S.modal.draft; $('libNote').textContent=libNoteText(); }
+function storeNoteHtml(){ const sk=curSkid(), job=String(S.modal.draft.job||'').trim(); if(!job||!sk) return '';
+  const mm=mismatch(job, sk.type); if(mm) return `<div class="mmbox">⚠ <b>${h(job)} is usually ${mm}</b> — this is a ${sk.type} skid. Check before saving. You can still save if it's correct.</div>`;
+  const t=usualType(job); return t ? `<div class="muted small">Usually ${t} ✓</div>` : `<div class="muted small">New for SkidTrack — it learns Frozen/Refrigerated when this skid is locked.</div>`; }
+function refreshLineHints(){ $('libNote').textContent=libNoteText(); const n=$('storeNote'); if(n) n.innerHTML=storeNoteHtml(); }
 function jobInput(v){ const d=S.modal.draft; d.job=v; S.modal.picked=false;
   const hit=libById(v);
   if(hit && (d.autoFilled || !d.product.trim())){ d.product=libName(hit); d.autoFilled=true; $('fProd').value=d.product; }
@@ -1651,7 +1676,8 @@ function checkModal(){
   return sheet(`<h2>Final check — Skid ${sk.num}</h2>
     <div class="banner small ${sk.type==='FROZEN'?'frozen':'refr'}">${sk.type}</div>
     <div class="muted">Tick each line after you see it on the skid.</div>
-    ${lines.map(l=>`<button class="tick ${m.ticks[l.id]?'on':''}" onclick="toggleTick('${l.id}')"><span class="box">${m.ticks[l.id]?'✓':''}</span><span class="grow"><b>Job ${h(l.job||'—')}</b> ${h(l.product)}</span><span><b>${h(l.cases)}</b> cs · ${lbsFmt(l.lbs)} lb</span></button>`).join('')}
+    ${lines.map(l=>{ const mm=mismatch(l.job, sk.type); return `<button class="tick ${m.ticks[l.id]?'on':''} ${mm?'mm':''}" onclick="toggleTick('${l.id}')"><span class="box">${m.ticks[l.id]?'✓':''}</span><span class="grow"><b>Job ${h(l.job||'—')}</b> ${storeBadge(l.job)} ${h(l.product)}${mm?`<span class="mmwarn" style="display:block">⚠ Usually ${mm}</span>`:''}</span><span><b>${h(l.cases)}</b> cs · ${lbsFmt(l.lbs)} lb</span></button>`; }).join('')}
+    ${lines.some(l=>mismatch(l.job, sk.type))?`<div class="mmbox">⚠ Some items are usually stored differently. Make sure they belong on this ${sk.type} skid.</div>`:''}
     <button class="btn small-btn" onclick="tickAll()">Tick all</button>
     <label class="lbl" for="byInp">Checked by</label><input class="inp" id="byInp" value="${h(m.by||'')}" oninput="S.modal.by=this.value;updLockBtn()">
     <div class="row wrapr">${names.map((n,k)=>`<button class="chipbtn" onclick="pickChecker(${k})">${h(n)}</button>`).join('')}</div>
@@ -1741,6 +1767,7 @@ async function lockSkid(){
     return 'locked';
   });
   render();
+  if(res==='locked'){ const c=S.day.skids.find(x=>x.id===sk.id); if(c) learnStorage(c); }
   if(res==='same') toast('No changes — kept the same version');
   else if(res==='locked') toast('Locked. Now print it or send it to Teams.');
 }

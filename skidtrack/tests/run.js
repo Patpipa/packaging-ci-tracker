@@ -70,6 +70,18 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   // second skid frozen with many lines
   await page.click('text=‹ Skids'); await page.click('.newtile'); await page.click('.typebtn.frozen'); await page.waitForTimeout(200);
   ok(await page.evaluate(()=>curSkid().num===2),'skid 2 created');
+  await page.waitForTimeout(200);
+  const st=await page.evaluate(()=>JSON.parse(window.__fbstore.skidStorage.data)); 
+  ok(st['48213'] && st['48213'].type==='REFRIGERATED' && st['48240'] && st['48240'].type==='REFRIGERATED','learned storage type when locked');
+  await page.click('button:has-text("Add job / product")'); await page.type('#fJob','48213'); await page.waitForTimeout(80);
+  ok(await page.isVisible('.mmbox >> text=usually REFRIGERATED'),'warns refrigerated item on frozen skid');
+  await page.fill('#fCs','2'); await page.fill('#fLb','10'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(300);
+  ok(await page.isVisible('.mmwarn >> text=Usually REFRIGERATED'),'mismatch mark on the line');
+  ok(await page.isVisible('.sbadge.rf'),'REF badge shown');
+  await page.screenshot({path:out+'/7-mismatch.png',fullPage:true});
+  await page.click('button:has-text("Add job / product")'); await page.type('#fJob','77777'); await page.waitForTimeout(80);
+  ok(await page.isVisible('text=New for SkidTrack'),'new item note'); await page.click('.sheet >> button:text-is("Cancel")'); await page.waitForTimeout(100);
+  await page.evaluate(async()=>{ await mutate(day=>{ const s=day.skids.find(x=>x.num===2); s.lines=[]; }); });
   await page.evaluate(async()=>{ await mutate(day=>{ const s=day.skids.find(x=>x.num===2); for(let i=0;i<26;i++) s.lines.push({id:'x'+i,job:String(49000+i),product:'Very long product description number '+i+' Beef Top Sirloin Slices Marinated Extra Long Name',cases:String(i+1),lbs:String((i+1)*20)}); }); });
   await page.waitForTimeout(200);
   await page.click('text=Final check & lock'); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(300);
