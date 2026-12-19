@@ -77,14 +77,14 @@ h2{margin:0 0 8px;font-size:18px}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}}
 #printArea{display:none}
 @media print{
-  /* sized to fit one page on BOTH US Letter and A4, even when the browser adds its own margins */
+  /* US Letter sheet, sized so it still fits one page if a printer has A4 or the browser adds its own margins */
   @page{size:auto;margin:0}
   html,body{background:#fff;margin:0}
   #app,#modal,#toast{display:none!important}
   #printArea{display:block}
   #printArea .pg{display:flex;justify-content:center;padding-top:10mm;break-after:page;page-break-after:always;break-inside:avoid;page-break-inside:avoid}
   #printArea .pg:last-child{break-after:auto;page-break-after:auto}
-  #printArea img{display:block;width:172mm;height:243mm}
+  #printArea img{display:block;width:184mm;height:238mm}
 }
 </style>
 </head>
@@ -1355,7 +1355,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v1.3';
+const APP_VERSION = 'v1.4';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1754,7 +1754,7 @@ function makeSkidQR(sk){
   }
   return null;
 }
-const W=794, H=1123, PADX=40, SCALE=2.5;
+const W=816, H=1056, PADX=40, SCALE=2.5;
 const FONT='"Helvetica Neue", Helvetica, Arial, sans-serif';
 function fitText(ctx, text, x, y, maxW, align){
   text=String(text); if(ctx.measureText(text).width>maxW){ while(text.length>1 && ctx.measureText(text+'…').width>maxW) text=text.slice(0,-1); text+='…'; }
@@ -1770,7 +1770,9 @@ function drawSheetPages(sk){
   (function(){ let rest=lines.length, first=true; const topFirst=40+124+18+(upd?52:0)+230+18, topCont=40+70+18;
     while(true){ const top=first?topFirst:topCont; const roomAll=H-36-top-headRow-totRow-18-footH; const canAll=Math.floor(roomAll/rowH);
       if(rest<=canAll){ plan.push(rest); break; }
-      const roomNoFoot=H-36-top-headRow-18-30; const n=Math.max(1,Math.floor(roomNoFoot/rowH)); plan.push(Math.min(n,rest)); rest-=Math.min(n,rest); first=false;
+      const roomNoFoot=H-36-top-headRow-18-30; let n=Math.min(Math.max(1,Math.floor(roomNoFoot/rowH)),rest);
+      if(n===rest && rest>1) n=rest-1; /* keep at least one row with the totals on the last page */
+      plan.push(n); rest-=n; first=false;
       if(rest===0){ plan.push(0); break; } } })();
   const nPages=plan.length;
   plan.forEach((count,pi)=>{
@@ -1843,14 +1845,14 @@ function drawSheetPages(sk){
   return pages;
 }
 
-/* ---------- PDF (one JPEG per A4 page, no outside libraries) ---------- */
+/* ---------- PDF (one JPEG per US Letter page, no outside libraries) ---------- */
 function b64ToBytes(b64){ const s=atob(b64), a=new Uint8Array(s.length); for(let k=0;k<s.length;k++) a[k]=s.charCodeAt(k); return a; }
 function jpegSize(bytes){ let p=2; while(p<bytes.length){ if(bytes[p]!==0xFF){ p++; continue; } const mk=bytes[p+1]; const len=(bytes[p+2]<<8)|bytes[p+3];
   if(mk>=0xC0 && mk<=0xCF && mk!==0xC4 && mk!==0xC8 && mk!==0xCC) return {h:(bytes[p+5]<<8)|bytes[p+6], w:(bytes[p+7]<<8)|bytes[p+8]}; p+=2+len; } return null; }
 function buildPdf(canvases){
   const enc=new TextEncoder(); const parts=[]; let len=0; const offs=[];
   const push=b=>{ const u=typeof b==='string'?enc.encode(b):b; parts.push(u); len+=u.length; };
-  const n=canvases.length; const pageW=595.28, pageH=841.89;
+  const n=canvases.length; const pageW=612, pageH=792; // US Letter
   // objects: 1 catalog, 2 pages, then per page: page, image, content
   const pageObj=k=>3+k*3, imgObj=k=>4+k*3, cntObj=k=>5+k*3; const total=2+n*3;
   push('%PDF-1.4\n%SKID\n');
