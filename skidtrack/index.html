@@ -102,6 +102,11 @@ h2{margin:0 0 8px;font-size:18px}
 .whbox{background:#f0fdfa;border:2px solid #0f766e;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
 .whbox.picked{background:#f9fafb;border-color:#9ca3af}
 .whmoved{font-size:14px;font-weight:800;color:#78350f;background:#fef3c7;border-radius:8px;padding:6px 9px}
+.pbar{flex:1;height:12px;background:#d1d5db;border-radius:6px;overflow:hidden}.pbar i{display:block;height:100%;background:#0f766e}
+.pickrow{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}.pickrow.on{border:2px solid #0f766e}
+.pickval{width:40px;text-align:center;font-size:22px;font-weight:900;color:#9ca3af}.pickval.on{color:#0f766e}
+.pickinfo{background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;padding:10px 12px;font-size:14px;color:#134e4a}
+.picknote{font-size:12px;font-weight:700;color:#0f766e}.lprod.struck{text-decoration:line-through;color:#9ca3af}.leftnum{font-size:20px}
 .whlbl{font-size:12px;font-weight:800;letter-spacing:1px;color:#0f766e}
 .whloc{font-size:28px;font-weight:900;color:#134e4a;line-height:1.15}.whnone{font-size:18px;font-weight:800;color:#6b7280}
 .btn.wh{background:#0f766e;border-color:#0f766e;color:#fff;font-weight:800}.btn.whline{border:2px solid #0f766e;color:#134e4a;font-weight:800}
@@ -1393,7 +1398,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v2.2';
+const APP_VERSION = 'v2.3';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1538,7 +1543,7 @@ async function learnStorage(sk){
 
 /* ---------- search index: one small list of every skid (last 45 days) so a job # can be found on any day ---------- */
 function idxEntry(sk){ return {date:sk.date, num:sk.num, code:sk.code, type:sk.type, status:sk.status, sentAt:sk.sentAt||null,
-  jobs:(sk.lines||[]).map(l=>({job:l.job, product:l.product, cases:l.cases})), loc:sk.loc||null, picked:sk.picked||null}; }
+  jobs:(sk.lines||[]).map(l=>({job:l.job, product:l.product, cases:l.cases, left:csLeft(l)})), loc:sk.loc||null, picked:sk.picked||null}; }
 async function updateIndex(ds, day){
   const ref=db.collection('tracker').doc('skidIndex'); const cutoff=addDays(todayStr(),-45);
   try{ await db.runTransaction(async t=>{ const snap=await t.get(ref); let m={}; if(snap.exists && snap.data().data) m=JSON.parse(snap.data().data);
@@ -1549,6 +1554,9 @@ async function updateIndex(ds, day){
 }
 /* ---------- warehouse location ---------- */
 function locText(loc, short){ if(!loc) return ''; const p=[]; if(loc.area) p.push(loc.area); if(loc.bay) p.push((short||!loc.area?'':'Bay ')+loc.bay); return p.join(' · '); }
+function csLeft(l){ return Math.max(0, Math.round(num(l.cases)) - Math.round(num(l.pickedCs||0))); }
+function skidLeft(sk){ return (sk.lines||[]).reduce((a,l)=>a+csLeft(l),0); }
+function hasPicks(sk){ return (sk.picks||[]).length>0; }
 function hasLbs(lines){ return (lines||[]).some(l=>num(l.lbs)>0); }
 function areaWarn(area, type){ const a=String(area||'').toLowerCase(); if(type==='FROZEN' && /(cool|fridge|refrig)/.test(a)) return 'This is a FROZEN skid — '+area+' sounds like a cooler.'; if(type==='REFRIGERATED' && /(freez|frozen)/.test(a)) return 'This is a REFRIGERATED skid — '+area+' sounds like a freezer.'; return ''; }
 function recentBays(){ try{ return JSON.parse(localStorage.getItem('skid_bays')||'[]'); }catch(e){ return []; } }
@@ -1586,6 +1594,7 @@ function statusChip(sk){
 }
 function tileStatus(sk){
   if(sk.picked) return `<span class="tstat gray">Picked ${clock(sk.picked.at)}</span>`;
+  if(hasPicks(sk)) return `<span class="tstat teal">${skidLeft(sk)} of ${totals(sk.lines||[]).cs} left</span>`;
   if(sk.status==='open') return `<span class="tstat gray">Checking…</span>`;
   if(sk.status==='editing') return `<span class="tstat amber">Editing now</span>`;
   if((sk.version||1)>1) return `<span class="tstat amber">Updated v${sk.version} · ${clock(sk.updatedAt)}</span>`;
@@ -1628,8 +1637,8 @@ function skidView(){
   const sk = curSkid(), lines = sk.lines||[], t = totals(lines);
   const editable = sk.status!=='sent';
   const rows = lines.map((l,i)=>{ const mm=mismatch(l.job, sk.type); return `<div class="line ${mm?'mm':''}">
-      <div class="lmain"><div class="ljob">Job ${h(l.job||'—')} ${storeBadge(l.job)}</div><div class="lprod">${h(l.product||'')}</div>${mm?`<div class="mmwarn">⚠ Usually ${mm} — this is a ${sk.type} skid</div>`:''}</div>
-      <div class="lnum"><div><b>${h(l.cases)}</b> cs</div>${num(l.lbs)>0?`<div class="muted small">${lbsFmt(l.lbs)} lb</div>`:''}</div>
+      <div class="lmain"><div class="ljob">Job ${h(l.job||'—')} ${storeBadge(l.job)}</div><div class="lprod ${num(l.pickedCs)>0&&!csLeft(l)?'struck':''}">${h(l.product||'')}</div>${num(l.pickedCs)>0?`<div class="picknote">${csLeft(l)?h(l.pickedCs)+' picked':'All picked'}</div>`:''}${mm?`<div class="mmwarn">⚠ Usually ${mm} — this is a ${sk.type} skid</div>`:''}</div>
+      <div class="lnum">${num(l.pickedCs)>0?`<div class="${csLeft(l)?'':'muted'}"><b class="leftnum">${csLeft(l)}</b> left</div><div class="muted small">of ${h(l.cases)} cs</div>`:`<div><b>${h(l.cases)}</b> cs</div>${num(l.lbs)>0?`<div class="muted small">${lbsFmt(l.lbs)} lb</div>`:''}`}</div>
       ${editable?`<button class="btn ghost small-btn" onclick="openLine('${l.id}')" aria-label="Edit line ${i+1}">Edit</button>`:''}
     </div>`; }).join('');
   const banner = `<div class="banner ${sk.type==='FROZEN'?'frozen':'refr'}">${sk.type}</div>`;
@@ -1670,14 +1679,60 @@ function whPanel(sk){
   if(!sk.loc) return `<div class="whbox"><div class="whlbl">WAREHOUSE LOCATION</div><div class="whnone">${PIN} No bay yet</div>
     <button class="btn wh big" onclick="openLoc()">Set location / bay</button></div>`;
   const who = sk.loc.by && sk.loc.by!=='—' ? ' by '+h(sk.loc.by) : '';
-  return `<div class="whbox ${sk.picked?'picked':''}"><div class="whlbl">WAREHOUSE LOCATION${sk.picked?' · PICKED':''}</div>
+  const total=totals(sk.lines||[]).cs, left=skidLeft(sk), partly=!sk.picked && hasPicks(sk), last=(sk.picks||[]).slice(-1)[0];
+  const pct = total ? Math.round(100*left/total) : 0;
+  return `<div class="whbox ${sk.picked?'picked':''}"><div class="whlbl">WAREHOUSE LOCATION${sk.picked?' · PICKED':partly?' · PARTLY PICKED':''}</div>
     <div class="whloc">${pin(24)} ${h(locText(sk.loc))}</div>
+    ${hasPicks(sk)||sk.picked?`<div class="row"><div class="pbar" role="img" aria-label="${left} of ${total} cases left"><i style="width:${pct}%"></i></div><b>${left} of ${total} cs left</b></div>`:''}
+    ${last?`<div class="muted small">Last pick ${stamp(last.at)}${last.by&&last.by!=='—'?' by '+h(last.by):''}${last.order?' · '+h(last.order):''}</div>`:''}
     ${sk.loc.moves?`<div class="whmoved">Moved ${stamp(sk.loc.at)}${who}<span class="muted"> · from ${h(sk.loc.from||'')}${sk.loc.moves>1?' · moved '+sk.loc.moves+' times':''}</span></div>`:''}
     <div class="muted small">Put away ${stamp(sk.loc.putAt||sk.loc.at)}${(sk.loc.putBy||sk.loc.by)&&(sk.loc.putBy||sk.loc.by)!=='—'?' by '+h(sk.loc.putBy||sk.loc.by):''}</div>
-    ${sk.picked?`<div class="muted small"><b>Picked</b> ${stamp(sk.picked.at)}${sk.picked.by&&sk.picked.by!=='—'?' by '+h(sk.picked.by):''}</div>`:''}
-    <div class="row2">${sk.picked?`<button class="btn" onclick="undoPicked()">Undo picked</button><button class="btn" onclick="openLoc()">Change bay</button>`
-      :`<button class="btn wh" onclick="openLoc()">Move / change bay</button><button class="btn whline" onclick="markPicked()">Mark picked</button>`}</div></div>`;
+    ${sk.picked?`<div class="muted small"><b>All picked</b> ${stamp(sk.picked.at)}${sk.picked.by&&sk.picked.by!=='—'?' by '+h(sk.picked.by):''}</div>`:''}
+    <div class="row2">${sk.picked?`<button class="btn" onclick="undoLastPick()">Undo last pick</button><button class="btn" onclick="openLoc()">Change bay</button>`
+      :`<button class="btn wh" onclick="openPick()">Pick items</button><button class="btn whline" onclick="openLoc()">Move / change bay</button>`}</div>
+    ${partly?`<button class="btn" onclick="undoLastPick()">Undo last pick</button>`:''}</div>`;
 }
+function openPick(){ const sk=curSkid(); const q={}; (sk.lines||[]).forEach(l=>q[l.id]=0); openModal('pick',{q, order:''}); }
+function pickTotal(){ return Object.values(S.modal.q).reduce((a,b)=>a+b,0); }
+function pickModal(){
+  const sk=curSkid(), m=S.modal, lines=(sk.lines||[]).filter(l=>csLeft(l)>0), tot=pickTotal(), stay=skidLeft(sk)-tot;
+  return sheet(`<h2>Pick from Skid ${sk.num}</h2><div class="muted small">${pin(14)} ${h(locText(sk.loc))} · choose what's taken off. Leave a line at <b>0</b> if it stays.</div>
+    ${lines.map(l=>{ const v=m.q[l.id]||0, lf=csLeft(l); return `<div class="pickrow ${v?'on':''}">
+      <div><div class="ljob">Job ${h(l.job)}</div><div class="lprod">${h(l.product)}</div><div class="muted small">${lf} cs on the skid</div></div>
+      <div class="row"><span class="grow small" style="font-weight:700">Picking</span>
+        <button class="btn sq" onclick="pickAdj('${l.id}',-1)" aria-label="One less of ${h(l.job)}">−</button><span class="pickval ${v?'on':''}">${v}</span>
+        <button class="btn sq" onclick="pickAdj('${l.id}',1)" aria-label="One more of ${h(l.job)}">+</button>
+        <button class="btn ${v===lf?'wh':'whline'}" onclick="pickAll('${l.id}')">All ${lf}</button></div></div>`; }).join('')}
+    <label class="lbl" for="ordInp">ORDER / ROUTE # (OPTIONAL)</label><input class="inp" id="ordInp" value="${h(m.order)}" autocomplete="off" autocorrect="off" spellcheck="false" oninput="S.modal.order=this.value">
+    <div class="pickinfo">${tot?`<b>Picking ${tot} cs</b> · ${stay} cs stay on the skid`:'Nothing picked yet — use + or All on a line.'}</div>
+    <button class="btn wh big" ${tot?'':'disabled'} onclick="savePick(false)">Save pick${tot?' · '+tot+' cs':''}</button>
+    <button class="btn" onclick="savePick(true)">Pick the whole skid (${skidLeft(sk)} cs)</button>
+    <button class="btn" onclick="closeModal()">Cancel</button>`);
+}
+function pickAdj(id,d){ const l=(curSkid().lines||[]).find(x=>x.id===id); if(!l) return; S.modal.q[id]=Math.min(csLeft(l), Math.max(0,(S.modal.q[id]||0)+d)); keepScroll(render); }
+function pickAll(id){ const l=(curSkid().lines||[]).find(x=>x.id===id); if(!l) return; S.modal.q[id] = S.modal.q[id]===csLeft(l) ? 0 : csLeft(l); keepScroll(render); }
+function keepScroll(fn){ const el=document.querySelector('#modal .sheet'); const y=el?el.scrollTop:0; fn(); const el2=document.querySelector('#modal .sheet'); if(el2) el2.scrollTop=y; }
+async function savePick(whole){
+  const sk=curSkid(), q={...S.modal.q}, order=String(($('ordInp')||{}).value||S.modal.order||'').trim();
+  if(whole && !confirm(`Pick everything left on Skid ${sk.num} (${skidLeft(sk)} cs)?`)) return;
+  S.modal=null;
+  const res = await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.picked) return false;
+    const items=[]; (s.lines||[]).forEach(l=>{ const want = whole ? csLeft(l) : Math.min(csLeft(l), q[l.id]||0); if(want>0){ l.pickedCs=Math.round(num(l.pickedCs||0))+want; items.push({lineId:l.id, job:l.job, cs:want, all:csLeft(l)===0}); } });
+    if(!items.length) return false;
+    const now=Date.now(), by=getName()||'—', n=items.reduce((a,i)=>a+i.cs,0);
+    s.picks=s.picks||[]; s.picks.push({at:now, by, order, items});
+    hist(s, `Picked ${n} cs`, `${order?order+' · ':''}${items.map(i=>`${i.job} × ${i.cs}${i.all?' (all)':''}`).join(', ')}`);
+    if(skidLeft(s)===0){ s.picked={at:now, by}; hist(s,'All picked', 'Skid is empty'); return 'all'; }
+    return 'part'; });
+  render(); if(res==='all') toast('Skid fully picked'); else if(res==='part') toast('Pick saved');
+}
+async function undoLastPick(){ const sk=curSkid(); const last=(sk.picks||[]).slice(-1)[0];
+  if(!last && !sk.picked) return;
+  if(!confirm(last?`Undo the last pick (${last.items.reduce((a,i)=>a+i.cs,0)} cs at ${clock(last.at)})?`:'Undo "picked" on this skid?')) return;
+  await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s) return false; const p=(s.picks||[]).pop();
+    if(p){ p.items.forEach(i=>{ const l=(s.lines||[]).find(x=>x.id===i.lineId); if(l) l.pickedCs=Math.max(0,Math.round(num(l.pickedCs||0))-i.cs); }); hist(s,'Pick undone', `${p.items.reduce((a,i)=>a+i.cs,0)} cs back on the skid`); }
+    else hist(s,'Picked undone','back in '+locText(s.loc));
+    if(skidLeft(s)>0 || !p) delete s.picked; }); render(); }
 function searchView(){
   return `<header class="top"><button class="btn ghost" onclick="goHome()">‹ Skids</button><div class="center"><div class="brand small">Find a job</div><div class="sub">All skids · last 45 days</div></div><span style="width:70px"></span></header>
     <main class="wrap"><label class="searchbox inputbox" for="q">${SEARCH_ICON}<input id="q" value="${h(S.search)}" placeholder="Job # or product name" inputmode="search" autocomplete="off" autocorrect="off" spellcheck="false" oninput="S.search=this.value;renderResults()" autofocus></label>
@@ -1691,10 +1746,11 @@ function renderResults(){
   hits.sort((a,b)=>(b.e.date+pad2(b.e.num)).localeCompare(a.e.date+pad2(a.e.num)));
   const card=x=>{ const e=x.e; return `<button class="rescard" onclick="openFromIndex('${e.date}','${x.id}')">
       <div class="row between"><span><span class="resskid">SKID ${e.num}</span> <span class="resdate">${h(niceDate(e.date))}</span></span>${typeBadge(e.type)}</div>
-      ${x.jobs.map(j=>`<div class="small">Job <b>${h(j.job)}</b> ${h(j.product||'')} · <b>${h(j.cases)} cs</b></div>`).join('')}
+      ${x.jobs.map(j=>`<div class="small">Job <b>${h(j.job)}</b> ${h(j.product||'')} · ${j.left!=null&&j.left<num(j.cases)?(j.left?`<b>${j.left} left</b> of ${h(j.cases)} cs`:`<s>${h(j.cases)} cs</s> all picked`):`<b>${h(j.cases)} cs</b>`}</div>`).join('')}
       <div class="resloc ${e.loc?'':'none'}">${e.loc?pin(22)+' '+h(locText(e.loc)):PIN+' No bay yet'}</div>
       ${e.picked?'<div class="muted small">Picked '+MONs[new Date(e.picked.at).getMonth()]+' '+new Date(e.picked.at).getDate()+'</div>':''}</button>`; };
-  const inBay=hits.filter(x=>x.e.loc&&!x.e.picked), noBay=hits.filter(x=>!x.e.loc&&!x.e.picked), picked=hits.filter(x=>x.e.picked);
+  const gone=x=>x.e.picked || x.jobs.every(j=>j.left===0);
+  const inBay=hits.filter(x=>x.e.loc&&!gone(x)), noBay=hits.filter(x=>!x.e.loc&&!gone(x)), picked=hits.filter(gone);
   box.innerHTML = (inBay.length?`<div class="grp teal">IN THE BAY NOW</div>${inBay.map(card).join('')}`:'')+(noBay.length?`<div class="grp">NO BAY YET</div>${noBay.map(card).join('')}`:'')+(picked.length?`<div class="grp">ALREADY PICKED</div>${picked.map(card).join('')}`:'');
 }
 function openSearch(){ S.view='search'; render(); setTimeout(()=>{ const q=$('q'); if(q) q.focus(); },60); }
@@ -1724,10 +1780,6 @@ async function saveLoc(){
 }
 async function clearLoc(){ const sk=curSkid(); if(!confirm('Remove the location from this skid?')) return; S.modal=null;
   await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||!s.loc) return false; hist(s,'Location removed', locText(s.loc)); delete s.loc; delete s.picked; }); render(); }
-async function markPicked(){ const sk=curSkid(); if(!confirm(`Mark Skid ${sk.num} as picked (gone from ${locText(sk.loc)})?`)) return;
-  await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.picked) return false; s.picked={at:Date.now(), by:getName()||'—'}; hist(s,'Marked picked', 'from '+locText(s.loc)); }); render(); }
-async function undoPicked(){ const sk=curSkid();
-  await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||!s.picked) return false; delete s.picked; hist(s,'Picked undone', 'back in '+locText(s.loc)); }); render(); }
 function areasModal(){ const areas=S.settings.areas||[];
   return sheet(`<h2>Warehouse areas</h2><div class="muted small">The names Warehouse uses for rooms or zones. They show as buttons when setting a skid's location.</div>
     ${areas.length?areas.map((a,k)=>`<div class="row between line"><b>${h(a)}</b><button class="btn danger small-btn" onclick="removeArea(${k})" aria-label="Remove ${h(a)}">Remove</button></div>`).join(''):'<div class="empty">No areas yet.</div>'}
@@ -1740,7 +1792,7 @@ function addArea(){ const v=($('areaInp').value||'').trim(); if(!v) return; save
 function removeArea(k){ const a=(S.settings.areas||[])[k]; if(!a||!confirm(`Remove area "${a}"? Skids already in it keep their location.`)) return; saveSettings(d=>{ d.areas=d.areas.filter(x=>x!==a); }); }
 
 /* ---------- modals ---------- */
-function openModal(type, extra){ S.modal = Object.assign({type}, extra||{}); if(type==='check'){ S.modal.ticks={}; S.modal.by = recentCheckers()[0]||getName(); } render(); setTimeout(()=>{ const f=document.querySelector('#modal [autofocus]'); if(f) f.focus(); },50); }
+function openModal(type, extra){ S.modal = Object.assign({type}, extra||{}); if(type==='check'){ S.modal.ticks={}; S.modal.by = recentCheckers()[0]||getName(); } render(); setTimeout(()=>{ const ae=document.activeElement; if(ae && ae.closest && ae.closest('#modal') && /INPUT|TEXTAREA/.test(ae.tagName)) return; const f=document.querySelector('#modal [autofocus]'); if(f) f.focus(); },50); }
 function closeModal(){ S.modal=null; render(); }
 function modalView(){
   const m = S.modal;
@@ -1750,6 +1802,7 @@ function modalView(){
       <button class="btn" onclick="closeModal()">Cancel</button>`);
   if(m.type==='line') return lineModal();
   if(m.type==='loc') return locModal();
+  if(m.type==='pick') return pickModal();
   if(m.type==='areas') return areasModal();
   if(m.type==='check') return checkModal();
   if(m.type==='name') return sheet(`<h2>${m.first?'Welcome to SkidTrack':'Your name'}</h2><div class="muted">Your name goes in each skid's history on this iPad.</div>

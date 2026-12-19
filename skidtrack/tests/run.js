@@ -33,10 +33,12 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.fill('#fJob',''); await page.type('#fJob','48213'); await page.waitForTimeout(50);
   ok((await page.inputValue('#fProd'))==='','auto-filled description clears when code no longer matches');
   await page.fill('#fProd','Earls Sirloin 6oz');
-  await page.fill('#fCs','12'); await page.fill('#fLb','240'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(150);
-  const add=async(j,p,c,l)=>{ await page.click('button:has-text("Add job / product")'); await page.fill('#fJob',j); await page.fill('#fProd',p); await page.fill('#fCs',c); await page.fill('#fLb',l); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(350); };
+    const saveSheetBtn=async()=>{ for(let k=0;k<3;k++){ await page.click('.sheet >> button:text-is("Save")'); try{ await page.waitForFunction(()=>!S.modal,null,{timeout:3000}); return; }catch(e){} } };
+  await page.fill('#fCs','12'); await page.fill('#fLb','240'); await saveSheetBtn(); await page.waitForTimeout(150);
+  const add=async(j,p,c,l)=>{ await page.click('button:has-text("Add job / product")'); await page.fill('#fJob',j); await page.fill('#fProd',p); await page.fill('#fCs',c); await page.fill('#fLb',l); await saveSheetBtn(); await page.waitForTimeout(250); };
   await add('48217','Chicken Fajita Strips','8','160'); await add('48220','Pork Loin Cutlets 4 oz','6','90.25');
   const okTot=await page.isVisible('text=3 jobs · 26 cs · 490.3 lb'); if(!okTot) console.log('DEBUG', JSON.stringify(await page.evaluate(()=>curSkid().lines)), await page.evaluate(()=>!!S.modal&&S.modal.type)); ok(okTot,'totals on skid view');
+  await page.waitForFunction(()=>JSON.parse(window.__fbstore.productLibrary.data).length>=5,null,{timeout:5000}).catch(()=>{});
   const lib=await page.evaluate(()=>JSON.parse(window.__fbstore.productLibrary.data));
   console.log(JSON.stringify(lib));
   ok(lib.length===5 && lib[0].id==='603630' && lib[0].name==='Earls Sirloin 6oz' && lib[1].name==='Chicken Fajita Strips','existing library products untouched');
@@ -69,11 +71,19 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   ok(await page.isVisible('.whmoved >> text=from Cooler 2 B4') && await page.isVisible('.whbox >> text=Put away'),'move shows time stamp and old bay, put-away time kept');
   await page.screenshot({path:out+'/9-moved.png'});
   await page.click('button:has-text("Move / change bay")'); await page.fill('#bayInp','Cooler 2 B4'); await page.click('button:has-text("Save location")'); await page.waitForTimeout(300);
-  await page.click('button:has-text("Mark picked")'); await page.waitForTimeout(250);
-  ok(await page.isVisible('text=WAREHOUSE LOCATION · PICKED'),'marked picked');
-  await page.click('button:has-text("Undo picked")'); await page.waitForTimeout(250);
-  ok(await page.isVisible('button:has-text("Mark picked")'),'picked undone');
-  ok(await page.evaluate(()=>curSkid().history.slice(0,5).map(h=>h.action).join('|'))==='Picked undone|Marked picked|Moved|Moved|Put away','location history recorded');
+  await page.click('button:has-text("Pick items")'); await page.waitForTimeout(100);
+  ok(await page.isDisabled('.sheet >> button:has-text("Save pick")'),'save pick disabled at 0');
+  await page.click('.pickrow >> nth=0 >> button:has-text("All 12")'); await page.click('[aria-label="One more of 48217"]'); await page.fill('#ordInp','Order 55120');
+  ok(await page.isVisible('.pickinfo >> text=Picking 13 cs'),'running pick total');
+  await page.screenshot({path:out+'/10-pick.png'});
+  await page.click('.sheet >> button:has-text("Save pick")'); await page.waitForTimeout(300);
+  ok(await page.isVisible('.whbox >> text=13 of 26 cs left') && await page.isVisible('text=PARTLY PICKED'),'partly picked with cases left');
+  ok(await page.isVisible('.picknote >> text=All picked') && await page.isVisible('.picknote >> text=1 picked'),'per-line picked notes');
+  ok(await page.evaluate(()=>{ const i=S.index[curSkid().id]; return i && i.jobs.find(j=>j.job==='48213').left===0 && i.jobs.find(j=>j.job==='48217').left===7; }),'search index has cases left');
+  await page.screenshot({path:out+'/11-partial.png',fullPage:true});
+  await page.click('.whbox >> button:has-text("Undo last pick")'); await page.waitForTimeout(300);
+  ok(await page.evaluate(()=>skidLeft(curSkid()))===26 && !(await page.isVisible('text=PARTLY PICKED')),'undo last pick restores cases');
+  ok(await page.evaluate(()=>curSkid().history.slice(0,5).map(h=>h.action).join('|'))==='Pick undone|Picked 13 cs|Moved|Moved|Put away','pick history recorded');
   // unlock + edit
   await page.click('text=Unlock to edit'); await page.waitForTimeout(200);
   ok(await page.isVisible('text=EDITING · v2'),'editing status');
@@ -160,6 +170,11 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.click('text=‹ Skids'); await page.waitForTimeout(100);
   await page.screenshot({path:out+'/8-home-wh.png',fullPage:true});
   await page.click('.tile >> nth=0'); await page.waitForTimeout(150);
+  await page.click('button:has-text("Pick items")'); await page.click('.sheet >> button:has-text("Pick the whole skid")'); await page.waitForTimeout(300);
+  ok(await page.isVisible('text=WAREHOUSE LOCATION · PICKED') && await page.evaluate(()=>skidLeft(curSkid())===0 && !!curSkid().picked),'whole skid picked');
+  await page.click('text=‹ Skids'); await page.click('button.searchbox'); await page.fill('#q','48213'); await page.waitForTimeout(300);
+  ok(/ALREADY PICKED/.test(await page.innerText('#results')),'picked skid moves to Already picked in search');
+  await page.click('.rescard >> nth=0'); await page.waitForTimeout(200);
   // phone width: banner must fit
   await page.setViewportSize({width:390,height:844}); await page.screenshot({path:out+'/6-phone.png',fullPage:true});
   const fit=await page.evaluate(()=>{ const b=document.querySelector('.banner'); return b.scrollWidth<=b.clientWidth+1; }); ok(fit,'banner text fits on phone');
