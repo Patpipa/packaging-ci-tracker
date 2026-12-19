@@ -38,7 +38,7 @@ h2{margin:0 0 8px;font-size:18px}
 .btn.small-btn{min-height:44px;font-size:14px}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .bignum{min-width:44px;text-align:center;font-size:26px;font-weight:800}
-.datebar .datebig{position:relative;font-size:22px;font-weight:800;text-align:center;flex:1}
+.datebar .datebig{position:relative;font-size:20px;font-weight:800;text-align:center;flex:1;display:flex;flex-direction:column;align-items:center}
 .datebar input[type=date]{position:absolute;inset:0;opacity:0;width:100%}
 .skidcard{display:flex;flex-direction:column;gap:4px;text-align:left;background:#fff;border:2px solid #f59e0b;border-radius:12px;padding:12px 14px;width:100%}
 .skidcard.locked{border:1px solid #e5e7eb}
@@ -72,6 +72,21 @@ h2{margin:0 0 8px;font-size:18px}
 .tick.on{border-color:#16a34a;background:#f0fdf4}.tick .box{width:30px;height:30px;border:2px solid #6b7280;border-radius:6px;display:flex;align-items:center;justify-content:center;font-weight:900;color:#16a34a;flex-shrink:0}
 .tick.on .box{border-color:#16a34a}.grow{flex:1;min-width:0}
 .chipbtn{min-height:44px;border:1px solid #d1d5db;background:#f9fafb;border-radius:999px;padding:0 14px;font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.stat{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:8px 2px;display:flex;flex-direction:column;align-items:center}
+.sv{font-size:26px;font-weight:800;line-height:1.1}.sv.g{color:#15803d}.sv.b{color:#1e3a8a}
+.sl{font-size:11px;font-weight:700;letter-spacing:.8px;color:#4b5563}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media (min-width:700px){.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.tile{background:#fff;border:2px solid #e5e7eb;border-radius:14px;padding:12px 8px;display:flex;flex-direction:column;align-items:center;gap:6px;min-height:190px;justify-content:center}
+.tile.active{border-color:#f59e0b}
+.tname{font-size:18px;font-weight:800;letter-spacing:1px}
+.tbadge{font-size:11px;font-weight:800;letter-spacing:1px;padding:3px 7px;border-radius:6px}
+.tbadge.fz{background:#1e3a8a;color:#fff}.tbadge.rf{border:2px solid #111827;padding:1px 5px}
+.tnum{font-size:46px;font-weight:800;line-height:1}.tunit{font-size:13px;color:#4b5563;margin-top:-4px}
+.tstat{font-size:12px;font-weight:700;padding:4px 8px;border-radius:999px;text-align:center}
+.tstat.green{background:#dcfce7;color:#14532d}.tstat.amber{background:#fef3c7;color:#78350f}.tstat.gray{background:#e5e7eb;color:#111827}
+.newtile{border:2px dashed #9ca3af;background:transparent}.newtile .plus{font-size:42px;font-weight:800;color:#f97316;line-height:1}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(120px);background:#111827;color:#fff;padding:12px 18px;border-radius:10px;font-weight:600;z-index:50;transition:transform .2s;max-width:90vw;text-align:center}
 #toast.show{transform:translateX(-50%) translateY(0)}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}}
@@ -1355,7 +1370,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v1.5';
+const APP_VERSION = 'v1.6';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1398,7 +1413,6 @@ let db = null;
 
 function dayRef(ds){ return db.collection('tracker').doc('mixedSkids_'+ds); }
 function parseDay(snap){ try{ if(snap && snap.exists && snap.data().data){ const d=JSON.parse(snap.data().data); return {skids:d.skids||[], total:d.total||0}; } }catch(e){ console.error(e); } return {skids:[],total:0}; }
-function dayTotal(day){ return Math.max(day.total||0, day.skids.length); }
 function curSkid(){ return S.day.skids.find(s=>s.id===S.skidId)||null; }
 
 /* Every change goes through one transaction, so two devices can't overwrite each other. */
@@ -1476,52 +1490,48 @@ function loginView(){
 }
 
 function statusChip(sk){
-  if(sk.status==='open') return `<span class="chip gray">OPEN</span>`;
+  if(sk.status==='open') return `<span class="chip gray">CHECKING…</span>`;
   if(sk.status==='editing') return `<span class="chip amber">EDITING · v${(sk.version||1)+1}</span>`;
   if((sk.version||1)>1) return `<span class="chip amber">UPDATED · v${sk.version}</span>`;
   return `<span class="chip green">SENT · LOCKED</span>`;
 }
-function skidTimes(sk){
-  const p=[];
-  if(sk.updatedAt && (sk.version||1)>1) p.push(`<b>Updated</b> ${clock(sk.updatedAt)}`);
-  if(sk.sentAt) p.push(`<b>Sent</b> ${clock(sk.sentAt)}`);
-  if(!sk.sentAt) p.push(`<b>Started</b> ${clock(sk.createdAt)}`);
-  return p.join(' · ');
+function tileStatus(sk){
+  if(sk.status==='open') return `<span class="tstat gray">Checking…</span>`;
+  if(sk.status==='editing') return `<span class="tstat amber">Editing now</span>`;
+  if((sk.version||1)>1) return `<span class="tstat amber">Updated v${sk.version} · ${clock(sk.updatedAt)}</span>`;
+  return `<span class="tstat green">Sent ${clock(sk.sentAt)}</span>`;
 }
+function typeBadge(type){ return type==='FROZEN' ? `<span class="tbadge fz">FROZEN</span>` : `<span class="tbadge rf">REFRIGERATED</span>`; }
 function homeView(){
-  const T = dayTotal(S.day), isToday = S.date===todayStr();
+  const isToday = S.date===todayStr();
   const skids = [...S.day.skids].sort((a,b)=>a.num-b.num);
-  const cards = skids.map(sk=>{ const t=totals(sk.lines||[]); const stale = sk.status==='sent' && sk.printedTotal && sk.printedTotal!==T;
-    return `<button class="skidcard ${sk.status!=='sent'?'':'locked'}" onclick="openSkid('${sk.id}')">
-      <div class="row between"><span class="sktitle">Skid ${sk.num} of ${T} · <span class="${sk.type==='FROZEN'?'tf':'tr'}">${sk.type}</span></span>${statusChip(sk)}</div>
-      <div class="muted">${(sk.lines||[]).length} jobs · ${t.cs} cs · ${lbsFmt(t.lb)} lb</div>
-      <div class="small">${skidTimes(sk)}</div>
-      ${stale?`<div class="warn small">Sheet says "of ${sk.printedTotal}" — today now has ${T} skids. Unlock & resend if Warehouse needs the new count.</div>`:''}
-    </button>`; }).join('');
+  const sent = skids.filter(s=>s.sentAt).length, fz = skids.filter(s=>s.type==='FROZEN').length, rf = skids.length-fz;
+  const boxes = skids.reduce((a,s)=>a+totals(s.lines||[]).cs,0);
+  const stat=(v,l,c)=>`<div class="stat"><span class="sv ${c||''}">${v}</span><span class="sl">${l}</span></div>`;
+  const tiles = skids.map(sk=>`<button class="tile ${sk.status!=='sent'?'active':''}" onclick="openSkid('${sk.id}')" aria-label="Skid ${sk.num}, ${sk.type}, ${totals(sk.lines||[]).cs} boxes">
+      <span class="tname">SKID ${sk.num}</span>${typeBadge(sk.type)}
+      <span class="tnum">${totals(sk.lines||[]).cs}</span><span class="tunit">boxes</span>${tileStatus(sk)}</button>`).join('');
   return `<header class="top"><div><div class="brand">SkidTrack</div><div class="sub">Mixed skids · Packaging</div></div>
-      <button class="btn ghost" onclick="openModal('settings')" aria-label="Settings">Settings</button></header>
+      <button class="btn ghost" onclick="openModal('settings')">Settings</button></header>
     <main class="wrap">
       <div class="card datebar">
-        <div class="lbl">PRODUCTION DATE</div>
         <div class="row between">
           <button class="btn sq" onclick="changeDate(-1)" aria-label="Previous day">‹</button>
-          <label class="datebig">${h(niceDate(S.date))}<input type="date" value="${S.date}" onchange="setDate(this.value)" aria-label="Pick production date"></label>
+          <label class="datebig"><span class="lbl" style="margin:0 0 2px">PRODUCTION DATE</span>${h(niceDate(S.date))}<input type="date" value="${S.date}" onchange="setDate(this.value)" aria-label="Pick production date"></label>
           <button class="btn sq" onclick="changeDate(1)" aria-label="Next day">›</button>
         </div>
-        ${isToday?'':`<button class="btn small-btn" onclick="setDate(todayStr())">Back to today</button>`}
+        ${isToday?'':`<button class="btn small-btn" style="margin-top:8px;width:100%" onclick="setDate(todayStr())">Back to today</button>`}
       </div>
-      <div class="card row between">
-        <div><div class="lbl" style="margin:0">MIXED SKIDS THIS DAY</div><div class="muted small">Sets the "of" in "Skid 1 of ${T}"</div></div>
-        <div class="row"><button class="btn sq" onclick="changeTotal(-1)" aria-label="Fewer skids">−</button><span class="bignum">${T}</span><button class="btn sq" onclick="changeTotal(1)" aria-label="More skids">+</button></div>
-      </div>
-      ${!S.loaded?'<div class="muted center pad">Loading…</div>': (cards || `<div class="empty">No mixed skids for this date yet.</div>`)}
-      <button class="btn primary big" onclick="openModal('new')">+ New mixed skid</button>
-      <div class="muted small center pad">SkidTrack ${APP_VERSION}</div>
+      <div class="stats">${stat(skids.length,'SKIDS')}${stat(sent,'SENT','g')}${stat(fz,'FROZEN','b')}${stat(rf,'REFRIG')}${stat(boxes,'BOXES')}</div>
+      <div class="row between"><h2 style="margin:0;letter-spacing:1px;font-size:15px">${isToday?"TODAY'S SKIDS":'SKIDS'}</h2><span class="muted small">${skids.length} so far</span></div>
+      ${!S.loaded?'<div class="muted center pad">Loading…</div>':`<div class="tiles">${tiles}<button class="tile newtile" onclick="openModal('new')"><span class="plus">+</span><span class="tname">New skid</span></button></div>`}
+      <div class="muted small center">Tap a skid to add, change, print or send it.</div>
+      <div class="muted small center">SkidTrack ${APP_VERSION}</div>
     </main>`;
 }
 
 function skidView(){
-  const sk = curSkid(), T = dayTotal(S.day), lines = sk.lines||[], t = totals(lines);
+  const sk = curSkid(), lines = sk.lines||[], t = totals(lines);
   const editable = sk.status!=='sent';
   const rows = lines.map((l,i)=>`<div class="line">
       <div class="lmain"><div class="ljob">Job ${h(l.job||'—')}</div><div class="lprod">${h(l.product||'')}</div></div>
@@ -1550,7 +1560,7 @@ function skidView(){
   }
   const histHtml = (sk.history||[]).map(e=>`<div class="hrow"><div class="htime">${clock(e.at)}</div><div><b>${h(e.action)}</b>${e.by&&e.by!=='—'?' by '+h(e.by):''}${e.detail?'<div class="muted small">'+h(e.detail)+'</div>':''}</div></div>`).join('');
   return `<header class="top"><button class="btn ghost" onclick="goHome()">‹ Skids</button>
-      <div class="center"><div class="brand small">Skid ${sk.num} of ${T}</div><div class="sub">${h(sk.code)} · ${h(niceDate(S.date))}</div></div>${statusChip(sk)}</header>
+      <div class="center"><div class="brand small">Skid ${sk.num}</div><div class="sub">${h(sk.code)} · ${h(niceDate(S.date))}</div></div>${statusChip(sk)}</header>
     <main class="wrap">
       ${banner}
       ${sk.status==='editing'?`<div class="warn">Editing a sent skid. When you lock it again it becomes <b>version ${(sk.version||1)+1}</b> and the sheet says <b>UPDATED</b>. Reprint it and resend it to Teams.</div>`:''}
@@ -1657,7 +1667,6 @@ function updLockBtn(){ const sk=curSkid(); const ok=(sk.lines||[]).every(l=>S.mo
 /* ---------- actions ---------- */
 function setDate(ds){ if(!ds) return; S.date=ds; S.view='home'; watchDay(); }
 function changeDate(n){ setDate(addDays(S.date,n)); }
-async function changeTotal(n){ await mutate(day=>{ const cur=dayTotal(day); const next=Math.max(day.skids.length, cur+n); if(next===cur) return false; day.total=next; }); }
 function goHome(){ S.view='home'; S.skidId=null; render(); }
 function openSkid(id){ S.skidId=id; S.view='skid'; render(); window.scrollTo(0,0); }
 function saveName(){ const v=$('nameInp').value.trim(); if(!v){ toast('Type your name'); return; } setName(v); S.modal=null; render(); }
@@ -1701,7 +1710,7 @@ async function deleteSkid(){ const sk=curSkid(); if(!sk) return;
     day.skids=day.skids.filter(x=>x.id!==sk.id);
     // skids after it that were never sent move up one number; sent ones keep the number on their sheet
     day.skids.forEach(x=>{ if(x.num>s.num && !x.sentAt){ x.num-=1; x.code=skidCode(x.date,x.num); } });
-    if(day.total && day.total>day.skids.length) day.total-=1; });
+    });
   if(ok!==false){ goHome(); toast(`Skid ${sk.num} deleted`); } }
 
 function diffLines(prev, cur, prevType, curType){
@@ -1718,7 +1727,7 @@ async function lockSkid(){
   rememberChecker(by); S.modal=null;
   const res = await mutate(day=>{
     const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status==='sent') return false;
-    const now=Date.now(), T=dayTotal(day), t=totals(s.lines||[]);
+    const now=Date.now(), t=totals(s.lines||[]);
     if(s.status==='editing'){
       const changes = diffLines(s.prevLines, s.lines, s.prevType, s.type);
       if(!changes.length){ s.status='sent'; delete s.prevLines; delete s.prevType; hist(s,'Re-locked — no changes', `Still v${s.version}`); return 'same'; }
@@ -1728,7 +1737,7 @@ async function lockSkid(){
       s.version=1; s.sentAt=now;
       hist(s, 'Checked, sent & locked (v1)', `Checked by ${by}. ${(s.lines||[]).length} jobs · ${t.cs} cs · ${lbsFmt(t.lb)} lb`);
     }
-    s.status='sent'; s.lockedAt=now; s.checkedBy=by; s.printedTotal=T; delete s.prevLines; delete s.prevType;
+    s.status='sent'; s.lockedAt=now; s.checkedBy=by; delete s.prevLines; delete s.prevType;
     return 'locked';
   });
   render();
@@ -1742,10 +1751,10 @@ async function cancelEdit(){ const sk=curSkid(); if(!confirm(`Cancel editing and
   await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status!=='editing') return false; s.lines=s.prevLines||s.lines; s.type=s.prevType||s.type; s.status='sent'; delete s.prevLines; delete s.prevType; hist(s,'Edit cancelled', `Back to v${s.version}`); }); }
 
 /* ---------- the sheet: drawn once on canvas, used for print AND PDF ---------- */
-function fileName(sk){ const T=sk.printedTotal||dayTotal(S.day); return `${sk.date} Mixed Skid ${sk.num} of ${T} ${sk.type}${(sk.version||1)>1?' UPDATED v'+sk.version:''}.pdf`; }
+function fileName(sk){ return `${sk.date} Mixed Skid ${sk.num} ${sk.type}${(sk.version||1)>1?' UPDATED v'+sk.version:''}.pdf`; }
 function qrText(sk, mode){
-  const T=sk.printedTotal||dayTotal(S.day), t=totals(sk.lines||[]), lines=sk.lines||[];
-  const L=[`MIXED SKID ${sk.code}`, sk.type, `Production date: ${bigDate(sk.date)}`, `Skid ${sk.num} of ${T} - version ${sk.version||1}${(sk.version||1)>1?' UPDATED':''}`];
+  const t=totals(sk.lines||[]), lines=sk.lines||[];
+  const L=[`MIXED SKID ${sk.code}`, sk.type, `Production date: ${bigDate(sk.date)}`, `Skid ${sk.num} - version ${sk.version||1}${(sk.version||1)>1?' UPDATED':''}`];
   if(mode==='full') L.push(`Locked ${stamp(sk.lockedAt||Date.now()).replace(' · ',' ')} - checked by ${sk.checkedBy||''}`);
   L.push('--');
   if(mode==='full') lines.forEach(l=>L.push(`Job ${l.job} | ${l.product} | ${l.cases} cs | ${lbsFmt(l.lbs)} lb`));
@@ -1768,7 +1777,7 @@ function fitText(ctx, text, x, y, maxW, align){
   ctx.textAlign=align||'left'; ctx.fillText(text,x,y);
 }
 function drawSheetPages(sk){
-  const T=sk.printedTotal||dayTotal(S.day), lines=sk.lines||[], t=totals(lines), upd=(sk.version||1)>1;
+  const lines=sk.lines||[], t=totals(lines), upd=(sk.version||1)>1;
   const qr=makeSkidQR(sk);
   const rowH=40, headRow=34, totRow=42, footH=60+18+78+18+84; // sign lines + sent box + note
   const cols=[0.13,0.57,0.12,0.18], cw=W-2*PADX;
@@ -1798,7 +1807,7 @@ function drawSheetPages(sk){
       x.textAlign='left'; x.font=`bold 18px ${FONT}`; x.fillText('PRODUCTION DATE · '+DAYS[dateObj(sk.date).getDay()], PADX, y+20);
       x.font=`bold 72px ${FONT}`; fitText(x, bigDate(sk.date), PADX, y+92, qx-PADX-16);
       x.fillRect(PADX,y+112,128,32); x.fillStyle='#fff'; x.font=`bold 17px ${FONT}`; x.fillText('MIXED SKID',PADX+12,y+134); x.fillStyle='#111';
-      x.font=`bold 30px ${FONT}`; x.fillText(`Skid ${sk.num} of ${T}`, PADX+142, y+139);
+      x.font=`bold 30px ${FONT}`; x.fillText(`Skid ${sk.num}`, PADX+142, y+139);
       x.font=`bold 22px ${FONT}`; x.fillStyle='#333'; x.fillText('ID '+sk.code + (nPages>1?`   ·   page 1 of ${nPages}`:''), PADX, y+178); x.fillStyle='#111';
       if(qr){ // drawn on whole device pixels so every module is crisp
         const n=qr.getModuleCount(), m=Math.floor(qrSize*SCALE/(n+2)), sz=m*(n+2), ox=Math.round(qx*SCALE+(qrSize*SCALE-sz)/2), oy=Math.round(y*SCALE+(qrSize*SCALE-sz)/2);
@@ -1811,7 +1820,7 @@ function drawSheetPages(sk){
     } else {
       x.lineWidth=4; x.strokeRect(PADX+2,y+2,cw-4,66); x.textAlign='left'; x.font=`bold 30px ${FONT}`;
       x.fillText(`${sk.type} · ${bigDate(sk.date)}`, PADX+16, y+44); x.textAlign='right'; x.font=`bold 18px ${FONT}`;
-      x.fillText(`Skid ${sk.num} of ${T} · page ${pi+1} of ${nPages} (continued)`, W-PADX-16, y+42); y+=70+18;
+      x.fillText(`Skid ${sk.num} · page ${pi+1} of ${nPages} (continued)`, W-PADX-16, y+42); y+=70+18;
     }
     // table
     const colX=[PADX]; cols.forEach((f,k)=>colX.push(colX[k]+f*cw));
@@ -1877,7 +1886,7 @@ function buildPdf(canvases){
   push(x+`trailer\n<< /Size ${total+1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
   return new Blob(parts,{type:'application/pdf'});
 }
-function pdfKey(sk){ return `${sk.id}|${sk.version}|${sk.lockedAt}|${sk.printedTotal}`; }
+function pdfKey(sk){ return `${sk.id}|${sk.version}|${sk.lockedAt}`; }
 function getPdf(sk){ const k=pdfKey(sk); if(!S.pdf[k]){ const pages=drawSheetPages(sk); S.pdf[k]={pages, blob:buildPdf(pages)}; } return S.pdf[k]; }
 function prebuildPdf(sk){ const k=pdfKey(sk); if(S.pdf[k]) return; setTimeout(()=>{ try{ const c=curSkid(); if(c && pdfKey(c)===k) getPdf(c); }catch(e){ console.error(e); } }, 60); }
 

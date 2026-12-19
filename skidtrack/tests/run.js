@@ -11,8 +11,8 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   ok(await page.isVisible('#nameInp'),'asks for name first time');
   await page.fill('#nameInp','Walter'); await page.click('text=Save'); await page.waitForTimeout(100);
   await page.screenshot({path:out+'/1-home-empty.png'});
-  await page.click('button:has-text("New mixed skid")'); await page.click('.typebtn.refr'); await page.waitForTimeout(200);
-  ok(await page.isVisible('text=Skid 1 of 1'),'skid 1 created');
+  await page.click('.newtile'); await page.click('.typebtn.refr'); await page.waitForTimeout(200);
+  ok(await page.evaluate(()=>S.view==='skid'&&curSkid().num===1),'skid 1 created');
   // validation
   await page.click('button:has-text("Add job / product")'); await page.click('.sheet >> button:text-is("Save")'); ok(await page.isVisible('text=Enter the job #'),'validation shows');
   await page.fill('#fJob','48213'); await page.fill('#fProd','6036'); await page.waitForTimeout(250); console.log('lib',await page.evaluate(()=>[S.lib.length, document.getElementById('sugg')&&document.getElementById('sugg').innerHTML.length, S.modal&&S.modal.draft.product]));
@@ -46,7 +46,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   ok(await page.isVisible('text=SENT & LOCKED · v1'),'locked v1');
   ok(!(await page.isVisible('button:has-text("Add job / product")')),'no adding while locked');
   const fn=await page.evaluate(()=>fileName(curSkid())); const today=await page.evaluate(()=>todayStr());
-  ok(fn===`${today} Mixed Skid 1 of 1 REFRIGERATED.pdf`,'file name: '+fn);
+  ok(fn===`${today} Mixed Skid 1 REFRIGERATED.pdf`,'file name: '+fn);
   await page.screenshot({path:out+'/4-skid-locked.png',fullPage:true});
   // PDF + sheet image
   const saveSheet=async(name)=>{ const r=await page.evaluate(async()=>{ const p=getPdf(curSkid()); const buf=new Uint8Array(await p.blob.arrayBuffer()); let s=''; for(let i=0;i<buf.length;i++) s+=String.fromCharCode(buf[i]); return {pdf:btoa(s), imgs:p.pages.map(c=>c.toDataURL('image/png').split(',')[1])}; });
@@ -68,31 +68,30 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.click('text=Unlock to edit'); await page.waitForTimeout(100); await page.click('text=Final check & lock'); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(200);
   ok(await page.evaluate(()=>curSkid().version)===2,'no-change relock keeps v2');
   // second skid frozen with many lines
-  await page.click('text=‹ Skids'); await page.click('button:has-text("New mixed skid")'); await page.click('.typebtn.frozen'); await page.waitForTimeout(200);
-  ok(await page.isVisible('text=Skid 2 of 2'),'skid 2 of 2');
+  await page.click('text=‹ Skids'); await page.click('.newtile'); await page.click('.typebtn.frozen'); await page.waitForTimeout(200);
+  ok(await page.evaluate(()=>curSkid().num===2),'skid 2 created');
   await page.evaluate(async()=>{ await mutate(day=>{ const s=day.skids.find(x=>x.num===2); for(let i=0;i<26;i++) s.lines.push({id:'x'+i,job:String(49000+i),product:'Very long product description number '+i+' Beef Top Sirloin Slices Marinated Extra Long Name',cases:String(i+1),lbs:String((i+1)*20)}); }); });
   await page.waitForTimeout(200);
   await page.click('text=Final check & lock'); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(300);
   const pages=await saveSheet('sheet-frozen-long'); ok(pages>=2,'long skid spans '+pages+' pages');
-  // home stale warning
-  await page.click('text=‹ Skids'); await page.waitForTimeout(100);
-  ok(await page.isVisible('text=Sheet says "of 1"'),'stale total warning on skid 1');
-  await page.click('[aria-label="Fewer skids"]'); await page.waitForTimeout(150);
-  ok(await page.evaluate(()=>dayTotal(S.day))===2,'cannot go below skid count');
-  await page.click('[aria-label="More skids"]'); await page.waitForTimeout(150);
-  ok(await page.isVisible('text=Skid 1 of 3'),'total raised to 3');
+  // home tiles + summary
+  await page.click('text=‹ Skids'); await page.waitForTimeout(150);
+  ok(await page.locator('.tile:not(.newtile)').count()===2,'two skid tiles');
+  const stats=await page.innerText('.stats'); console.log(stats.replace(/\n/g,' '));
+  ok(/2\s*SKIDS/.test(stats) && /2\s*SENT/.test(stats) && /1\s*FROZEN/.test(stats) && /1\s*REFRIG/.test(stats),'summary row counts');
+  ok(await page.isVisible('.tile >> text=UPDATED') || await page.isVisible('.tile >> text=Updated v2'),'tile shows updated status');
   await page.screenshot({path:out+'/5-home.png',fullPage:true});
   // delete rule: new skid 3, delete it; can't delete sent
-  await page.click('button:has-text("New mixed skid")'); await page.click('.typebtn.refr'); await page.waitForTimeout(200);
+  await page.click('.newtile'); await page.click('.typebtn.refr'); await page.waitForTimeout(200);
   ok(await page.isVisible('text=Delete this skid'),'delete offered for unsent newest skid');
   await page.click('text=Delete this skid'); await page.waitForTimeout(200);
   ok(await page.evaluate(()=>S.day.skids.length)===2,'skid deleted');
-  await page.click('.skidcard >> nth=1'); await page.waitForTimeout(150);
+  await page.click('.tile >> nth=1'); await page.waitForTimeout(150);
   ok(await page.isVisible('button:has-text("Delete this skid")'),'delete offered on a sent skid');
   await page.click('button:has-text("Delete this skid")'); await page.waitForTimeout(250);
   ok(await page.evaluate(()=>S.day.skids.length)===1 && await page.evaluate(()=>S.view)==='home','sent skid deleted after two confirms');
   // print path builds images
-  await page.click('.skidcard >> nth=0'); await page.waitForTimeout(150); console.log((await page.innerText('#app')).slice(0,400));
+  await page.click('.tile >> nth=0'); await page.waitForTimeout(150); console.log((await page.innerText('#app')).slice(0,400));
   await page.evaluate(()=>{ window.print=()=>{ window.__printed=document.querySelectorAll('#printArea img').length; }; });
   await page.click('button:has-text("Print")'); await page.waitForTimeout(500);
   ok(await page.evaluate(()=>window.__printed)===1,'print prepares 1 page image');
