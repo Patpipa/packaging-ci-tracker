@@ -14,7 +14,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.click('.newtile'); await page.click('.typebtn.refr'); await page.waitForTimeout(200);
   ok(await page.evaluate(()=>S.view==='skid'&&curSkid().num===1),'skid 1 created');
   // validation
-  await page.click('button:has-text("Add job / product")'); await page.click('.sheet >> button:text-is("Save")'); ok(await page.isVisible('text=Enter the job #'),'validation shows');
+  await page.waitForFunction(()=>S.lib.length>0); await page.click('button:has-text("Add job / product")'); await page.click('.sheet >> button:text-is("Save")'); ok(await page.isVisible('text=Enter the job #'),'validation shows');
   await page.fill('#fJob','48213'); await page.fill('#fProd','6036'); await page.waitForTimeout(250); console.log('lib',await page.evaluate(()=>[S.lib.length, document.getElementById('sugg')&&document.getElementById('sugg').innerHTML.length, S.modal&&S.modal.draft.product]));
   ok(await page.isVisible('.sugg'),'product suggestion shows'); await page.click('.sugg'); 
   ok((await page.inputValue('#fProd'))==='Earls Sirloin 6oz' && (await page.inputValue('#fJob'))==='603630','picking a product fills description and code');
