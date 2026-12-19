@@ -241,7 +241,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.135 - 2026-12-18 (Command Center restyle: big 2×2 buttons on top, accounted box, machine tiles with job numbers (idle folded), crew table name · status · where · here for, slim Lead/Yield rows — same logic)';
+const APP_VERSION = 'v205.136 - 2026-12-18 (Command: "Crew Command Center" line removed; box says "Nobody on the floor right now" when everyone has gone home)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -4374,7 +4374,7 @@ function crewSummaryBar(){
   const T = todayStr(), ppl = crewRoster(); let here = 0, away = 0, late = 0, unp = 0;
   ppl.forEach(n=>{ const st = crewStatusOf(n); if(st.away) away++; else if(st.late) late++; else { here++; if(st.unplaced) unp++; } });
   const chip = (lab, v, c)=>`<div style="flex:1;min-width:0;text-align:center;padding:4px 1px;border-radius:9px;background:var(--panel2);"><div class="mono" style="font-size:16px;font-weight:800;color:${c||'var(--text)'};line-height:1.15;">${v}</div><div style="font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;">${lab}</div></div>`;
-  return `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:0 0 6px;"><div style="font-family:'Oswald',sans-serif;font-size:17px;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;">Crew Command Center</div><div class="cb-mut" style="font-size:11px;white-space:nowrap;">${fmtTime12(m2hh(REG_A)).replace(':00','')} – ${fmtTime12(m2hh(REG_B))}</div></div>
+  return `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:0 0 6px;"><div></div><div class="cb-mut" style="font-size:11px;white-space:nowrap;">${fmtTime12(m2hh(REG_A)).replace(':00','')} – ${fmtTime12(m2hh(REG_B))}</div></div>
     <div style="position:sticky;top:64px;z-index:15;background:var(--bg);padding:4px 0 8px;margin:0 -2px;">
     <div style="display:flex;gap:5px;">${chip('Total', ppl.length)}${chip('Here', here, 'var(--run)')}${chip('Away', away, 'var(--muted)')}${chip('Late', late, late?'var(--change)':'var(--muted)')}${chip('Unplaced', unp, unp?'var(--wait)':'var(--muted)')}</div>
     <div style="display:flex;gap:4px;margin-top:8px;">${[['list','List'],['history','History'],['setup','Setup']].map(([v,l])=>`<button type="button" onclick="crewSec='${v}';crewSheet=null;render()" style="flex:1;padding:8px 2px;border-radius:9px;white-space:nowrap;border:1.5px solid ${crewSec===v?'var(--amber)':'var(--line)'};background:${crewSec===v?'var(--amber-dim)':'var(--panel)'};color:${crewSec===v?'var(--amber)':'var(--muted)'};font-family:'Oswald',sans-serif;font-size:12px;letter-spacing:.03em;text-transform:uppercase;">${l}</button>`).join('')}</div></div>`;
@@ -4403,6 +4403,8 @@ function ccAccountedHTML(){ // v205.132: one box — left: who's not on a statio
       return `<div style="border:2px solid ${c};border-radius:12px;padding:10px 12px;margin-bottom:10px;"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;"><span style="font-weight:800;font-size:17px;color:${c};">${escapeHtml(lab)}</span><span style="font-weight:800;color:${c};white-space:nowrap;">${fmtShort(mins)}</span></div>
         <div class="cb-mut" style="font-size:12.5px;margin-top:2px;">since ${fmtTime12(st)} · everyone in today${brN ? ' · side machines paused' : ''}</div>${brN && typeof workThroughHTML==='function' ? workThroughHTML() : ''}</div>`; })() : '';
   if(grpStop && !watch.length) return stopHTML;
+  const anyHere = crewRoster().some(n=>crewRowOf(T,n).st==='here' && !String(whereOf(n)||'').startsWith('Not here') && !String(whereOf(n)||'').startsWith('Lent'));
+  if(!anyHere && !free.length && !watch.length) return `<div style="border:2px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px;font-weight:800;font-size:16px;color:var(--muted);">Nobody on the floor right now</div>`; // v205.136
   if(!free.length && !watch.length) return `<div style="border:2px solid var(--run);border-radius:12px;padding:12px 14px;margin-bottom:10px;font-weight:800;font-size:17px;color:var(--run);">✓ Everyone is on a station · all lines staffed</div>`;
   const sq = short.slice();
   const left = free.length ? free.map(p=>{ const to = sq.shift(), c = p.m>=10 ? 'var(--wait)' : 'var(--change)';
