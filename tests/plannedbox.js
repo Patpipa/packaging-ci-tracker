@@ -7,7 +7,7 @@ const { chromium } = require('playwright'); const fs=require('fs'); const path=r
     H.at('07:55'); await confirmTodaysCrew(false);
     H.at('08:00'); openAllLineSetup(); allLineSetup.reason='Scheduled Stretching'; await startAllLineStop(); await H.sync();
     H.at('08:06'); Router.go('crew'); crewSec='list'; render(); const t = document.getElementById('main').innerText; o.t = t.slice(0,300);
-    ok('stop', /Scheduled Stretching/i.test(t) && /crew in it/i.test(t), o.t); ok('notIdle', !/idle/i.test(t.split('MACHINES')[0]) && !/not on a station/i.test(t), o.t);
+    ok('stop', /Scheduled Stretching/i.test(t) && /everyone in today/i.test(t), o.t); ok('notIdle', !/idle/i.test(t.split('MACHINES')[0]) && !/not on a station/i.test(t), o.t);
     await endCrewPlanned(); if(openAllLineStops().length) await resumeAllLineStop(openAllLineStops()[0].id); H.at('08:10'); render();
     ok('after', /not on a station/i.test(document.getElementById('main').innerText));
     return {o, bad}; });
