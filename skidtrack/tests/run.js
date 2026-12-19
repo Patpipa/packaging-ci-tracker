@@ -92,7 +92,10 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.evaluate(()=>{ window.print=()=>{ window.__printed=document.querySelectorAll('#printArea img').length; }; });
   await page.click('button:has-text("Print")'); await page.waitForTimeout(500);
   ok(await page.evaluate(()=>window.__printed)===1,'print prepares 1 page image');
-  await page.emulateMedia({media:'print'}); await page.pdf({path:out+'/printed.pdf',format:'A4'}); await page.emulateMedia({media:'screen'});
+  await page.emulateMedia({media:'print'});
+  for(const [fmt,m] of [['A4','0'],['Letter','0'],['Letter','0.5in'],['A4','0.5in']]){ const buf=await page.pdf({format:fmt, margin:{top:m,bottom:m,left:m,right:m}, preferCSSPageSize:false}); const n=(buf.toString('latin1').match(/\/Type\s*\/Page[^s]/g)||[]).length; ok(n===1, `prints on 1 page: ${fmt} margin ${m} (got ${n})`); if(fmt==='Letter'&&m==='0.5in') fs.writeFileSync(out+'/printed-letter.pdf',buf); }
+
+  await page.emulateMedia({media:'screen'});
   // phone width: banner must fit
   await page.setViewportSize({width:390,height:844}); await page.screenshot({path:out+'/6-phone.png',fullPage:true});
   const fit=await page.evaluate(()=>{ const b=document.querySelector('.banner'); return b.scrollWidth<=b.clientWidth+1; }); ok(fit,'banner text fits on phone');
