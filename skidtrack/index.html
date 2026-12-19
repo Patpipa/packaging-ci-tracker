@@ -1355,7 +1355,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v1.2';
+const APP_VERSION = 'v1.3';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1780,9 +1780,8 @@ function drawSheetPages(sk){
     if(pi===0){
       // storage type banner — the biggest thing on the page
       if(sk.type==='FROZEN'){ x.fillRect(PADX,y,cw,124); x.fillStyle='#fff'; } else { x.lineWidth=6; x.strokeRect(PADX+3,y+3,cw-6,118); }
-      let fs=92; x.font=`bold ${fs}px ${FONT}`; while(fs>50 && x.measureText(sk.type).width>cw-80){ fs-=2; x.font=`bold ${fs}px ${FONT}`; }
-      x.textAlign='center'; x.fillText(sk.type, W/2, y+84);
-      x.font=`bold 17px ${FONT}`; x.fillText('KEEP '+sk.type, W/2, y+108); x.fillStyle='#111'; y+=124+18;
+      const word='KEEP '+sk.type; let fs=96; x.font=`bold ${fs}px ${FONT}`; while(fs>40 && x.measureText(word).width>cw-60){ fs-=2; x.font=`bold ${fs}px ${FONT}`; }
+      x.textAlign='center'; x.fillText(word, W/2, y+62+fs*0.36); x.fillStyle='#111'; y+=124+18;
       if(upd){ x.lineWidth=3; x.strokeRect(PADX+1.5,y+1.5,cw-3,37); x.font=`bold 20px ${FONT}`; x.textAlign='center';
         x.fillText(`UPDATED SHEET — VERSION ${sk.version} — REPLACES ALL EARLIER COPIES`, W/2, y+27); y+=52; }
       // production date + skid
