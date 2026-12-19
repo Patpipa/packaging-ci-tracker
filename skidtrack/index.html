@@ -1402,7 +1402,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v2.7';
+const APP_VERSION = 'v2.8';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1684,7 +1684,7 @@ function skidView(){
 
 function whPanel(sk){
   if(!sk.loc) return `<div class="whbox"><div class="whlbl">WAREHOUSE LOCATION</div><div class="whnone">${PIN} No bay yet</div>
-    <button class="btn wh big" onclick="openLoc()">Set location / bay</button></div>`;
+    <button class="btn wh big" onclick="needName('loc')">Set location / bay</button></div>`;
   const who = sk.loc.by && sk.loc.by!=='—' ? ' by '+h(sk.loc.by) : '';
   const total=totals(sk.lines||[]).cs, left=skidLeft(sk), partly=!sk.picked && hasPicks(sk), last=(sk.picks||[]).slice(-1)[0];
   const pct = total ? Math.round(100*left/total) : 0;
@@ -1695,8 +1695,8 @@ function whPanel(sk){
     ${sk.loc.moves?`<div class="whmoved">Moved ${stamp(sk.loc.at)}${who}<span class="muted"> · from ${h(sk.loc.from||'')}${sk.loc.moves>1?' · moved '+sk.loc.moves+' times':''}</span></div>`:''}
     <div class="muted small">Put away ${stamp(sk.loc.putAt||sk.loc.at)}${(sk.loc.putBy||sk.loc.by)&&(sk.loc.putBy||sk.loc.by)!=='—'?' by '+h(sk.loc.putBy||sk.loc.by):''}</div>
     ${sk.picked?`<div class="muted small"><b>All picked</b> ${stamp(sk.picked.at)}${sk.picked.by&&sk.picked.by!=='—'?' by '+h(sk.picked.by):''}</div>`:''}
-    <div class="row2">${sk.picked?`<button class="btn" onclick="undoLastPick()">Undo last pick</button><button class="btn" onclick="openLoc()">Change bay</button>`
-      :`<button class="btn wh" onclick="openPick()">Pick items</button><button class="btn whline" onclick="openLoc()">Move / change bay</button>`}</div>
+    <div class="row2">${sk.picked?`<button class="btn" onclick="undoLastPick()">Undo last pick</button><button class="btn" onclick="needName('loc')">Change bay</button>`
+      :`<button class="btn wh" onclick="openPick()">Pick items</button><button class="btn whline" onclick="needName('loc')">Move / change bay</button>`}</div>
     ${partly?`<button class="btn" onclick="undoLastPick()">Undo last pick</button>`:''}</div>`;
 }
 function recentPickers(){ try{ return JSON.parse(localStorage.getItem('skid_pickers')||'[]'); }catch(e){ return []; } }
@@ -1705,7 +1705,7 @@ function rememberPicker(n){ try{ const a=recentPickers().filter(x=>x.toLowerCase
 function openPick(){ needName('pick'); }
 function needName(next){ openModal('picker',{next, who:''}); }
 const GATE={ pick:['Who is picking?','pick from','Open pick list'], undo:['Who is undoing the pick?','undo the last pick on','Continue'],
-  check:['Who is checking this skid?','check and lock','Start final check'], unlock:['Who is unlocking?','unlock','Continue'], delete:['Who is deleting?','delete','Continue'] };
+  check:['Who is checking this skid?','check and lock','Start final check'], loc:['Who is moving this skid?','set or change the bay of','Continue'], unlock:['Who is unlocking?','unlock','Continue'], delete:['Who is deleting?','delete','Continue'] };
 function pickerModal(){ const m=S.modal, sk=curSkid();
   const g=GATE[m.next]||GATE.pick;
   return sheet(`<h2>${g[0]}</h2><div class="muted">Enter your name to ${g[1]} <b>Skid ${sk.num}</b>. It's saved in the skid's history.</div>
@@ -1717,6 +1717,7 @@ function pickerGo(){ const who=String(S.modal.who||'').trim(); if(who.length<2){
   const nx=S.modal.next;
   if(nx==='undo'){ S.modal=null; render(); doUndoLastPick(who); return; }
   if(nx==='check'){ openModal('check',{by:who}); return; }
+  if(nx==='loc'){ openLoc(who); return; }
   if(nx==='unlock'){ S.modal=null; render(); unlockSkid(who); return; }
   if(nx==='delete'){ S.modal=null; render(); deleteSkid(who); return; }
   const sk=curSkid(); const q={}; (sk.lines||[]).forEach(l=>q[l.id]=0); openModal('pick',{q, order:'', who}); }
@@ -1790,10 +1791,10 @@ function renderResults(){
 }
 function openSearch(){ S.view='search'; render(); setTimeout(()=>{ const q=$('q'); if(q) q.focus(); },60); }
 function openFromIndex(ds,id){ if(ds===S.date && S.day.skids.some(x=>x.id===id)){ openSkid(id); return; } S.pendingOpen=id; S.date=ds; S.view='home'; watchDay(); }
-function openLoc(){ const sk=curSkid(); openModal('loc', {area: sk.loc?sk.loc.area||'':'', bay: sk.loc?sk.loc.bay||'':''}); }
+function openLoc(who){ const sk=curSkid(); openModal('loc', {who, area: sk.loc?sk.loc.area||'':'', bay: sk.loc?sk.loc.bay||'':''}); }
 function locModal(){
   const sk=curSkid(), m=S.modal, areas=S.settings.areas||[], warn=areaWarn(m.area, sk.type);
-  return sheet(`<h2>Where is Skid ${sk.num}?</h2><div class="muted small">KEEP ${sk.type} · ${totals(sk.lines||[]).cs} cs · ${(sk.lines||[]).length} jobs</div>
+  return sheet(`<h2>Where is Skid ${sk.num}?</h2><div class="pickerbar">Moved by: <b>${h(m.who||'')}</b> <button class="btn small-btn" onclick="needName('loc')">Not you?</button></div><div class="muted small">KEEP ${sk.type} · ${totals(sk.lines||[]).cs} cs · ${(sk.lines||[]).length} jobs</div>
     ${areas.length?`<div class="lbl">AREA</div><div class="row wrapr">${areas.map((a,k)=>`<button class="chipbtn ${m.area===a?'on':''}" onclick="S.modal.area=${m.area===a?"''":`S.settings.areas[${k}]`};render()">${h(a)}</button>`).join('')}</div>`
       :`<div class="muted small">No area names yet — type the whole location below (for example "Cooler 2 B4"). Add area names in Settings later.</div>`}
     <label class="lbl" for="bayInp">${areas.length?'BAY':'LOCATION / BAY'}</label><input class="inp" id="bayInp" value="${h(m.bay)}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" oninput="S.modal.bay=this.value">
@@ -1804,17 +1805,18 @@ function locModal(){
     <button class="btn" onclick="closeModal()">Cancel</button>`);
 }
 async function saveLoc(){
-  const sk=curSkid(), area=String(S.modal.area||'').trim(), bay=String(($('bayInp')||{}).value||S.modal.bay||'').trim();
+  const sk=curSkid(), who=S.modal.who, area=String(S.modal.area||'').trim(), bay=String(($('bayInp')||{}).value||S.modal.bay||'').trim();
+  if(!who){ needName('loc'); return; }
   if(!area && !bay){ toast('Pick an area or type a bay'); return; }
   if(bay) rememberBay(bay); S.modal=null;
-  await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s) return false; const prev=s.loc; const loc={area, bay, at:Date.now(), by:getName()||'—'};
+  await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s) return false; const prev=s.loc; const loc={area, bay, at:Date.now(), by:who};
     if(prev && prev.area===area && prev.bay===bay) return false;
     if(prev){ loc.putAt=prev.putAt||prev.at; loc.putBy=prev.putBy||prev.by; loc.moves=(prev.moves||0)+1; loc.from=locText(prev); } else { loc.putAt=loc.at; loc.putBy=loc.by; }
-    s.loc=loc; hist(s, prev?'Moved':'Put away', `${locText(loc)}${prev?' (was '+locText(prev)+')':''}`); });
+    s.loc=loc; hist(s, prev?'Moved':'Put away', `${locText(loc)}${prev?' (was '+locText(prev)+')':''}`, who); });
   render(); toast('Location saved');
 }
-async function clearLoc(){ const sk=curSkid(); if(!confirm('Remove the location from this skid?')) return; S.modal=null;
-  await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||!s.loc) return false; hist(s,'Location removed', locText(s.loc)); delete s.loc; delete s.picked; }); render(); }
+async function clearLoc(){ const sk=curSkid(), who=S.modal.who; if(!confirm('Remove the location from this skid?')) return; S.modal=null;
+  await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||!s.loc) return false; hist(s,'Location removed', locText(s.loc), who); delete s.loc; delete s.picked; }); render(); }
 function areasModal(){ const areas=S.settings.areas||[];
   return sheet(`<h2>Warehouse areas</h2><div class="muted small">The names Warehouse uses for rooms or zones. They show as buttons when setting a skid's location.</div>
     ${areas.length?areas.map((a,k)=>`<div class="row between line"><b>${h(a)}</b><button class="btn danger small-btn" onclick="removeArea(${k})" aria-label="Remove ${h(a)}">Remove</button></div>`).join(''):'<div class="empty">No areas yet.</div>'}

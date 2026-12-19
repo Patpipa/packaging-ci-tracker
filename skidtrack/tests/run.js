@@ -65,12 +65,13 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   ok(await saveSheet('sheet-v1')===1,'one page for 3 lines');
   // warehouse location
   ok(await page.isVisible('.whbox >> text=No bay yet'),'warehouse panel shows no bay');
-  await page.click('button:has-text("Set location / bay")'); await page.fill('#bayInp','Cooler 2 B4'); await page.click('button:has-text("Save location")'); await page.waitForTimeout(300);
+  await page.click('button:has-text("Set location / bay")'); await page.fill('#whoInp','Raj'); await page.click('#whoGo'); await page.fill('#bayInp','Cooler 2 B4'); await page.click('button:has-text("Save location")'); await page.waitForTimeout(300);
   ok(await page.isVisible('.whloc >> text=Cooler 2 B4'),'location saved and shown');
-  await page.click('button:has-text("Move / change bay")'); await page.fill('#bayInp','Cooler 2 B6'); await page.click('button:has-text("Save location")'); await page.waitForTimeout(300);
+  ok(await page.evaluate(()=>curSkid().loc.by==='Raj' && curSkid().history[0].by==='Raj'),'put-away recorded under the mover name');
+  await page.click('button:has-text("Move / change bay")'); await page.fill('#whoInp','Raj'); await page.click('#whoGo'); await page.fill('#bayInp','Cooler 2 B6'); await page.click('button:has-text("Save location")'); await page.waitForTimeout(300);
   ok(await page.isVisible('.whmoved >> text=from Cooler 2 B4') && await page.isVisible('.whbox >> text=Put away'),'move shows time stamp and old bay, put-away time kept');
   await page.screenshot({path:out+'/9-moved.png'});
-  await page.click('button:has-text("Move / change bay")'); await page.fill('#bayInp','Cooler 2 B4'); await page.click('button:has-text("Save location")'); await page.waitForTimeout(300);
+  await page.click('button:has-text("Move / change bay")'); await page.fill('#whoInp','Raj'); await page.click('#whoGo'); await page.fill('#bayInp','Cooler 2 B4'); await page.click('button:has-text("Save location")'); await page.waitForTimeout(300);
   await page.click('button:has-text("Pick items")'); await page.waitForTimeout(100);
   ok(await page.isVisible('text=Who is picking?') && !(await page.isVisible('.pickrow')) && await page.isDisabled('#whoGo'),'name required before the pick list');
   await page.fill('#whoInp','Raj'); await page.click('#whoGo'); await page.waitForTimeout(100);
@@ -176,7 +177,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   ok(await page.evaluate(()=>S.settings.areas.includes('Cooler 1')),'area added');
   await page.click('.sheet >> button:text-is("Done")'); await page.click('.sheet >> button:text-is("Close")');
   await page.click('.tile >> nth=0'); await page.waitForTimeout(150);
-  await page.click('button:has-text("Move / change bay")'); await page.click('.chipbtn:has-text("Cooler 1")'); await page.waitForTimeout(80);
+  await page.click('button:has-text("Move / change bay")'); await page.fill('#whoInp','Raj'); await page.click('#whoGo'); await page.click('.chipbtn:has-text("Cooler 1")'); await page.waitForTimeout(80);
   ok(!(await page.isVisible('.mmbox')),'refrigerated skid in cooler: no warning');
   await page.click('.sheet >> button:text-is("Cancel")');
   ok(await page.evaluate(()=>/sounds like a cooler/.test(areaWarn('Cooler 1','FROZEN')) && /sounds like a freezer/.test(areaWarn('Freezer 2','REFRIGERATED'))),'wrong-room warnings');
