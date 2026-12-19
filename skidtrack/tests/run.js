@@ -73,6 +73,9 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.click('button:has-text("Move / change bay")'); await page.fill('#bayInp','Cooler 2 B4'); await page.click('button:has-text("Save location")'); await page.waitForTimeout(300);
   await page.click('button:has-text("Pick items")'); await page.waitForTimeout(100);
   ok(await page.isDisabled('.sheet >> button:has-text("Save pick")'),'save pick disabled at 0');
+  await page.fill('[aria-label="Cases to pick of 48213"]','50'); await page.waitForTimeout(50);
+  ok(await page.inputValue('[aria-label="Cases to pick of 48213"]')==='12','typed amount capped at cases on skid');
+  await page.fill('[aria-label="Cases to pick of 48213"]','5'); ok(await page.isVisible('.pickinfo >> text=Picking 5 cs'),'typed amount counts');
   await page.click('.pickrow >> nth=0 >> button:has-text("All 12")'); await page.click('[aria-label="One more of 48217"]'); await page.fill('#ordInp','Order 55120');
   ok(await page.isVisible('.pickinfo >> text=Picking 13 cs'),'running pick total');
   await page.screenshot({path:out+'/10-pick.png'});

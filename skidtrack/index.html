@@ -63,6 +63,8 @@ h2{margin:0 0 8px;font-size:18px}
 .login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
 #modal{display:none}#modal.open{display:block}
 .backdrop{position:fixed;inset:0;background:rgba(17,24,39,.55);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet>*{flex-shrink:0}
+.pickctl{gap:6px}
 .sheet{background:#fff;width:100%;max-width:620px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
 @media (min-width:700px){.backdrop{align-items:center}.sheet{border-radius:16px}}
 .typebtn{font-size:min(30px,7vw);font-weight:900;letter-spacing:2px;min-height:80px}
@@ -104,7 +106,7 @@ h2{margin:0 0 8px;font-size:18px}
 .whmoved{font-size:14px;font-weight:800;color:#78350f;background:#fef3c7;border-radius:8px;padding:6px 9px}
 .pbar{flex:1;height:12px;background:#d1d5db;border-radius:6px;overflow:hidden}.pbar i{display:block;height:100%;background:#0f766e}
 .pickrow{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}.pickrow.on{border:2px solid #0f766e}
-.pickval{width:40px;text-align:center;font-size:22px;font-weight:900;color:#9ca3af}.pickval.on{color:#0f766e}
+.pickval{width:64px;height:52px;text-align:center;font-size:22px;font-weight:900;font-family:inherit;color:#9ca3af;border:2px solid #9ca3af;border-radius:10px;background:#fff}.pickval.on{color:#0f766e;border-color:#0f766e}.pickval:focus{outline:3px solid #93c5fd}
 .pickinfo{background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;padding:10px 12px;font-size:14px;color:#134e4a}
 .picknote{font-size:12px;font-weight:700;color:#0f766e}.lprod.struck{text-decoration:line-through;color:#9ca3af}.leftnum{font-size:20px}
 .whlbl{font-size:12px;font-weight:800;letter-spacing:1px;color:#0f766e}
@@ -1398,7 +1400,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v2.3';
+const APP_VERSION = 'v2.4';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1699,16 +1701,22 @@ function pickModal(){
   return sheet(`<h2>Pick from Skid ${sk.num}</h2><div class="muted small">${pin(14)} ${h(locText(sk.loc))} · choose what's taken off. Leave a line at <b>0</b> if it stays.</div>
     ${lines.map(l=>{ const v=m.q[l.id]||0, lf=csLeft(l); return `<div class="pickrow ${v?'on':''}">
       <div><div class="ljob">Job ${h(l.job)}</div><div class="lprod">${h(l.product)}</div><div class="muted small">${lf} cs on the skid</div></div>
-      <div class="row"><span class="grow small" style="font-weight:700">Picking</span>
-        <button class="btn sq" onclick="pickAdj('${l.id}',-1)" aria-label="One less of ${h(l.job)}">−</button><span class="pickval ${v?'on':''}">${v}</span>
+      <div class="row pickctl"><span class="small" style="font-weight:700;margin-right:auto">Pick</span>
+        <button class="btn sq" onclick="pickAdj('${l.id}',-1)" aria-label="One less of ${h(l.job)}">−</button><input class="pickval ${v?'on':''}" id="pq_${l.id}" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="${v}" aria-label="Cases to pick of ${h(l.job)}" onfocus="this.select()" oninput="pickType('${l.id}',this)">
         <button class="btn sq" onclick="pickAdj('${l.id}',1)" aria-label="One more of ${h(l.job)}">+</button>
         <button class="btn ${v===lf?'wh':'whline'}" onclick="pickAll('${l.id}')">All ${lf}</button></div></div>`; }).join('')}
     <label class="lbl" for="ordInp">ORDER / ROUTE # (OPTIONAL)</label><input class="inp" id="ordInp" value="${h(m.order)}" autocomplete="off" autocorrect="off" spellcheck="false" oninput="S.modal.order=this.value">
-    <div class="pickinfo">${tot?`<b>Picking ${tot} cs</b> · ${stay} cs stay on the skid`:'Nothing picked yet — use + or All on a line.'}</div>
-    <button class="btn wh big" ${tot?'':'disabled'} onclick="savePick(false)">Save pick${tot?' · '+tot+' cs':''}</button>
+    <div class="pickinfo" id="pickInfo">${pickInfoText()}</div>
+    <button class="btn wh big" id="pickSave" ${tot?'':'disabled'} onclick="savePick(false)">Save pick${tot?' · '+tot+' cs':''}</button>
     <button class="btn" onclick="savePick(true)">Pick the whole skid (${skidLeft(sk)} cs)</button>
     <button class="btn" onclick="closeModal()">Cancel</button>`);
 }
+function pickInfoText(){ const tot=pickTotal(), stay=skidLeft(curSkid())-tot; return tot?`<b>Picking ${tot} cs</b> · ${stay} cs stay on the skid`:'Type the cases, or use + or All on a line.'; }
+function pickType(id, el){ const l=(curSkid().lines||[]).find(x=>x.id===id); if(!l) return; const raw=el.value.replace(/[^0-9]/g,''); let v=raw===''?0:parseInt(raw,10);
+  if(v>csLeft(l)){ v=csLeft(l); toast(`Only ${v} cs of ${l.job} on the skid`); }
+  if(raw!=='' && String(v)!==el.value) el.value=String(v); if(raw==='' && el.value!=='') el.value='';
+  S.modal.q[id]=v; el.classList.toggle('on', v>0); const row=el.closest('.pickrow'); if(row) row.classList.toggle('on', v>0);
+  const tot=pickTotal(); $('pickInfo').innerHTML=pickInfoText(); const b=$('pickSave'); b.disabled=!tot; b.textContent='Save pick'+(tot?' · '+tot+' cs':''); }
 function pickAdj(id,d){ const l=(curSkid().lines||[]).find(x=>x.id===id); if(!l) return; S.modal.q[id]=Math.min(csLeft(l), Math.max(0,(S.modal.q[id]||0)+d)); keepScroll(render); }
 function pickAll(id){ const l=(curSkid().lines||[]).find(x=>x.id===id); if(!l) return; S.modal.q[id] = S.modal.q[id]===csLeft(l) ? 0 : csLeft(l); keepScroll(render); }
 function keepScroll(fn){ const el=document.querySelector('#modal .sheet'); const y=el?el.scrollTop:0; fn(); const el2=document.querySelector('#modal .sheet'); if(el2) el2.scrollTop=y; }
