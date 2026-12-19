@@ -10,10 +10,16 @@ const { chromium } = require('playwright'); const fs=require('fs'); const path=r
     const btn = [...document.querySelectorAll('#main button')].find(x=>/Next product/i.test(x.innerText)); ok('btn', !!btn);
     if(btn){ btn.click(); await new Promise(r=>setTimeout(r,300)); }
     ok('route', Router.current==='crew'); ok('picker', !!liveProductPicker && liveProductPicker.machine==='Variovac 1');
-    const it = Store.productLibrary.find(x=>x.id==='650062'); pickProductItem(it); await new Promise(r=>setTimeout(r,200)); await H.sync();
+    if(undoSnap) undoSnap.at = Date.now()-5000; const it = Store.productLibrary.find(x=>x.id==='650062'); pickProductItem(it); await new Promise(r=>setTimeout(r,200)); await H.sync();
     const l = Store.liveRuns['Variovac 1']; o.prod = l && l.product; o.names = l && liveNames(l);
     ok('newRun', l && l.status==='RUNNING' && /650062/.test(l.product||''), o.prod); ok('crew', o.names && o.names.length===2, o.names);
     const rec = Store.records.filter(r=>r.date===T && r.machine==='Variovac 1' && r.status==='RUNNING'); o.rec = rec.map(r=>[r.product, r.startTime, r.endTime]);
     ok('saved', rec.some(r=>/601777/.test(r.product) && r.endTime==='08:42'), o.rec);
+    // ↩ Undo (after the job pick a few seconds later) puts 601777 back to running, removes the saved record
+    ok('undoAvail', !!undoSnap, undoSnap && undoSnap.label);
+    if(undoSnap){ await undoLast(); await H.sync(); }
+    const l2 = Store.liveRuns['Variovac 1']; o.after = l2 && [l2.product, l2.status, liveNames(l2)];
+    ok('undone', l2 && /601777/.test(l2.product) && l2.status==='RUNNING' && liveNames(l2).length===2, o.after);
+    ok('recGone', !Store.records.some(r=>r.date===T && r.machine==='Variovac 1' && r.status==='RUNNING' && /601777/.test(r.product)), Store.records.filter(r=>r.date===T).map(r=>[r.product,r.status]));
     return {o, bad}; });
   console.log(JSON.stringify(R)); console.log(errs.join('|')||'no page errors'); console.log(!R.bad.length && !errs.length ? 'PASS':'FAIL'); await b.close(); })();

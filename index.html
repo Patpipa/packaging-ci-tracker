@@ -241,7 +241,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.137 - 2026-12-18 (Command: ⇥ Next product on running Variovac tiles — finishes the run, starts the next with the same crew, opens the job picker; lbs/cases later in History)';
+const APP_VERSION = 'v205.138 - 2026-12-18 (⇥ Next product can be undone for 2 minutes with ↩ Undo — the earlier run goes back to running)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -8631,7 +8631,14 @@ function undoWrapForce(name, label){ const f = window[name]; if(typeof f!=='func
     return res; }; }
 undoWrapForce('startBreakAll', 'Break started'); undoWrapForce('endBreakAll', 'Break ended');
 undoWrapForce('startAllLineStop', ()=>`${(openCrewPlanned()||{}).reason||'Planned stop'} started`); undoWrapForce('resumeAllLineStop', 'Planned stop ended'); undoWrapForce('endCrewPlanned', 'Planned stop ended');
-['saveLiveRuns','saveDayLog','saveRecords'].forEach(k=>{ const f = Store[k].bind(Store); Store[k] = async function(...a){ if(undoDepth===0 && !undoRestoring && undoSnap && Date.now()-undoSnap.at > 4000) undoSnap = null; return f(...a); }; });
+['saveLiveRuns','saveDayLog','saveRecords'].forEach(k=>{ const f = Store[k].bind(Store); Store[k] = async function(...a){
+    if(undoDepth===0 && !undoRestoring && undoSnap && Date.now()-undoSnap.at > 4000){ if(undoSnap.nextM && !undoSnap.picked && k!=='saveRecords'){ if(k==='saveLiveRuns') undoSnap.picked = true; } else undoSnap = null; } // v205.138: picking the job number after ⇥ Next product keeps the Undo
+    return f(...a); }; });
+/* v205.138: ⇥ Next product can be undone (2 min) — the finished run goes back to running as if nothing happened */
+{ const _np = ccNextProduct; ccNextProduct = async function(m){ if(undoDepth>0 || undoRestoring) return _np(m);
+    const snap = undoTake(), before = JSON.stringify(Store.liveRuns[m]||null); undoDepth++;
+    try{ await _np(m); } finally { undoDepth--; }
+    if(JSON.stringify(Store.liveRuns[m]||null)!==before){ const p = splitProd((JSON.parse(before)||{}).product); snap.at = Date.now(); snap.nextM = m; snap.label = `${shortM(m)} next product (${p.id || 'run'} back to running)`; undoSnap = snap; setTimeout(()=>{ if(undoSnap===snap) render(); }, UNDO_MS + 500); render(); } }; }
 async function undoLast(){
   const s0 = undoSnap; if(!s0 || Date.now()-s0.at > UNDO_MS){ undoSnap = null; render(); return; }
   if(!confirm(`Undo: ${s0.label}?`)) return;
