@@ -49,9 +49,9 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.evaluate(async()=>{ await mutate(day=>{ const s=day.skids[0]; s.lines.pop(); }); });
   await page.screenshot({path:out+'/2-skid-open.png',fullPage:true});
   // final check
-  await page.click('text=Final check & lock'); ok(await page.isDisabled('#lockBtn'),'lock disabled before ticks');
+  await page.click('text=Final check & lock'); await page.fill('#whoInp','Walter'); await page.click('#whoGo'); await page.waitForTimeout(80); ok(await page.isDisabled('#lockBtn'),'lock disabled before ticks');
   await page.click('.tick >> nth=0'); await page.click('.tick >> nth=1'); ok(await page.isDisabled('#lockBtn'),'still disabled with one unticked');
-  await page.click('.tick >> nth=2'); await page.fill('#byInp','');  await page.fill('#byInp','Walter'); ok(!(await page.isDisabled('#lockBtn')),'enabled after all ticked + name');
+  await page.click('.tick >> nth=2'); ok(!(await page.isDisabled('#lockBtn')) && await page.isVisible('.pickerbar >> text=Walter'),'enabled after all ticked, checker shown');
   await page.screenshot({path:out+'/3-check.png'});
   await page.click('#lockBtn'); await page.waitForTimeout(300);
   ok(await page.isVisible('text=SENT & LOCKED · v1'),'locked v1');
@@ -89,16 +89,16 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   ok(await page.evaluate(()=>{ const i=S.index[curSkid().id]; return i && i.jobs.find(j=>j.job==='48213').left===0 && i.jobs.find(j=>j.job==='48217').left===7; }),'search index has cases left');
   await page.screenshot({path:out+'/11-partial.png',fullPage:true});
   await page.click('.whbox >> button:has-text("Undo last pick")'); await page.waitForTimeout(100);
-  ok(await page.isVisible('text=Who is picking?'),'undo also asks for a name');
+  ok(await page.isVisible('text=Who is undoing the pick?'),'undo also asks for a name');
   await page.click('.chipbtn:has-text("Raj")'); await page.waitForTimeout(300);
   ok(await page.evaluate(()=>skidLeft(curSkid()))===26 && !(await page.isVisible('text=PARTLY PICKED')),'undo last pick restores cases');
   ok(await page.evaluate(()=>curSkid().history.slice(0,5).map(h=>h.action).join('|'))==='Pick undone|Picked 13 cs|Moved|Moved|Put away','pick history recorded');
   // unlock + edit
-  await page.click('text=Unlock to edit'); await page.waitForTimeout(200);
+  await page.click('text=Unlock to edit'); await page.fill('#whoInp','Walter'); await page.click('#whoGo'); await page.waitForTimeout(200);
   ok(await page.isVisible('text=EDITING · v2'),'editing status');
   await page.click('[aria-label="Edit line 1"]'); await page.fill('#fCs','14'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(150);
   await add('48240','Pork Back Ribs','6','120');
-  await page.click('text=Final check & lock'); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(300);
+  await page.click('text=Final check & lock'); await page.fill('#whoInp','Walter'); await page.click('#whoGo'); await page.waitForTimeout(80); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(300);
   ok(await page.isVisible('text=SENT & LOCKED · v2 · UPDATED'),'locked v2 updated');
   const hist=await page.evaluate(()=>curSkid().history.map(h=>h.action+' | '+h.detail));
   console.log(hist.join('\n'));
@@ -106,7 +106,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   ok(await page.evaluate(()=>fileName(curSkid())).then(f=>f.endsWith('REFRIGERATED UPDATED v2.pdf')),'updated file name');
   await saveSheet('sheet-v2');
   // unlock and relock with no changes
-  await page.click('text=Unlock to edit'); await page.waitForTimeout(100); await page.click('text=Final check & lock'); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(200);
+  await page.click('text=Unlock to edit'); await page.fill('#whoInp','Walter'); await page.click('#whoGo'); await page.waitForTimeout(100); await page.click('text=Final check & lock'); await page.fill('#whoInp','Walter'); await page.click('#whoGo'); await page.waitForTimeout(80); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(200);
   ok(await page.evaluate(()=>curSkid().version)===2,'no-change relock keeps v2');
   // second skid frozen with many lines
   await page.click('text=‹ Skids'); await page.click('.newtile'); await page.click('.typebtn.frozen'); await page.waitForTimeout(200);
@@ -125,7 +125,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.evaluate(async()=>{ await mutate(day=>{ const s=day.skids.find(x=>x.num===2); s.lines=[]; }); });
   await page.evaluate(async()=>{ await mutate(day=>{ const s=day.skids.find(x=>x.num===2); for(let i=0;i<26;i++) s.lines.push({id:'x'+i,job:String(49000+i),product:'Very long product description number '+i+' Beef Top Sirloin Slices Marinated Extra Long Name',cases:String(i+1),lbs:String((i+1)*20)}); }); });
   await page.waitForTimeout(200);
-  await page.click('text=Final check & lock'); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(300);
+  await page.click('text=Final check & lock'); await page.fill('#whoInp','Walter'); await page.click('#whoGo'); await page.waitForTimeout(80); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(300);
   const pages=await saveSheet('sheet-frozen-long'); ok(pages>=2,'long skid spans '+pages+' pages');
   // home tiles + summary
   await page.click('text=‹ Skids'); await page.waitForTimeout(150);
@@ -137,12 +137,14 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   // delete rule: new skid 3, delete it; can't delete sent
   await page.click('.newtile'); await page.click('.typebtn.refr'); await page.waitForTimeout(200);
   ok(await page.isVisible('text=Delete this skid'),'delete offered for unsent newest skid');
-  await page.click('text=Delete this skid'); await page.waitForTimeout(200);
+  await page.click('text=Delete this skid'); await page.fill('#whoInp','Walter'); await page.click('#whoGo'); await page.waitForTimeout(200);
   ok(await page.evaluate(()=>S.day.skids.length)===2,'skid deleted');
   await page.click('.tile >> nth=1'); await page.waitForTimeout(150);
   ok(await page.isVisible('button:has-text("Delete this skid")'),'delete offered on a sent skid');
-  await page.click('button:has-text("Delete this skid")'); await page.waitForTimeout(250);
+  await page.click('button:has-text("Delete this skid")'); await page.fill('#whoInp','Walter'); await page.click('#whoGo'); await page.waitForTimeout(250);
   ok(await page.evaluate(()=>S.day.skids.length)===1 && await page.evaluate(()=>S.view)==='home','sent skid deleted after two confirms');
+  ok(await page.isVisible('text=Deleted skids') && await page.isVisible('text=deleted by Walter'),'deleted skids logged with name');
+  ok(await page.evaluate(()=>S.day.skids[0].history.some(h=>h.action.startsWith('Checked, sent')&&h.by==='Walter')),'lock recorded under checker name');
   // print path builds images
   await page.click('.tile >> nth=0'); await page.waitForTimeout(150); console.log((await page.innerText('#app')).slice(0,400));
   await page.evaluate(()=>{ window.print=()=>{ window.__printed=document.querySelectorAll('#printArea img').length; }; });
