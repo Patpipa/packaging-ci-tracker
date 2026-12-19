@@ -109,6 +109,7 @@ h2{margin:0 0 8px;font-size:18px}
 .pickval{width:64px;height:52px;text-align:center;font-size:22px;font-weight:900;font-family:inherit;color:#9ca3af;border:2px solid #9ca3af;border-radius:10px;background:#fff}.pickval.on{color:#0f766e;border-color:#0f766e}.pickval:focus{outline:3px solid #93c5fd}
 .pickerbar{display:flex;align-items:center;gap:8px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;padding:6px 10px;font-size:15px}.pickerbar .btn{margin-left:auto}
 .pickinfo{background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;padding:10px 12px;font-size:14px;color:#134e4a}
+.addnote{font-size:12px;font-weight:700;color:#9a3412;background:#fff7ed;border-radius:6px;padding:2px 6px;display:inline-block;margin-top:2px}
 .picknote{font-size:12px;font-weight:700;color:#0f766e}.lprod.struck{text-decoration:line-through;color:#9ca3af}.leftnum{font-size:20px}
 .whlbl{font-size:12px;font-weight:800;letter-spacing:1px;color:#0f766e}
 .whloc{font-size:28px;font-weight:900;color:#134e4a;line-height:1.15}.whnone{font-size:18px;font-weight:800;color:#6b7280}
@@ -1401,7 +1402,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v2.6';
+const APP_VERSION = 'v2.7';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1560,6 +1561,8 @@ function locText(loc, short){ if(!loc) return ''; const p=[]; if(loc.area) p.pus
 function csLeft(l){ return Math.max(0, Math.round(num(l.cases)) - Math.round(num(l.pickedCs||0))); }
 function skidLeft(sk){ return (sk.lines||[]).reduce((a,l)=>a+csLeft(l),0); }
 function hasPicks(sk){ return (sk.picks||[]).length>0; }
+function addsNote(l){ if(!l.adds||!l.adds.length) return ''; const base=Math.round(num(l.cases))-l.adds.reduce((a,x)=>a+x.cs,0);
+  return `<div class="addnote">${base} ${l.adds.map(a=>`+ ${a.cs} added ${clock(a.at)}${a.by&&a.by!=='—'?' by '+h(a.by):''}`).join(' ')}</div>`; }
 function hasLbs(lines){ return (lines||[]).some(l=>num(l.lbs)>0); }
 function areaWarn(area, type){ const a=String(area||'').toLowerCase(); if(type==='FROZEN' && /(cool|fridge|refrig)/.test(a)) return 'This is a FROZEN skid — '+area+' sounds like a cooler.'; if(type==='REFRIGERATED' && /(freez|frozen)/.test(a)) return 'This is a REFRIGERATED skid — '+area+' sounds like a freezer.'; return ''; }
 function recentBays(){ try{ return JSON.parse(localStorage.getItem('skid_bays')||'[]'); }catch(e){ return []; } }
@@ -1641,7 +1644,7 @@ function skidView(){
   const sk = curSkid(), lines = sk.lines||[], t = totals(lines);
   const editable = sk.status!=='sent';
   const rows = lines.map((l,i)=>{ const mm=mismatch(l.job, sk.type); return `<div class="line ${mm?'mm':''}">
-      <div class="lmain"><div class="ljob">Job ${h(l.job||'—')} ${storeBadge(l.job)}</div><div class="lprod ${num(l.pickedCs)>0&&!csLeft(l)?'struck':''}">${h(l.product||'')}</div>${num(l.pickedCs)>0?`<div class="picknote">${csLeft(l)?h(l.pickedCs)+' picked':'All picked'}</div>`:''}${mm?`<div class="mmwarn">⚠ Usually ${mm} — this is a ${sk.type} skid</div>`:''}</div>
+      <div class="lmain"><div class="ljob">Job ${h(l.job||'—')} ${storeBadge(l.job)}</div><div class="lprod ${num(l.pickedCs)>0&&!csLeft(l)?'struck':''}">${h(l.product||'')}</div>${addsNote(l)}${num(l.pickedCs)>0?`<div class="picknote">${csLeft(l)?h(l.pickedCs)+' picked':'All picked'}</div>`:''}${mm?`<div class="mmwarn">⚠ Usually ${mm} — this is a ${sk.type} skid</div>`:''}</div>
       <div class="lnum">${num(l.pickedCs)>0?`<div class="${csLeft(l)?'':'muted'}"><b class="leftnum">${csLeft(l)}</b> left</div><div class="muted small">of ${h(l.cases)} cs</div>`:`<div><b>${h(l.cases)}</b> cs</div>${num(l.lbs)>0?`<div class="muted small">${lbsFmt(l.lbs)} lb</div>`:''}`}</div>
       ${editable?`<button class="btn ghost small-btn" onclick="openLine('${l.id}')" aria-label="Edit line ${i+1}">Edit</button>`:''}
     </div>`; }).join('');
@@ -1913,7 +1916,7 @@ function checkModal(){
     return sheet(`<h2>Final check — Skid ${sk.num}</h2>
     <div class="banner small ${sk.type==='FROZEN'?'frozen':'refr'}">${sk.type}</div>
     <div class="muted">Tick each line after you see it on the skid.</div>
-    ${lines.map(l=>{ const mm=mismatch(l.job, sk.type); return `<button class="tick ${m.ticks[l.id]?'on':''} ${mm?'mm':''}" onclick="toggleTick('${l.id}')"><span class="box">${m.ticks[l.id]?'✓':''}</span><span class="grow"><b>Job ${h(l.job||'—')}</b> ${storeBadge(l.job)} ${h(l.product)}${mm?`<span class="mmwarn" style="display:block">⚠ Usually ${mm}</span>`:''}</span><span><b>${h(l.cases)}</b> cs · ${lbsFmt(l.lbs)} lb</span></button>`; }).join('')}
+    ${lines.map(l=>{ const mm=mismatch(l.job, sk.type); return `<button class="tick ${m.ticks[l.id]?'on':''} ${mm?'mm':''}" onclick="toggleTick('${l.id}')"><span class="box">${m.ticks[l.id]?'✓':''}</span><span class="grow"><b>Job ${h(l.job||'—')}</b> ${storeBadge(l.job)} ${h(l.product)}${addsNote(l)}${mm?`<span class="mmwarn" style="display:block">⚠ Usually ${mm}</span>`:''}</span><span><b>${h(l.cases)}</b> cs · ${lbsFmt(l.lbs)} lb</span></button>`; }).join('')}
     ${lines.some(l=>mismatch(l.job, sk.type))?`<div class="mmbox">⚠ Some items are usually stored differently. Make sure they belong on this ${sk.type} skid.</div>`:''}
     <button class="btn small-btn" onclick="tickAll()">Tick all</button>
     <div class="pickerbar">Checked by: <b>${h(m.by||'')}</b> <button class="btn small-btn" onclick="needName('check')">Not you?</button></div>
@@ -1956,8 +1959,21 @@ async function saveLine(){
   const bad = !d.job ? 'Enter the job #' : !d.product ? 'Enter the product' : !(num(d.cases)>0) ? 'Enter the number of cases' : (String(d.lbs).trim()!=='' && !(num(d.lbs)>=0)) ? 'Lbs must be a number' : '';
   if(bad){ err.textContent=bad; err.style.display='block'; return; }
   d.cases = String(Math.round(num(d.cases))); d.lbs = lbsFmt(d.lbs);
-  const sk=curSkid(), lineId=S.modal.lineId; S.modal=null; const isNew=!libById(d.job);
+  const sk=curSkid(), lineId=S.modal.lineId;
+  /* Same job # already on this skid? Add to that line (one line on the sheet) and remember what was added, when, and by whom. */
+  const same = !lineId && (sk.lines||[]).find(x=>String(x.job).trim()===d.job);
+  if(same){
+    if(!confirm(`${d.job} is already on this skid (${same.cases} cs).\n\nAdd ${d.cases} more to it? It will show as one line: ${Math.round(num(same.cases))+Math.round(num(d.cases))} cs.`)) return;
+    S.modal=null; const add={cs:Math.round(num(d.cases)), lbs:num(d.lbs), at:Date.now(), by:getName()||'—'};
+    await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status==='sent') return false; const l=(s.lines||[]).find(x=>x.id===same.id); if(!l) return false;
+      l.cases=String(Math.round(num(l.cases))+add.cs); if(add.lbs>0||num(l.lbs)>0) l.lbs=lbsFmt(num(l.lbs)+add.lbs); l.adds=(l.adds||[]).concat([add]); });
+    render(); toast(`Added ${add.cs} cs to ${d.job}`); return;
+  }
+  S.modal=null; const isNew=!libById(d.job);
+  const prevLine=lineId?(sk.lines||[]).find(x=>x.id===lineId):null;
   const line={id:d.id, job:d.job, product:d.product, cases:d.cases, lbs:d.lbs};
+  if(prevLine && prevLine.adds && prevLine.adds.length){ const addSum=prevLine.adds.reduce((a,x)=>a+x.cs,0); if(Math.round(num(d.cases))-addSum>0 && prevLine.job===d.job) line.adds=prevLine.adds; }
+  if(prevLine && prevLine.pickedCs) line.pickedCs=prevLine.pickedCs;
   const ok = await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status==='sent') return false; s.lines=s.lines||[];
     const i=s.lines.findIndex(x=>x.id===line.id); if(i>=0) s.lines[i]=line; else s.lines.push(line); });
   render();

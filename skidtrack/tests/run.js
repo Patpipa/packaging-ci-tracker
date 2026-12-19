@@ -46,7 +46,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await add('48217','Different name typed','1','1'); 
   const lib2=await page.evaluate(()=>JSON.parse(window.__fbstore.productLibrary.data));
   ok(lib2.length===5 && lib2.find(x=>x.id==='48217').name==='Chicken Fajita Strips','existing code never overwritten');
-  await page.evaluate(async()=>{ await mutate(day=>{ const s=day.skids[0]; s.lines.pop(); }); });
+  await page.evaluate(async()=>{ await mutate(day=>{ const l=day.skids[0].lines.find(x=>x.job==='48217'); l.cases='8'; l.lbs='160.0'; delete l.adds; }); });
   await page.screenshot({path:out+'/2-skid-open.png',fullPage:true});
   // final check
   await page.click('text=Final check & lock'); await page.fill('#whoInp','Walter'); await page.click('#whoGo'); await page.waitForTimeout(80); ok(await page.isDisabled('#lockBtn'),'lock disabled before ticks');
@@ -118,6 +118,9 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   ok(await page.isVisible('.mmbox >> text=usually REFRIGERATED'),'warns refrigerated item on frozen skid');
   await page.fill('#fCs','2'); await page.fill('#fLb','10'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(300);
   ok(await page.isVisible('.mmwarn >> text=Usually REFRIGERATED'),'mismatch mark on the line');
+  await add('48213','Earls Sirloin 6oz','3','0'); await page.waitForTimeout(200);
+  ok(await page.evaluate(()=>curSkid().lines.length===1 && curSkid().lines[0].cases==='5' && curSkid().lines[0].adds.length===1),'same job # adds to the existing line');
+  ok(await page.isVisible('.addnote >> text=2 + 3 added'),'line shows what was added, when and by whom');
   ok(await page.isVisible('.sbadge.rf'),'REF badge shown');
   await page.screenshot({path:out+'/7-mismatch.png',fullPage:true});
   await page.click('button:has-text("Add job / product")'); await page.type('#fJob','77777'); await page.waitForTimeout(80);
