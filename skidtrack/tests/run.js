@@ -87,6 +87,10 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   ok(await page.isVisible('text=Delete this skid'),'delete offered for unsent newest skid');
   await page.click('text=Delete this skid'); await page.waitForTimeout(200);
   ok(await page.evaluate(()=>S.day.skids.length)===2,'skid deleted');
+  await page.click('.skidcard >> nth=1'); await page.waitForTimeout(150);
+  ok(await page.isVisible('button:has-text("Delete this skid")'),'delete offered on a sent skid');
+  await page.click('button:has-text("Delete this skid")'); await page.waitForTimeout(250);
+  ok(await page.evaluate(()=>S.day.skids.length)===1 && await page.evaluate(()=>S.view)==='home','sent skid deleted after two confirms');
   // print path builds images
   await page.click('.skidcard >> nth=0'); await page.waitForTimeout(150); console.log((await page.innerText('#app')).slice(0,400));
   await page.evaluate(()=>{ window.print=()=>{ window.__printed=document.querySelectorAll('#printArea img').length; }; });

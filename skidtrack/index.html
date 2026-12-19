@@ -1355,7 +1355,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v1.4';
+const APP_VERSION = 'v1.5';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1537,7 +1537,7 @@ function skidView(){
       <button class="btn dashed big" onclick="openLine(null)">+ Add job / product</button>
       <button class="btn primary big" ${lines.length?'':'disabled'} onclick="openModal('check')">Final check &amp; lock</button>
       ${sk.status==='editing'?`<button class="btn big" onclick="cancelEdit()">Cancel edit (keep v${sk.version||1})</button>`:''}
-      ${(!sk.sentAt && sk.num===Math.max(...S.day.skids.map(s=>s.num)))?`<button class="btn danger" onclick="deleteSkid()">Delete this skid</button>`:''}`;
+      <button class="btn danger" onclick="deleteSkid()">Delete this skid</button>`;
   } else {
     actions = `<div class="lockbox"><div class="lbl" style="margin:0">SENT &amp; LOCKED · v${sk.version||1}${(sk.version||1)>1?' · UPDATED':''}</div>
         <div><b>${stamp(sk.lockedAt||sk.sentAt)}</b> · checked by <b>${h(sk.checkedBy||'')}</b></div>
@@ -1545,7 +1545,8 @@ function skidView(){
         <div class="muted small">File: ${h(fileName(sk))}</div></div>
       <div class="row2"><button class="btn primary big" onclick="printSkid()">Print</button><button class="btn teams big" onclick="shareSkid()">Send to Teams</button></div>
       <button class="btn big" onclick="downloadSkid()">Save PDF</button>
-      <button class="btn" onclick="unlockSkid()">Unlock to edit</button>`;
+      <button class="btn" onclick="unlockSkid()">Unlock to edit</button>
+      <button class="btn danger" onclick="deleteSkid()">Delete this skid</button>`;
   }
   const histHtml = (sk.history||[]).map(e=>`<div class="hrow"><div class="htime">${clock(e.at)}</div><div><b>${h(e.action)}</b>${e.by&&e.by!=='—'?' by '+h(e.by):''}${e.detail?'<div class="muted small">'+h(e.detail)+'</div>':''}</div></div>`).join('');
   return `<header class="top"><button class="btn ghost" onclick="goHome()">‹ Skids</button>
@@ -1693,9 +1694,15 @@ async function saveLine(){
 }
 async function deleteLine(){ const id=S.modal.draft.id, sk=curSkid(); if(!confirm('Remove this job from the skid?')) return; S.modal=null;
   await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status==='sent') return false; s.lines=(s.lines||[]).filter(x=>x.id!==id); }); render(); }
-async function deleteSkid(){ const sk=curSkid(); if(!confirm(`Delete Skid ${sk.num}? It was never sent.`)) return;
-  const ok = await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.sentAt) return false; const max=day.skids.reduce((a,x)=>Math.max(a,x.num),0); if(s.num!==max) return false; day.skids=day.skids.filter(x=>x.id!==sk.id); });
-  if(ok!==false){ goHome(); toast('Skid deleted'); } }
+async function deleteSkid(){ const sk=curSkid(); if(!sk) return;
+  if(!confirm(`Delete Skid ${sk.num} (${sk.type}) and all its jobs?\n\nThis can't be undone.`)) return;
+  if(sk.sentAt && !confirm(`Skid ${sk.num} was already sent to Warehouse.\n\nIf they have its sheet, let them know it's cancelled.\n\nDelete it anyway?`)) return;
+  const ok = await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s) return false;
+    day.skids=day.skids.filter(x=>x.id!==sk.id);
+    // skids after it that were never sent move up one number; sent ones keep the number on their sheet
+    day.skids.forEach(x=>{ if(x.num>s.num && !x.sentAt){ x.num-=1; x.code=skidCode(x.date,x.num); } });
+    if(day.total && day.total>day.skids.length) day.total-=1; });
+  if(ok!==false){ goHome(); toast(`Skid ${sk.num} deleted`); } }
 
 function diffLines(prev, cur, prevType, curType){
   const out=[]; const pm={}; (prev||[]).forEach(l=>pm[l.id]=l);
