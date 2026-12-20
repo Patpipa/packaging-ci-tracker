@@ -1426,7 +1426,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.13';
+const APP_VERSION = 'v3.14';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -2324,6 +2324,7 @@ function shiftData(day){
 const SUMMARY_DETAIL=false;
 /* The Bay column is kept for when Warehouse starts using SkidTrack. Set to true to show it again. */
 const SUMMARY_BAY=false;
+const SUMMARY_SKIDS_SENT=false;
 function summaryFileName(ds){ return `${ds} Packaging to Warehouse Summary.pdf`; }
 function drawSummaryPages(ds, day){
   const d=shiftData(day), pages=[], cw=W-2*PADX, BOTTOM=H-72; let x, y;
@@ -2349,9 +2350,9 @@ function drawSummaryPages(ds, day){
   x.font=`bold 18px ${FONT}`; x.textAlign='left'; fitText(x, notes.join(' · '), PADX, y+8, cw); y+=30;
   // tables
   const rowH=26;
-  const table=(title, cols, rows, color)=>{
+  const table=(title, cols, rows, color, sub)=>{
     const colX=[PADX]; cols.forEach((c,k)=>colX.push(colX[k]+c[1]*cw));
-    const head=cont=>{ x.textAlign='left'; x.font=`bold 16px ${FONT}`; if(color) x.fillStyle=color; x.fillText(title+(cont?' (continued)':''), PADX, y+16); x.fillStyle='#111'; y+=26;
+    const head=cont=>{ x.textAlign='left'; x.font=`bold ${sub?14:16}px ${FONT}`; if(color) x.fillStyle=color; x.fillText(title+(cont?' (continued)':''), PADX, y+16); x.fillStyle='#111'; y+=(sub?24:26);
       x.font=`bold 11px ${FONT}`; cols.forEach((c,k)=>{ if(c[2]==='r'){ x.textAlign='right'; x.fillText(c[0], colX[k+1]-6, y+12); } else { x.textAlign='left'; x.fillText(c[0], colX[k]+6, y+12); } });
       y+=18; x.fillRect(PADX,y,cw,2); y+=2; };
     if(y+26+20+rowH*Math.min(2,rows.length||1)>BOTTOM) newPage(); head(false);
@@ -2367,8 +2368,8 @@ function drawSummaryPages(ds, day){
           if(c[2]==='r'){ x.textAlign='right'; fitText(x,v,colX[k+1]-6,yy,colX[k+1]-colX[k]-10,'right'); } else fitText(x,v,colX[k]+6,yy,colX[k+1]-colX[k]-10); }); });
       y+=hh; x.fillStyle='#ccc'; x.fillRect(PADX,y-1,cw,1); x.fillStyle='#111'; });
     y+=16; };
-  table('CASES BY JOB #', [['JOB #',.11,'',1],['PRODUCT',.41],['STORAGE',.1],['WORK',.11],['ON SKID',.17],['CASES',.10,'r',1]],
-    d.jobs.map(j=>[j.job, j.product, j.type==='FROZEN'?'Frozen':'Refrig.', workName(j.work), j.skids.map(k=>(k.today?'Today #':k.full?'Full #':'Mixed #')+k.num).join(', '), j.cs]));
+  const JOBCOLS=[['JOB #',.12,'',1],['PRODUCT',.50],['STORAGE',.12],['WORK',.14],['CASES',.12,'r',1]];
+  table('CASES BY JOB #', JOBCOLS, d.jobs.map(j=>[j.job, j.product, j.type==='FROZEN'?'Frozen':'Refrig.', workName(j.work), j.cs]));
   /* Mixed skid: every job # on it (with its cases), wrapped onto as many lines as needed. */
   const onSkidW=(SUMMARY_BAY?.31:.34)*cw-10;
   const segW=seg=>seg.reduce((a,[t,b])=>{ x.font=(b?'bold ':'')+`13px ${FONT}`; return a+x.measureText(t).width; },0);
@@ -2382,12 +2383,18 @@ function drawSummaryPages(ds, day){
   const sentCols = SUMMARY_BAY ? [['SKID',.06,'',1],['ON THE SKID',.31],['WORK',.12],['STORAGE',.08],['CASES',.08,'r',1],['VERIFIED & SENT',.12],['BAY',.11],['CHECKED BY',.12]]
     : [['SKID',.06,'',1],['ON THE SKID',.34],['WORK',.11],['STORAGE',.09],['CASES',.08,'r',1],['VERIFIED & SENT',.15],['CHECKED BY',.17]];
   const sentTime=c=>clock(c.s.lockedAt||c.s.sentAt)+((c.s.version||1)>1?` · v${c.s.version}`:'')+(c.editing?' · editing':'');
-  table('SKIDS SENT TO WAREHOUSE', sentCols,
+  /* Mixed skids: one small table per skid, same layout as Cases by job # */
+  const mixed=d.counted.filter(c=>!isTodayOrder(c.s) && !isFull(c.s));
+  if(mixed.length){ if(y+60>BOTTOM) newPage(); x.textAlign='left'; x.font=`bold 16px ${FONT}`; x.fillText('MIXED SKIDS', PADX, y+16); y+=28;
+    mixed.forEach(c=>table(`Mixed skid #${c.s.num}  ·  ${c.cs} cases`, JOBCOLS,
+      c.lines.map(l=>[String(l.job).trim(), l.product||'', c.type==='FROZEN'?'Frozen':'Refrig.', 'Mixed skid'+(c.s.work?' · '+workName(c.s.work):''), Math.round(num(l.cases))]), null, true)); }
+  /* The old "Skids sent to Warehouse" list is kept for later. Set SUMMARY_SKIDS_SENT to true to show it again. */
+  if(SUMMARY_SKIDS_SENT) table('SKIDS SENT TO WAREHOUSE', sentCols,
     d.counted.filter(c=>!isTodayOrder(c.s)).map(c=>{ const r=[c.s.num, onSkid(c), workName(c.s.work||''), c.type==='FROZEN'?'Frozen':'Refrig.', c.cs, sentTime(c)];
       if(SUMMARY_BAY) r.push(c.s.picked?'Picked':(c.s.loc?locText(c.s.loc,true):'No bay yet')); r.push(c.s.checkedBy||''); return r; }));
   /* Today's orders are boxes, not skids: their own red section, one row per job # */
   const todays=d.counted.filter(c=>isTodayOrder(c.s));
-  if(todays.length) table("TODAY'S ORDERS · STRAIGHT TO THE DRIVER", [['#',.05,'',1],['JOB #',.11,'',1],['PRODUCT',.28],['WORK',.11],['STORAGE',.09],['CASES',.08,'r',1],['VERIFIED & SENT',.14],['CHECKED BY',.14]],
+  if(todays.length) table("TODAY'S ORDERS", [['#',.05,'',1],['JOB #',.11,'',1],['PRODUCT',.28],['WORK',.11],['STORAGE',.09],['CASES',.08,'r',1],['VERIFIED & SENT',.14],['CHECKED BY',.14]],
     todays.flatMap(c=>c.lines.map(l=>[c.s.num, String(l.job).trim(), l.product||'', workName(c.s.work||''), c.type==='FROZEN'?'Frozen':'Refrig.', Math.round(num(l.cases)), sentTime(c), c.s.checkedBy||''])), '#dc2626');
   if(SUMMARY_DETAIL){
   table('CHECKED BY', [['NAME',.5,'',1],['SKIDS',.25,'r'],['CASES',.25,'r',1]], d.by.map(([n,v])=>[n, v.skids, v.cs]));
@@ -2416,7 +2423,7 @@ function summaryModal(){ const d=shiftData(S.day), t=d.tot;
   return sheet(`<h2>End-of-shift summary</h2><div class="muted">${h(niceDate(S.date))} · cases sent from Packaging to Warehouse</div>
     <div class="sumgrid">${box(t.all,'TOTAL CASES','dark')}${box(d.counted.length,'SKIDS SENT')}${box(t.pkg,'PACKAGING')}${box(t.rebox,'REBOX')}${box(t.rework,'REWORK')}${box(t.today,"TODAY'S ORDERS",'red')}${box(t.fz+' / '+t.rf,'FROZEN / REF')}${box(d.counted.length?t.full+' / '+t.mixed+' / '+t.todayN:'0','FULL / MIXED / TODAY')}</div>
     ${d.notLocked.length?`<div class="warn"><b>${d.notLocked.length} skid${d.notLocked.length>1?'s':''} not verified &amp; sent yet</b> (Skid ${d.notLocked.map(s=>s.num).join(', ')}). ${d.notLocked.length>1?'They are':'It is'} not counted until verified &amp; sent.</div>`:''}
-    <div class="muted small">The PDF shows the totals, the cases for every job #, and every skid sent with who verified it and when.</div>
+    <div class="muted small">The PDF shows the totals, the cases for every job #, each mixed skid with its jobs, and today's orders.</div>
     <div class="row2"><button class="btn teams big" onclick="shareSummary()">Send to Teams</button><button class="btn big" onclick="printSummary()">Print</button></div>
     <button class="btn primary big" onclick="downloadSummary()">Save PDF</button>
     <div class="muted small">File: ${h(summaryFileName(S.date))}</div>
