@@ -1418,7 +1418,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.2';
+const APP_VERSION = 'v3.3';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -2282,7 +2282,7 @@ function shiftData(day){
   counted.forEach(c=>{ const w=c.s.work||''; tot.all+=c.cs; tot[w==='rebox'?'rebox':w==='rework'?'rework':'pkg']+=c.cs; tot[c.type==='FROZEN'?'fz':'rf']+=c.cs; tot[isFull(c.s)?'full':'mixed']++;
     const who=c.s.checkedBy||'—'; by[who]=by[who]||{skids:0,cs:0}; by[who].skids++; by[who].cs+=c.cs;
     c.lines.forEach(l=>{ const k=String(l.job).trim()+'|'+w+'|'+c.type; const j=jobs[k]=jobs[k]||{job:String(l.job).trim(), product:l.product, type:c.type, work:w, cs:0, skids:[]};
-      j.cs+=Math.round(num(l.cases)); if(!j.skids.includes(c.s.num)) j.skids.push(c.s.num); }); });
+      j.cs+=Math.round(num(l.cases)); if(!j.skids.some(x=>x.num===c.s.num)) j.skids.push({num:c.s.num, full:isFull(c.s)}); }); });
   const jl=Object.values(jobs).sort((a,b)=>(WORK_ORDER[a.work]-WORK_ORDER[b.work]) || a.job.localeCompare(b.job, undefined, {numeric:true}));
   return {counted, notLocked, tot, jobs:jl, by:Object.entries(by).sort((a,b)=>b[1].cs-a[1].cs), deleted:day.deleted||[], updated:counted.filter(c=>(c.s.version||1)>1)};
 }
@@ -2325,10 +2325,11 @@ function drawSummaryPages(ds, day){
         if(c[2]==='r'){ x.textAlign='right'; fitText(x,v,colX[k+1]-6,y+18,colX[k+1]-colX[k]-10,'right'); } else fitText(x,v,colX[k]+6,y+18,colX[k+1]-colX[k]-10); });
       y+=rowH; x.fillStyle='#ccc'; x.fillRect(PADX,y-1,cw,1); x.fillStyle='#111'; });
     y+=16; };
-  table('CASES BY JOB #', [['JOB #',.12,'',1],['PRODUCT',.44],['STORAGE',.11],['WORK',.11],['ON SKID',.12],['CASES',.10,'r',1]],
-    d.jobs.map(j=>[j.job, j.product, j.type==='FROZEN'?'Frozen':'Refrig.', workName(j.work), j.skids.map(n=>'#'+n).join(', '), j.cs]));
-  table('SKIDS SENT TO WAREHOUSE', [['SKID',.07,'',1],['KIND',.09],['WORK',.11],['STORAGE',.1],['CASES',.09,'r',1],['CHECKED BY',.18],['LOCKED',.16],['BAY',.2]],
-    d.counted.map(c=>[c.s.num, kindLabel(c.s), workName(c.s.work||''), c.type==='FROZEN'?'Frozen':'Refrig.', c.cs, c.s.checkedBy||'', clock(c.s.lockedAt||c.s.sentAt)+((c.s.version||1)>1?` · v${c.s.version}`:'')+(c.editing?' · editing':''), c.s.picked?'Picked':(c.s.loc?locText(c.s.loc,true):'No bay yet')]));
+  table('CASES BY JOB #', [['JOB #',.11,'',1],['PRODUCT',.41],['STORAGE',.1],['WORK',.11],['ON SKID',.17],['CASES',.10,'r',1]],
+    d.jobs.map(j=>[j.job, j.product, j.type==='FROZEN'?'Frozen':'Refrig.', workName(j.work), j.skids.map(k=>(k.full?'Full #':'Mixed #')+k.num).join(', '), j.cs]));
+  const onSkid=c=>isFull(c.s) && c.lines.length ? `${c.lines[0].job}  ${c.lines[0].product||''}` : `MIXED SKID · ${c.lines.length} job${c.lines.length===1?'':'s'}`;
+  table('SKIDS SENT TO WAREHOUSE', [['SKID',.06,'',1],['ON THE SKID',.31],['WORK',.12],['STORAGE',.08],['CASES',.08,'r',1],['LOCKED',.12],['BAY',.11],['CHECKED BY',.12]],
+    d.counted.map(c=>[c.s.num, onSkid(c), workName(c.s.work||''), c.type==='FROZEN'?'Frozen':'Refrig.', c.cs, clock(c.s.lockedAt||c.s.sentAt)+((c.s.version||1)>1?` · v${c.s.version}`:'')+(c.editing?' · editing':''), c.s.picked?'Picked':(c.s.loc?locText(c.s.loc,true):'No bay yet'), c.s.checkedBy||'']));
   if(SUMMARY_DETAIL){
   table('CHECKED BY', [['NAME',.5,'',1],['SKIDS',.25,'r'],['CASES',.25,'r',1]], d.by.map(([n,v])=>[n, v.skids, v.cs]));
   if(d.notLocked.length) table('NOT LOCKED YET — NOT COUNTED', [['SKID',.1,'',1],['KIND',.15],['STORAGE',.15],['CASES SO FAR',.2,'r'],['STATUS',.4]],
