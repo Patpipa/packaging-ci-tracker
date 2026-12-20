@@ -1426,7 +1426,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.14';
+const APP_VERSION = 'v3.15';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -2394,8 +2394,8 @@ function drawSummaryPages(ds, day){
       if(SUMMARY_BAY) r.push(c.s.picked?'Picked':(c.s.loc?locText(c.s.loc,true):'No bay yet')); r.push(c.s.checkedBy||''); return r; }));
   /* Today's orders are boxes, not skids: their own red section, one row per job # */
   const todays=d.counted.filter(c=>isTodayOrder(c.s));
-  if(todays.length) table("TODAY'S ORDERS", [['#',.05,'',1],['JOB #',.11,'',1],['PRODUCT',.28],['WORK',.11],['STORAGE',.09],['CASES',.08,'r',1],['VERIFIED & SENT',.14],['CHECKED BY',.14]],
-    todays.flatMap(c=>c.lines.map(l=>[c.s.num, String(l.job).trim(), l.product||'', workName(c.s.work||''), c.type==='FROZEN'?'Frozen':'Refrig.', Math.round(num(l.cases)), sentTime(c), c.s.checkedBy||''])), '#dc2626');
+  if(todays.length) table("TODAY'S ORDERS", [['JOB #',.12,'',1],['PRODUCT',.32],['STORAGE',.12],['WORK',.12],['VERIFIED & SENT',.20],['CASES',.12,'r',1]],
+    todays.flatMap(c=>c.lines.map(l=>[String(l.job).trim(), l.product||'', c.type==='FROZEN'?'Frozen':'Refrig.', workName(c.s.work||''), sentTime(c)+(c.s.checkedBy?' · '+c.s.checkedBy:''), Math.round(num(l.cases))])), '#dc2626');
   if(SUMMARY_DETAIL){
   table('CHECKED BY', [['NAME',.5,'',1],['SKIDS',.25,'r'],['CASES',.25,'r',1]], d.by.map(([n,v])=>[n, v.skids, v.cs]));
   if(d.notLocked.length) table('NOT LOCKED YET — NOT COUNTED', [['SKID',.1,'',1],['KIND',.15],['STORAGE',.15],['CASES SO FAR',.2,'r'],['STATUS',.4]],
