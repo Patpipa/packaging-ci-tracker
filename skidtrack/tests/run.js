@@ -358,6 +358,18 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
       drawSummaryPages('2026-12-19', day); }
     return bad; });
   ok(rnd.length===0,'300 random days: totals, splits and job sums all add up '+rnd.slice(0,2).join(' '));
+  // delete all records for a day (with safety steps)
+  await page.evaluate(()=>{ S.modal=null; goHome(); }); await page.waitForTimeout(200);
+  const nBefore=await page.evaluate(()=>S.day.skids.length);
+  await page.click('button:has-text("Settings")'); await page.click('.sheet >> button:has-text("Delete all records for a day")'); await page.waitForTimeout(150);
+  ok(await page.isVisible(`.wipebox >> text=${nBefore} skids`) && await page.isDisabled('#wipeGo'),'delete-a-day shows what will go and starts locked');
+  await page.fill('#wipeWho','Walter'); await page.fill('#wipeWord','delet'); ok(await page.isDisabled('#wipeGo'),'needs the word DELETE');
+  await page.fill('#wipeWord','DELETE'); ok(!(await page.isDisabled('#wipeGo')),'unlocked after name + DELETE');
+  await page.setViewportSize({width:390,height:844}); await page.screenshot({path:out+'/22-wipe.png'}); await page.setViewportSize({width:820,height:1180});
+  await page.click('#wipeGo'); await page.waitForTimeout(500);
+  const w=await page.evaluate(()=>({n:S.day.skids.length, w:S.day.wiped&&S.day.wiped[0], idx:Object.values(S.index).filter(e=>e.date===S.date).length, sum:shiftData(S.day).tot.all}));
+  ok(w.n===0 && w.w && w.w.by==='Walter' && w.w.skids===nBefore && w.idx===0 && w.sum===0,'day cleared, search index cleared, note kept: '+JSON.stringify(w));
+  ok(await page.isVisible('text=All records cleared'),'home shows who cleared the day');
   ok(errs.length===0,'no page errors '+errs.join(' | '));
   console.log(fails.length?'FAILED '+fails.length:'ALL PASS'); srv.close(); await b.close(); process.exit(fails.length?1:0);
 })();

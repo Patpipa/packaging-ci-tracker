@@ -84,6 +84,7 @@ h2{margin:0 0 8px;font-size:18px}
 .fifowarn{background:#fef3c7;border:2px solid #f59e0b;border-radius:12px;padding:12px;color:#78350f;display:flex;flex-direction:column;gap:10px}
 .fw-h{font-size:18px;font-weight:900}.fw-i{font-size:15px}.fw-loc{font-size:20px;font-weight:900;color:#134e4a;margin:4px 0 8px}
 .btn.fifogo{background:#16a34a;color:#fff;border-color:#16a34a}
+.wipebox{background:#fef2f2;border:2px solid #dc2626;border-radius:12px;padding:10px 12px;font-size:15px;color:#7f1d1d}
 .sbox.red{background:#dc2626;border-color:#dc2626;color:#fff}
 .mmbox .btn.mmfz{background:#111827;color:#fff;border-color:#111827;font-weight:900}.mmbox .btn.mmrf{background:#fff;border:3px solid #111827;color:#111827;font-weight:900}
 .line{display:flex;align-items:center;gap:10px;border-top:1px solid #e5e7eb;padding:10px 0}
@@ -1433,7 +1434,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.22';
+const APP_VERSION = 'v3.23';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1475,7 +1476,7 @@ const S = { storage:{}, index:{}, settings:{areas:[]}, search:'', pendingOpen:nu
 let db = null;
 
 function dayRef(ds){ return db.collection('tracker').doc('mixedSkids_'+ds); }
-function parseDay(snap){ try{ if(snap && snap.exists && snap.data().data){ const d=JSON.parse(snap.data().data); return {skids:d.skids||[], total:d.total||0, deleted:d.deleted||[], handler:d.handler||''}; } }catch(e){ console.error(e); } return {skids:[],total:0}; }
+function parseDay(snap){ try{ if(snap && snap.exists && snap.data().data){ const d=JSON.parse(snap.data().data); return {skids:d.skids||[], total:d.total||0, deleted:d.deleted||[], handler:d.handler||'', wiped:d.wiped||[]}; } }catch(e){ console.error(e); } return {skids:[],total:0}; }
 function curSkid(){ return S.day.skids.find(s=>s.id===S.skidId)||null; }
 
 /* Every change goes through one transaction, so two devices can't overwrite each other. */
@@ -1690,6 +1691,7 @@ function homeView(){
       ${!S.loaded?'<div class="muted center pad">Loading…</div>':`<div class="tiles">${tiles}<button class="tile newtile" onclick="openModal('new',{kind:lastKind(),work:''})"><span class="plus">+</span><span class="tname">New skid</span></button></div>`}
       <div class="muted small center">Tap a skid to add, change, print or send it.</div>
       ${S.loaded&&skids.length?`<button class="btn primary big" onclick="openModal('summary')">End-of-shift summary (PDF)</button>`:''}
+      ${S.loaded&&(S.day.wiped||[]).length?`<div class="muted small center">${S.day.wiped.map(w=>`All records cleared ${h(stamp(w.at))} by ${h(w.by)} (${w.skids} skids, ${w.cases} cs)`).join('<br>')}</div>`:''}
       ${(S.day.deleted||[]).length?`<div class="card"><h2 style="font-size:15px">Deleted skids</h2>${S.day.deleted.map(d=>`<div class="hrow"><div class="htime">${clock(d.at)}</div><div><b>Skid ${d.num}</b> ${h(d.type)} · ${d.cases} cs${d.sent?' · was already sent':''} <span class="muted">— deleted by ${h(d.by)}</span></div></div>`).join('')}</div>`:''}
       <div class="muted small center">SkidTrack ${APP_VERSION}</div>
     </main>`;
@@ -1806,6 +1808,29 @@ function fifoModal(){ const m=S.modal, sk=curSkid(), o=m.older;
     <button class="btn big" id="fifoGo" ${ok?'':'disabled'} onclick="fifoAnyway()">Pick from Skid ${sk.num} · ${h(shortDate(sk.date))} anyway</button>
     <div class="muted small">The reason is saved in the skid's history with your name.</div>
     <button class="btn" onclick="closeModal()">Cancel</button>`); }
+/* Delete a whole day (e.g. trial runs). Three safety steps: name, type DELETE, then a final confirm. */
+function wipeModal(){ const m=S.modal, d=S.day, n=(d.skids||[]).length, cs=(d.skids||[]).reduce((a,x)=>a+totals(x.lines||[]).cs,0), nd=(d.deleted||[]).length;
+  const empty = S.loaded && !n && !nd && !d.handler;
+  const ready = !empty && S.loaded && String(m.who||'').trim().length>=2 && String(m.word||'').trim().toUpperCase()==='DELETE';
+  return sheet(`<h2>Delete all records for a day</h2>
+    <div class="muted">Use this to clear trial runs. Pick the production date:</div>
+    <input class="inp" type="date" value="${S.date}" onchange="setDate(this.value)" aria-label="Day to delete">
+    <div class="wipebox">${!S.loaded?'Loading…':empty?`<b>${h(niceDate(S.date))}</b>: nothing recorded on this day.`
+      :`<b>${h(niceDate(S.date))}</b> will be cleared:<br><b>${n}</b> skid${n===1?'':'s'} · <b>${cs}</b> cases${nd?` · ${nd} deleted-skid note${nd>1?'s':''}`:''}${d.handler?` · material handler`:''}. Its end-of-shift summary will be empty.`}</div>
+    ${empty||!S.loaded?'':`<label class="lbl" for="wipeWho">YOUR NAME</label><input class="inp" id="wipeWho" value="${h(m.who)}" autocomplete="off" oninput="S.modal.who=this.value;wipeReady()">
+    <label class="lbl" for="wipeWord">TYPE DELETE TO CONFIRM</label><input class="inp" id="wipeWord" value="${h(m.word)}" autocomplete="off" autocapitalize="characters" spellcheck="false" oninput="S.modal.word=this.value;wipeReady()">
+    <button class="btn danger big" id="wipeGo" ${ready?'':'disabled'} onclick="wipeDay()">Delete everything on ${h(shortDate(S.date))}</button>
+    <div class="muted small">This can't be undone. A note of who cleared the day and when is kept.</div>`}
+    <button class="btn" onclick="closeModal()">Cancel</button>`); }
+function wipeReady(){ const m=S.modal, b=$('wipeGo'); if(b) b.disabled=!(String(m.who||'').trim().length>=2 && String(m.word||'').trim().toUpperCase()==='DELETE'); }
+async function wipeDay(){ const m=S.modal, who=String(m.who||'').trim(), ds=S.date;
+  if(who.length<2 || String(m.word||'').trim().toUpperCase()!=='DELETE') return;
+  const n=S.day.skids.length;
+  if(!confirm(`Last check: delete ALL ${n} skid${n===1?'':'s'} and records for ${niceDate(ds)}?\n\nThis can't be undone.`)) return;
+  S.modal=null; rememberPicker(who);
+  const ok=await mutate(day=>{ if(ds!==S.date) return false; const cs=day.skids.reduce((a,x)=>a+totals(x.lines||[]).cs,0);
+    day.wiped=(day.wiped||[]).concat([{at:Date.now(), by:who, skids:day.skids.length, cases:cs}]); day.skids=[]; day.deleted=[]; day.handler=''; day.total=0; });
+  if(ok!==false){ S.view='home'; render(); toast(`All records for ${shortDate(ds)} deleted`); } }
 function shortDate(ds){ const d=dateObj(ds); return MONs[d.getMonth()]+' '+d.getDate(); }
 function goOlder(k){ const x=S.modal.older[k]; S.modal=null; openFromIndex(x.date, x.id); }
 function fifoAnyway(){ const m=S.modal; const t=(FIFO_REASONS.find(r=>r[0]===m.reason)||['',''])[1]; const why = m.reason==='other' ? String(m.note||'').trim() : t;
@@ -1945,6 +1970,7 @@ function modalView(){
   if(m.type==='line') return lineModal();
   if(m.type==='handler') return handlerModal();
   if(m.type==='fifo') return fifoModal();
+  if(m.type==='wipe') return wipeModal();
   if(m.type==='summary') return summaryModal();
   if(m.type==='loc') return locModal();
   if(m.type==='pick') return pickModal();
@@ -1958,6 +1984,7 @@ function modalView(){
       <div class="row between"><span>Name on this device: <b>${h(getName()||'—')}</b></span><button class="btn small-btn" onclick="openModal('name')">Change</button></div>
       <button class="btn" onclick="openModal('areas')">Warehouse areas (${(S.settings.areas||[]).length})</button>
       <div class="row between"><span>Lbs box when adding a job: <b>${S.settings.showLbs?'On':'Off'}</b></span><button class="btn small-btn" onclick="toggleLbs()">${S.settings.showLbs?'Turn off':'Turn on'}</button></div>
+      <button class="btn danger" onclick="openModal('wipe',{who:'', word:''})">Delete all records for a day…</button>
       <button class="btn" onclick="openTour(false)">How it works (replay tour)</button>
       <button class="btn" onclick="shareTour()">Share the tour link</button>
       <div class="muted small">SkidTrack ${APP_VERSION} · signed in as ${h(S.user&&S.user.email||'')}</div>
