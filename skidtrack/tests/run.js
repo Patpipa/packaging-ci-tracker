@@ -240,6 +240,15 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   const s1=await page.evaluate(()=>totals(S.day.skids.find(s=>s.num===1).lines).cs);
   ok(sd.t.all===s1+64+64+30 && sd.t.pkg===s1+30 && sd.t.rebox===64 && sd.t.rework===64 && sd.t.fz===128 && sd.t.rf===s1+30 && sd.n===4 && sd.nl===1,'summary totals split Packaging / Rebox / Rework, open skid not counted');
   ok(sd.by.find(b=>b[0]==='Harpreet')[1].skids===3,'checked-by summary');
+  ok(/\b192\s*BOXES/.test(await page.innerText('.stats')),'home BOXES matches the summary (locked skids only)');
+  const learn=await page.evaluate(async()=>{ S.storage={'X1':{n:{FROZEN:3},type:'FROZEN'}}; window.__fbstore.skidStorage={data:JSON.stringify(S.storage)};
+    await learnStorage({type:'REFRIGERATED', lines:[{job:'X1',product:'t'}]}); const a=JSON.parse(window.__fbstore.skidStorage.data).X1.type;
+    await learnStorage({type:'REFRIGERATED', lines:[{job:'X1',product:'t'}]}); await learnStorage({type:'REFRIGERATED', lines:[{job:'X1',product:'t'}]}); await learnStorage({type:'REFRIGERATED', lines:[{job:'X1',product:'t'}]});
+    return [a, JSON.parse(window.__fbstore.skidStorage.data).X1.type]; });
+  ok(learn[0]==='FROZEN' && learn[1]==='REFRIGERATED','usual storage = the one used most often: '+learn);
+  const fp=await page.evaluate(()=>{ const s={lines:[{id:'a',cases:'5',pickedCs:5}], picks:[{items:[]}], history:[]}; fixPicked(s,'T'); const a=!!s.picked;
+    s.lines.push({id:'b',cases:'3'}); fixPicked(s,'T'); return [a, !!s.picked, s.history[0].action]; });
+  ok(fp[0]===true && fp[1]===false && fp[2]==='Not fully picked any more','picked status follows the cases left after an edit');
   await page.click('button:has-text("End-of-shift summary")'); await page.waitForTimeout(150);
   ok(await page.isVisible('.sumgrid >> text=TOTAL CASES') && await page.isVisible('.sheet >> text=not locked yet'),'summary screen shows totals and warns about the open skid');
   await page.screenshot({path:out+'/13-summary-modal.png'});

@@ -1418,7 +1418,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.5';
+const APP_VERSION = 'v3.6';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1556,7 +1556,7 @@ function mismatch(job, skidType){ const t=usualType(job); return t && t!==skidTy
 async function learnStorage(sk){
   const ref=db.collection('tracker').doc('skidStorage'); const now=Date.now();
   try{ await db.runTransaction(async t=>{ const snap=await t.get(ref); let m={}; if(snap.exists && snap.data().data) m=JSON.parse(snap.data().data);
-      (sk.lines||[]).forEach(l=>{ const id=String(l.job||'').trim(); if(!id) return; const r=m[id]||{n:{}}; r.n=r.n||{}; r.n[sk.type]=(r.n[sk.type]||0)+1; r.type=sk.type; r.at=now; r.name=l.product||r.name||''; m[id]=r; });
+      (sk.lines||[]).forEach(l=>{ const id=String(l.job||'').trim(); if(!id) return; const r=m[id]||{n:{}}; r.n=r.n||{}; r.n[sk.type]=(r.n[sk.type]||0)+1; const fz=r.n.FROZEN||0, rf=r.n.REFRIGERATED||0; r.type = fz===rf ? sk.type : (fz>rf?'FROZEN':'REFRIGERATED'); r.at=now; r.name=l.product||r.name||''; m[id]=r; });
       t.set(ref,{data:JSON.stringify(m), updatedAt:now}); });
   }catch(e){ console.error('learn storage failed', e); }
 }
@@ -1641,7 +1641,7 @@ function homeView(){
   const isToday = S.date===todayStr();
   const skids = [...S.day.skids].sort((a,b)=>a.num-b.num);
   const sent = skids.filter(s=>s.sentAt).length, inBay = skids.filter(s=>s.loc && !s.picked).length, picked = skids.filter(s=>s.picked).length;
-  const boxes = skids.reduce((a,s)=>a+totals(s.lines||[]).cs,0);
+  const boxes = shiftData(S.day).tot.all; /* locked skids only — same number as the end-of-shift summary */
   const stat=(v,l,c)=>`<div class="stat"><span class="sv ${c||''}">${v}</span><span class="sl">${l}</span></div>`;
   const tiles = skids.map(sk=>`<button class="tile ${sk.status!=='sent'?'active':''}" onclick="openSkid('${sk.id}')" aria-label="Skid ${sk.num}, ${kindLabel(sk)} ${workLabel(sk)} ${sk.type}, ${totals(sk.lines||[]).cs} boxes">
       <span class="tkind">${kindTags(sk)}</span><span class="tname">SKID ${sk.num}</span>${typeBadge(sk.type)}
@@ -2079,13 +2079,13 @@ function diffLines(prev, cur, prevType, curType){
 }
 async function lockSkid(){
   const sk=curSkid(), by=(S.modal.by||'').trim(); if(!by) return;
-  rememberChecker(by); S.modal=null;
+  rememberChecker(by); S.modal=null; let learnNow=[];
   const res = await mutate(day=>{
     const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status==='sent') return false;
     const now=Date.now(), t=totals(s.lines||[]);
     if(s.status==='editing'){
       const changes = diffLines(s.prevLines, s.lines, s.prevType, s.type);
-      if(!changes.length){ s.status='sent'; delete s.prevLines; delete s.prevType; hist(s,'Re-locked — no changes', `Still v${s.version}`, by); return 'same'; }
+      if(!changes.length){ s.status='sent'; delete s.prevLines; delete s.prevType; hist(s,'Re-locked — no changes', `Still v${s.version}`, by); fixPicked(s, by); return 'same'; }
       s.version=(s.version||1)+1; s.updatedAt=now;
       hist(s, `Checked, updated & locked (v${s.version})`, changes.join('; '), by);
     } else {
@@ -2093,14 +2093,23 @@ async function lockSkid(){
       hist(s, 'Checked, sent & locked (v1)', `${(s.lines||[]).length} job${(s.lines||[]).length===1?'':'s'} · ${t.cs} cs${t.lb>0?' · '+lbsFmt(t.lb)+' lb':''}`, by);
     }
     s.status='sent'; s.lockedAt=now; s.checkedBy=by; delete s.prevLines; delete s.prevType;
+    fixPicked(s, by);
+    /* each job # is learned once per skid (an update only teaches the jobs it added) */
+    s.learned=s.learned||[]; learnNow=[...new Set((s.lines||[]).map(l=>String(l.job||'').trim()).filter(j=>j && !s.learned.includes(j)))]; s.learned.push(...learnNow);
     return 'locked';
   });
   render();
-  if(res==='locked'){ const c=S.day.skids.find(x=>x.id===sk.id); if(c) learnStorage(c); }
+  if(res==='locked'){ const c=S.day.skids.find(x=>x.id===sk.id); if(c && learnNow.length) learnStorage({type:c.type, lines:(c.lines||[]).filter(l=>learnNow.includes(String(l.job||'').trim()))}); }
   if(res==='same') toast('No changes — kept the same version');
   else if(res==='locked') toast('Locked. Now print it or send it to Teams.');
 }
+/* After an edit, "picked" must match the cases actually left on the skid. */
+function fixPicked(s, by){ if(!hasPicks(s) && !s.picked) return;
+  const left=skidLeft(s);
+  if(left===0 && !s.picked){ s.picked={at:Date.now(), by}; hist(s,'All picked','Skid is empty after the update', by); }
+  else if(left>0 && s.picked){ delete s.picked; hist(s,'Not fully picked any more', `${left} cs left after the update`, by); } }
 async function unlockSkid(who){ const sk=curSkid();
+  if(hasPicks(sk) && !confirm(`Warehouse has already picked from Skid ${sk.num}${sk.picked?' (fully picked)':''}.\n\nOnly unlock it if the count needs correcting. Continue?`)) return;
   if(!confirm(`Unlock Skid ${sk.num} to make changes?\n\nWhen you lock it again it becomes version ${(sk.version||1)+1}, marked UPDATED. You'll need to reprint it and resend it to Warehouse.`)) return;
   await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status!=='sent') return false; s.status='editing'; s.prevLines=JSON.parse(JSON.stringify(s.lines||[])); s.prevType=s.type; hist(s,'Unlocked to edit','',who); }); }
 async function cancelEdit(){ const sk=curSkid(); if(!confirm(`Cancel editing and put Skid ${sk.num} back to version ${sk.version||1}? Any changes you made are undone.`)) return;
