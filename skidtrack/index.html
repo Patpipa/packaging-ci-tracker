@@ -85,6 +85,7 @@ h2{margin:0 0 8px;font-size:18px}
 .fw-h{font-size:18px;font-weight:900}.fw-i{font-size:15px}.fw-loc{font-size:20px;font-weight:900;color:#134e4a;margin:4px 0 8px}
 .btn.fifogo{background:#16a34a;color:#fff;border-color:#16a34a}
 .wipebox{background:#fef2f2;border:2px solid #dc2626;border-radius:12px;padding:10px 12px;font-size:15px;color:#7f1d1d}
+.kbtoggle{align-self:flex-end;margin:6px 0 4px}
 .sbox.red{background:#dc2626;border-color:#dc2626;color:#fff}
 .mmbox .btn.mmfz{background:#111827;color:#fff;border-color:#111827;font-weight:900}.mmbox .btn.mmrf{background:#fff;border:3px solid #111827;color:#111827;font-weight:900}
 .line{display:flex;align-items:center;gap:10px;border-top:1px solid #e5e7eb;padding:10px 0}
@@ -1434,7 +1435,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.23';
+const APP_VERSION = 'v3.24';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1887,7 +1888,8 @@ async function doUndoLastPick(who){ const sk=curSkid(); const last=(sk.picks||[]
     if(skidLeft(s)>0 || !p) delete s.picked; }); render(); }
 function searchView(){
   return `<header class="top"><button class="btn ghost" onclick="goHome()">‹ Skids</button><div class="center"><div class="brand small">Find a job</div><div class="sub">All skids · last 45 days</div></div><span style="width:70px"></span></header>
-    <main class="wrap"><label class="searchbox inputbox" for="q">${SEARCH_ICON}<input id="q" value="${h(S.search)}" placeholder="Job # or product name" inputmode="search" autocomplete="off" autocorrect="off" spellcheck="false" oninput="S.search=this.value;renderResults()" autofocus></label>
+    <main class="wrap"><label class="searchbox inputbox" for="q">${SEARCH_ICON}<input id="q" name="skid-search-code" value="${h(S.search)}" placeholder="${S.searchAbc?'Product name':'Job #'}" inputmode="${S.searchAbc?'text':'numeric'}" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" oninput="S.search=this.value;renderResults()" autofocus></label>
+    <button class="btn small-btn kbtoggle" onclick="toggleSearchKb()">${S.searchAbc?'123 · search by job #':'ABC · search by product name'}</button>
     <div id="results"></div></main>`;
 }
 function renderResults(){
@@ -1912,6 +1914,9 @@ function renderResults(){
   const inBay=inWh.filter(x=>x.e.loc), noBay=inWh.filter(x=>!x.e.loc), picked=hits.filter(gone);
   box.innerHTML = (inWh.length>1?`<div class="fifonote"><b>FIFO · first in, first out.</b> Oldest is on top — pick it first so old stock goes out first.</div>`:'')+(inBay.length?`<div class="grp teal">IN THE BAY NOW · OLDEST FIRST</div>${inBay.map(card).join('')}`:'')+(noBay.length?`<div class="grp">NO BAY YET · OLDEST FIRST</div>${noBay.map(card).join('')}`:'')+(picked.length?`<div class="grp">ALREADY PICKED</div>${picked.map(card).join('')}`:'');
 }
+/* Number pad by default (job #s); one tap switches to letters for product names. */
+function toggleSearchKb(){ S.searchAbc=!S.searchAbc; const q=$('q'); if(q){ q.setAttribute('inputmode', S.searchAbc?'text':'numeric'); q.placeholder=S.searchAbc?'Product name':'Job #'; q.blur(); setTimeout(()=>q.focus(),30); }
+  const b=document.querySelector('.kbtoggle'); if(b) b.textContent=S.searchAbc?'123 · search by job #':'ABC · search by product name'; }
 function openSearch(){ S.view='search'; render(); setTimeout(()=>{ const q=$('q'); if(q) q.focus(); },60); }
 function openFromIndex(ds,id){ if(ds===S.date && S.day.skids.some(x=>x.id===id)){ openSkid(id); return; } S.pendingOpen=id; S.date=ds; S.view='home'; watchDay(); }
 function openLoc(who){ const sk=curSkid(); openModal('loc', {who, area: sk.loc?sk.loc.area||'':suggestArea(sk.type), bay: sk.loc?sk.loc.bay||'':''}); }
