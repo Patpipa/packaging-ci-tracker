@@ -15,10 +15,13 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.fill('#nameInp','Walter'); await page.click('text=Save'); await page.waitForTimeout(600);
   ok(await page.isVisible('#tourOverlay'),'tour opens first time');
   const fr=page.frameLocator('#tourOverlay iframe');
-  for(let k=0;k<8;k++){ await fr.locator('#next').click(); await page.waitForTimeout(80); }
+  for(let k=0;k<9;k++){ await fr.locator('#next').click(); await page.waitForTimeout(80); }
   ok((await fr.locator('#next').innerText()).includes('Start using'),'tour reaches last card');
   await fr.locator('#next').click(); await page.waitForTimeout(200);
-  ok(!(await page.isVisible('#tourOverlay')) && await page.evaluate(()=>localStorage.getItem('skid_tour_seen_v2'))==='1','tour closes and is remembered');
+  ok(!(await page.isVisible('#tourOverlay')) && await page.evaluate(()=>localStorage.getItem('skid_tour_seen_v3'))==='1','tour closes and is remembered');
+  ok(!(await page.evaluate(()=>S.settings.showLbs)),'lbs box is off by default');
+  await page.click('button:has-text("Settings")'); await page.click('.sheet >> button:has-text("Turn on")'); await page.waitForTimeout(250);
+  ok(await page.evaluate(()=>S.settings.showLbs===true),'lbs box can be turned on in Settings'); await page.click('.sheet >> button:text-is("Close")');
   await page.screenshot({path:out+'/1-home-empty.png'});
   await page.click('.newtile'); await page.click('.typebtn.refr'); await page.waitForTimeout(200);
   ok(await page.evaluate(()=>S.view==='skid'&&curSkid().num===1),'skid 1 created');
@@ -35,7 +38,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.fill('#fProd','Earls Sirloin 6oz');
     const saveSheetBtn=async()=>{ for(let k=0;k<3;k++){ await page.click('.sheet >> button:text-is("Save")'); try{ await page.waitForFunction(()=>!S.modal,null,{timeout:3000}); return; }catch(e){} } };
   await page.fill('#fCs','12'); await page.fill('#fLb','240'); await saveSheetBtn(); await page.waitForTimeout(150);
-  const add=async(j,p,c,l)=>{ await page.click('button:has-text("Add job / product")'); await page.fill('#fJob',j); await page.fill('#fProd',p); await page.fill('#fCs',c); await page.fill('#fLb',l); await saveSheetBtn(); await page.waitForTimeout(250); };
+  const add=async(j,p,c,l)=>{ await page.click('button:has-text("Add job / product")'); await page.fill('#fJob',j); await page.fill('#fProd',p); await page.fill('#fCs',c); if(l!==null) await page.fill('#fLb',l); await saveSheetBtn(); await page.waitForTimeout(250); };
   await add('48217','Chicken Fajita Strips','8','160'); await add('48220','Pork Loin Cutlets 4 oz','6','90.25');
   const okTot=await page.isVisible('text=3 jobs · 26 cs · 490.3 lb'); if(!okTot) console.log('DEBUG', JSON.stringify(await page.evaluate(()=>curSkid().lines)), await page.evaluate(()=>!!S.modal&&S.modal.type)); ok(okTot,'totals on skid view');
   await page.waitForFunction(()=>JSON.parse(window.__fbstore.productLibrary.data).length>=5,null,{timeout:5000}).catch(()=>{});
@@ -190,6 +193,57 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.click('text=‹ Skids'); await page.click('button.searchbox'); await page.fill('#q','48213'); await page.waitForTimeout(300);
   ok(/ALREADY PICKED/.test(await page.innerText('#results')),'picked skid moves to Already picked in search');
   await page.click('.rescard >> nth=0'); await page.waitForTimeout(200);
+  // ---------- v3.0: full skids, rebox/rework, material handler, end-of-shift summary ----------
+  await page.click('text=‹ Skids'); await page.waitForTimeout(150);
+  await page.click('button:has-text("Settings")'); await page.click('.sheet >> button:has-text("Turn off")'); await page.waitForTimeout(250); await page.click('.sheet >> button:text-is("Close")');
+  ok(await page.evaluate(()=>!S.settings.showLbs),'lbs box turned off again');
+  await page.click('.handler >> button'); await page.fill('#hInp','Harpreet'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(250);
+  ok(await page.isVisible('.handler >> text=Harpreet') && await page.evaluate(()=>S.day.handler==='Harpreet'),'today\'s material handler saved');
+  const fullSkid=async(job,cs,opts)=>{ await page.click('.newtile'); await page.click('.sheet .seg >> button:has-text("FULL")'); if(opts.work) await page.click(`.sheet .seg >> button:has-text("${opts.work}")`); if(opts.shot){ await page.setViewportSize({width:390,height:844}); await page.screenshot({path:out+'/14-new-phone.png'}); await page.setViewportSize({width:820,height:1180}); }
+    await page.click(opts.frozen?'.typebtn.frozen':'.typebtn.refr'); await page.waitForTimeout(300);
+    ok(await page.evaluate(()=>S.modal&&S.modal.type==='line'),'full skid opens the job entry right away');
+    ok(!(await page.isVisible('#fLb')),'no lbs box when adding a job');
+    if(opts.last){ ok(await page.isVisible('.sheet >> text=Same as last:'),'same-as-last buttons shown'); await page.click('.sheet .chipbtn >> nth=0'); }
+    else { await page.type('#fJob',job); await page.fill('#fCs',cs); }
+    await saveSheetBtn(); await page.waitForTimeout(250);
+    ok(!(await page.isVisible('button:has-text("Add the job #")')) && !(await page.isVisible('button:has-text("Add job / product")')),'full skid: no second job');
+    if(opts.tag){ await page.click(`.seg.four >> button:has-text("${opts.tag}")`); await page.waitForTimeout(200); }
+    await page.click('text=Final check & lock'); await page.waitForTimeout(80);
+    ok(await page.inputValue('#whoInp')==='Harpreet' && !(await page.isDisabled('#whoGo')),'material handler filled in at the final check');
+    await page.click('#whoGo'); await page.waitForTimeout(80); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(300);
+    return page.evaluate(()=>({kind:curSkid().kind, work:curSkid().work, num:curSkid().num, by:curSkid().checkedBy, cs:totals(curSkid().lines).cs, job:curSkid().lines[0].job, lbs:curSkid().lines[0].lbs, file:fileName(curSkid())})); };
+  const f1=await fullSkid('604411','64',{work:'REBOX',frozen:true,shot:1});
+  ok(f1.kind==='full' && f1.work==='rebox' && f1.cs===64 && f1.by==='Harpreet','full rebox skid locked: '+JSON.stringify(f1));
+  ok(f1.file===`${today} Full Skid ${f1.num} REBOX FROZEN.pdf`,'full skid file name: '+f1.file);
+  await saveSheet('sheet-full-rebox'); await page.setViewportSize({width:390,height:844}); await page.screenshot({path:out+'/15-full-phone.png',fullPage:true}); await page.setViewportSize({width:820,height:1180});
+  await page.click('text=‹ Skids'); await page.waitForTimeout(150);
+  const f2=await fullSkid('','',{last:true,frozen:true,tag:'Rework'});
+  ok(f2.kind==='full' && f2.work==='rework' && f2.job==='604411' && f2.cs===64,'same as last + rework tag: '+JSON.stringify(f2));
+  await page.click('text=‹ Skids'); await page.waitForTimeout(150);
+  const f3=await fullSkid('603630','30',{});
+  ok(f3.kind==='full' && !f3.work && f3.file===`${today} Full Skid ${f3.num} REFRIGERATED.pdf`,'plain full skid: '+f3.file);
+  await page.click('text=‹ Skids'); await page.waitForTimeout(150);
+  ok(await page.isVisible('.tile .ktag.full') && await page.isVisible('.tile .wtag.rebox') && await page.isVisible('.tile .wtag.rework') && await page.isVisible('.tile .ktag:not(.full)'),'tiles show FULL/MIXED and REBOX/REWORK tags');
+  // a skid still being checked is not counted
+  await page.click('.newtile'); await page.click('.sheet .seg >> button:has-text("MIXED")'); await page.click('.typebtn.refr'); await page.waitForTimeout(250);
+  await add('48217','Chicken Fajita Strips','9',null); await page.click('text=‹ Skids'); await page.waitForTimeout(150);
+  await page.screenshot({path:out+'/12-home-v3.png',fullPage:true});
+  const sd=await page.evaluate(()=>{ const d=shiftData(S.day); return {t:d.tot, n:d.counted.length, nl:d.notLocked.length, by:d.by, jobs:d.jobs.length}; }); console.log(JSON.stringify(sd));
+  const s1=await page.evaluate(()=>totals(S.day.skids.find(s=>s.num===1).lines).cs);
+  ok(sd.t.all===s1+64+64+30 && sd.t.pkg===s1+30 && sd.t.rebox===64 && sd.t.rework===64 && sd.t.fz===128 && sd.t.rf===s1+30 && sd.n===4 && sd.nl===1,'summary totals split Packaging / Rebox / Rework, open skid not counted');
+  ok(sd.by.find(b=>b[0]==='Harpreet')[1].skids===3,'checked-by summary');
+  await page.click('button:has-text("End-of-shift summary")'); await page.waitForTimeout(150);
+  ok(await page.isVisible('.sumgrid >> text=TOTAL CASES') && await page.isVisible('.sheet >> text=not locked yet'),'summary screen shows totals and warns about the open skid');
+  await page.screenshot({path:out+'/13-summary-modal.png'});
+  const sp=await page.evaluate(async()=>{ const p=summaryBlob(); const buf=new Uint8Array(await p.blob.arrayBuffer()); let s=''; for(let i=0;i<buf.length;i++) s+=String.fromCharCode(buf[i]); return {pdf:btoa(s), imgs:p.pages.map(c=>c.toDataURL('image/png').split(',')[1])}; });
+  fs.writeFileSync(out+'/summary.pdf',Buffer.from(sp.pdf,'base64')); sp.imgs.forEach((im,i)=>fs.writeFileSync(out+`/summary-p${i+1}.png`,Buffer.from(im,'base64')));
+  ok(sp.imgs.length>=1,'summary PDF built: '+sp.imgs.length+' page(s)');
+  await page.evaluate(()=>{ window.print=()=>{ window.__printed2=document.querySelectorAll('#printArea img').length; }; });
+  await page.click('.sheet >> button:text-is("Print")'); await page.waitForTimeout(400);
+  ok(await page.evaluate(()=>window.__printed2)===sp.imgs.length,'summary print prepares its pages');
+  await page.click('.sheet >> button:text-is("Close")');
+  ok(await page.evaluate(()=>summaryFileName('2026-12-19'))==='2026-12-19 Packaging to Warehouse Summary.pdf','summary file name');
+  await page.click('.tile >> nth=0'); await page.waitForTimeout(150);
   // phone width: banner must fit
   await page.setViewportSize({width:390,height:844}); await page.screenshot({path:out+'/6-phone.png',fullPage:true});
   const fit=await page.evaluate(()=>{ const b=document.querySelector('.banner'); return b.scrollWidth<=b.clientWidth+1; }); ok(fit,'banner text fits on phone');
