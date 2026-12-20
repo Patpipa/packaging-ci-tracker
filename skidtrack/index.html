@@ -1420,7 +1420,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.9';
+const APP_VERSION = 'v3.10';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -2311,15 +2311,14 @@ const SUMMARY_DETAIL=false;
 const SUMMARY_BAY=false;
 function summaryFileName(ds){ return `${ds} Packaging to Warehouse Summary.pdf`; }
 function drawSummaryPages(ds, day){
-  const d=shiftData(day), pages=[], cw=W-2*PADX, BOTTOM=H-64; let x, y;
+  const d=shiftData(day), pages=[], cw=W-2*PADX, BOTTOM=H-72; let x, y;
   const newPage=()=>{ const c=document.createElement('canvas'); c.width=W*SCALE; c.height=H*SCALE; x=c.getContext('2d'); x.scale(SCALE,SCALE);
     x.fillStyle='#fff'; x.fillRect(0,0,W,H); x.fillStyle='#111'; x.strokeStyle='#111'; x.textBaseline='alphabetic'; pages.push(x); y=40;
     if(pages.length>1){ x.textAlign='left'; x.font=`bold 20px ${FONT}`; fitText(x,`END-OF-SHIFT SUMMARY · ${bigDate(ds)} (continued)`, PADX, y+20, cw); y+=32; x.fillRect(PADX,y,cw,3); y+=18; } };
   newPage();
   // header
   x.textAlign='left'; x.font=`bold 15px ${FONT}`; x.fillText('PACKAGING → WAREHOUSE · END-OF-SHIFT SUMMARY', PADX, y+15);
-  x.font=`bold 46px ${FONT}`; fitText(x, `${DAYS[dateObj(ds).getDay()].slice(0,3)}, ${bigDate(ds)}`, PADX, y+64, cw-250);
-  x.textAlign='right'; x.font=`14px ${FONT}`; x.fillText('Material handler: '+(day.handler||'—'), W-PADX, y+42); x.fillText('Made '+stamp(Date.now()), W-PADX, y+62);
+  x.font=`bold 46px ${FONT}`; fitText(x, `${DAYS[dateObj(ds).getDay()].slice(0,3)}, ${bigDate(ds)}`, PADX, y+64, cw);
   y+=78; x.fillRect(PADX,y,cw,4); y+=16;
   // total boxes
   const boxes=[[d.tot.all,'TOTAL CASES',1],[d.counted.length,'SKIDS SENT'],[d.tot.pkg,'PACKAGING'],[d.tot.rebox,'REBOX'],[d.tot.rework,'REWORK'],[`${d.tot.fz} / ${d.tot.rf}`,'FROZEN / REF']];
@@ -2381,9 +2380,13 @@ function drawSummaryPages(ds, day){
   x.fillRect(PADX+130, y+42, 300, 1.5); x.fillRect(PADX+460, y+42, 250, 1.5); x.font=`12px ${FONT}`; x.fillText('Lead Hand', PADX+130, y+56); x.fillText('Date / time', PADX+460, y+56);
   }
   // footer on every page
-  pages.forEach((px,k)=>{ px.fillStyle='#555'; px.font=`11px ${FONT}`; px.textAlign='center';
-    px.fillText('Prepared with SkidTrack (AI-assisted app) from skid counts recorded and checked by Packaging.', W/2, H-30);
-    px.textAlign='right'; px.fillText(`Page ${k+1} of ${pages.length}`, W-PADX, H-30); px.fillStyle='#111'; });
+  /* footer on every page: who handled the day and when the report was made, then the AI note */
+  const made=stamp(Date.now());
+  pages.forEach((px,k)=>{ px.fillStyle='#ccc'; px.fillRect(PADX,H-58,cw,1); px.fillStyle='#333'; px.font=`12px ${FONT}`; px.textAlign='left';
+    fitText(px, `Material handler: ${day.handler||'—'}  ·  Made ${made}`, PADX, H-40, cw-110);
+    px.textAlign='right'; px.fillText(`Page ${k+1} of ${pages.length}`, W-PADX, H-40);
+    px.fillStyle='#555'; px.font=`11px ${FONT}`; px.textAlign='center';
+    px.fillText('Prepared with SkidTrack (AI-assisted app) from skid counts recorded and checked by Packaging.', W/2, H-22); px.fillStyle='#111'; });
   return pages.map(px=>px.canvas);
 }
 function summaryModal(){ const d=shiftData(S.day), t=d.tot;
