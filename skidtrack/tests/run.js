@@ -327,7 +327,13 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
         day.skids.push(s); }
       const d=shiftData(day), t=d.tot; const exp=day.skids.filter(s=>s.sentAt).reduce((a,s)=>a+s.lines.reduce((b,l)=>b+Number(l.cases),0),0);
       const jobsum=d.jobs.reduce((a,j)=>a+j.cs,0);
-      if(t.all!==exp || t.pkg+t.rebox+t.rework+t.today!==t.all || t.fz+t.rf!==t.all || jobsum!==t.all || t.full+t.mixed+t.todayN!==d.counted.length) bad.push(JSON.stringify(t));
+      /* the three report sections together = every skid once, and their cases = TOTAL */
+      const secCs=d.counted.filter(c=>isFull(c.s)).reduce((a,c)=>a+c.cs,0)+d.counted.filter(c=>!isFull(c.s)&&!isTodayOrder(c.s)).reduce((a,c)=>a+c.cs,0)+d.counted.filter(c=>isTodayOrder(c.s)).reduce((a,c)=>a+c.cs,0);
+      const secN=d.counted.filter(c=>isFull(c.s)).length+d.counted.filter(c=>!isFull(c.s)&&!isTodayOrder(c.s)).length+d.counted.filter(c=>isTodayOrder(c.s)).length;
+      const lineCs=d.counted.reduce((a,c)=>a+c.lines.reduce((b,l)=>b+Math.round(num(l.cases)),0),0);
+      const byW=w=>d.jobs.filter(j=>j.work===w).reduce((a,j)=>a+j.cs,0);
+      if(byW('')!==t.pkg || byW('rebox')!==t.rebox || byW('rework')!==t.rework || byW('today')!==t.today) bad.push('work rows '+JSON.stringify(t));
+      if(secCs!==t.all || secN!==d.counted.length || lineCs!==t.all || t.all!==exp || t.pkg+t.rebox+t.rework+t.today!==t.all || t.fz+t.rf!==t.all || jobsum!==t.all || t.full+t.mixed+t.todayN!==d.counted.length) bad.push(JSON.stringify(t));
       drawSummaryPages('2026-12-19', day); }
     return bad; });
   ok(rnd.length===0,'300 random days: totals, splits and job sums all add up '+rnd.slice(0,2).join(' '));

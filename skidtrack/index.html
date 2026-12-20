@@ -1427,7 +1427,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.19';
+const APP_VERSION = 'v3.21';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -2314,8 +2314,8 @@ function downloadSkid(){
 }
 
 /* ---------- end-of-shift summary (Packaging → Warehouse) ---------- */
-const WORK_ORDER={'':0, rebox:1, rework:2};
-function workName(w){ return w==='rebox'?'Rebox':w==='rework'?'Rework':'Packaging'; }
+const WORK_ORDER={'':0, rebox:1, rework:2, today:3};
+function workName(w){ return w==='rebox'?'Rebox':w==='rework'?'Rework':w==='today'?"Today's order":'Packaging'; }
 /* Only skids that were checked & locked count. A skid unlocked for editing counts as its last locked version. */
 function shiftData(day){
   const counted=[], notLocked=[];
@@ -2330,7 +2330,9 @@ function shiftData(day){
   /* each box counts once: today's orders in TODAY'S ORDERS, everything else by its work (Packaging / Rebox / Rework) */
   counted.forEach(c=>{ const w=c.s.work||''; tot.all+=c.cs; tot[isTodayOrder(c.s)?'today':w==='rebox'?'rebox':w==='rework'?'rework':'pkg']+=c.cs; tot[c.type==='FROZEN'?'fz':'rf']+=c.cs; tot[isTodayOrder(c.s)?'todayN':isFull(c.s)?'full':'mixed']++;
     const who=c.s.checkedBy||'—'; by[who]=by[who]||{skids:0,cs:0}; by[who].skids++; by[who].cs+=c.cs;
-    c.lines.forEach(l=>{ const k=String(l.job).trim()+'|'+w+'|'+c.type; const j=jobs[k]=jobs[k]||{job:String(l.job).trim(), product:l.product, type:c.type, work:w, cs:0, skids:[]};
+    /* in Cases by job #, a today's order is its own line, so each Work adds up to its box at the top */
+    const jw=isTodayOrder(c.s)?'today':w;
+    c.lines.forEach(l=>{ const k=String(l.job).trim()+'|'+jw+'|'+c.type; const j=jobs[k]=jobs[k]||{job:String(l.job).trim(), product:l.product, type:c.type, work:jw, cs:0, skids:[]};
       j.cs+=Math.round(num(l.cases)); if(!j.skids.some(x=>x.num===c.s.num)) j.skids.push({num:c.s.num, full:isFull(c.s), today:isTodayOrder(c.s)}); }); });
   const jl=Object.values(jobs).sort((a,b)=>(WORK_ORDER[a.work]-WORK_ORDER[b.work]) || a.job.localeCompare(b.job, undefined, {numeric:true}));
   return {counted, notLocked, tot, jobs:jl, by:Object.entries(by).sort((a,b)=>b[1].cs-a[1].cs), deleted:day.deleted||[], updated:counted.filter(c=>(c.s.version||1)>1)};
@@ -2398,10 +2400,15 @@ function drawSummaryPages(ds, day){
   const sentCols = SUMMARY_BAY ? [['SKID',.06,'',1],['ON THE SKID',.31],['WORK',.12],['STORAGE',.08],['CASES',.08,'r',1],['VERIFIED & SENT',.12],['BAY',.11],['CHECKED BY',.12]]
     : [['SKID',.06,'',1],['ON THE SKID',.34],['WORK',.11],['STORAGE',.09],['CASES',.08,'r',1],['VERIFIED & SENT',.15],['CHECKED BY',.17]];
   const sentTime=c=>clock(c.s.lockedAt||c.s.sentAt)+((c.s.version||1)>1?` · v${c.s.version}`:'')+(c.editing?' · editing':'');
-  /* Mixed skids: one small table per skid, same layout as Cases by job # */
+  /* Full skids: one row per skid, so every skid has its number on the report */
+  const fulls=d.counted.filter(c=>isFull(c.s));
+  if(fulls.length) table('FULL SKIDS', [['SKID',.08,'',1],['JOB #',.12,'',1],['PRODUCT',.40],['STORAGE',.12],['WORK',.16],['CASES',.12,'r',1]],
+    fulls.map(c=>{ const l=c.lines[0]||{}; return ['#'+c.s.num, String(l.job||'').trim(), (l.product||'')+(c.lines.length>1?` (+${c.lines.length-1} more)`:''), c.type==='FROZEN'?'Frozen':'Refrig.', workName(c.s.work||''), c.cs]; }));
+  /* Mixed skids: one small table per skid, same layout as Cases by job # (wider Work column for "Mixed skid · Rebox") */
+  const MIXCOLS=[['JOB #',.12,'',1],['PRODUCT',.42],['STORAGE',.12],['WORK',.22],['CASES',.12,'r',1]];
   const mixed=d.counted.filter(c=>!isTodayOrder(c.s) && !isFull(c.s));
   if(mixed.length){ if(y+60>BOTTOM) newPage(); x.textAlign='left'; x.font=`bold 16px ${FONT}`; x.fillText('MIXED SKIDS', PADX, y+16); y+=28;
-    mixed.forEach(c=>table(`Mixed skid #${c.s.num}  ·  ${c.cs} cases`, JOBCOLS,
+    mixed.forEach(c=>table(`Mixed skid #${c.s.num}  ·  ${c.cs} cases`, MIXCOLS,
       c.lines.map(l=>[String(l.job).trim(), l.product||'', c.type==='FROZEN'?'Frozen':'Refrig.', 'Mixed skid'+(c.s.work?' · '+workName(c.s.work):''), Math.round(num(l.cases))]), null, true)); }
   /* The old "Skids sent to Warehouse" list is kept for later. Set SUMMARY_SKIDS_SENT to true to show it again. */
   if(SUMMARY_SKIDS_SENT) table('SKIDS SENT TO WAREHOUSE', sentCols,
