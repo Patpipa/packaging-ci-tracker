@@ -15,10 +15,10 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.fill('#nameInp','Walter'); await page.click('text=Save'); await page.waitForTimeout(600);
   ok(await page.isVisible('#tourOverlay'),'tour opens first time');
   const fr=page.frameLocator('#tourOverlay iframe');
-  for(let k=0;k<5;k++){ await fr.locator('#next').click(); await page.waitForTimeout(80); }
+  for(let k=0;k<8;k++){ await fr.locator('#next').click(); await page.waitForTimeout(80); }
   ok((await fr.locator('#next').innerText()).includes('Start using'),'tour reaches last card');
   await fr.locator('#next').click(); await page.waitForTimeout(200);
-  ok(!(await page.isVisible('#tourOverlay')) && await page.evaluate(()=>localStorage.getItem('skid_tour_seen_v1'))==='1','tour closes and is remembered');
+  ok(!(await page.isVisible('#tourOverlay')) && await page.evaluate(()=>localStorage.getItem('skid_tour_seen_v2'))==='1','tour closes and is remembered');
   await page.screenshot({path:out+'/1-home-empty.png'});
   await page.click('.newtile'); await page.click('.typebtn.refr'); await page.waitForTimeout(200);
   ok(await page.evaluate(()=>S.view==='skid'&&curSkid().num===1),'skid 1 created');
