@@ -1420,7 +1420,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.8';
+const APP_VERSION = 'v3.9';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -2328,10 +2328,11 @@ function drawSummaryPages(ds, day){
     x.textAlign='left'; let fs=32; x.font=`bold ${fs}px ${FONT}`; while(fs>16 && x.measureText(String(b[0])).width>bw-20){ fs-=2; x.font=`bold ${fs}px ${FONT}`; }
     x.fillText(String(b[0]),bx+10,y+38); x.font=`bold 12px ${FONT}`; x.fillText(b[1],bx+10,y+58); x.fillStyle='#111'; });
   y+=84;
-  const notes=[`${d.tot.full} full, ${d.tot.mixed} mixed`, `${new Set(d.jobs.map(j=>j.job)).size} job #s`];
+  const nj=new Set(d.jobs.map(j=>j.job)).size;
+  const notes=[`${d.tot.full} full skid${d.tot.full===1?'':'s'}`, `${d.tot.mixed} mixed skid${d.tot.mixed===1?'':'s'}`, `${nj} job #${nj===1?'':'s'}`];
   if(SUMMARY_DETAIL && d.updated.length) notes.push(`${d.updated.length} updated`); if(SUMMARY_DETAIL && d.deleted.length) notes.push(`${d.deleted.length} deleted`);
   if(SUMMARY_DETAIL && d.notLocked.length) notes.push(`${d.notLocked.length} not locked yet (not counted)`);
-  x.font=`14px ${FONT}`; x.textAlign='left'; x.fillStyle='#333'; fitText(x, notes.join(' · '), PADX, y+4, cw); fitText(x, 'Only skids that were verified & sent are counted.', PADX, y+24, cw); x.fillStyle='#111'; y+=42;
+  x.font=`bold 18px ${FONT}`; x.textAlign='left'; fitText(x, notes.join(' · '), PADX, y+8, cw); y+=30;
   // tables
   const rowH=26;
   const table=(title, cols, rows)=>{
