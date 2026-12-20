@@ -215,7 +215,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
     else { await page.type('#fJob',job); await page.fill('#fCs',cs); }
     await saveSheetBtn(); await page.waitForTimeout(250);
     ok(!(await page.isVisible('button:has-text("Add the job #")')) && !(await page.isVisible('button:has-text("Add job / product")')),'full skid: no second job');
-    if(opts.tag){ await page.click(`.seg.four >> button:has-text("${opts.tag}")`); await page.waitForTimeout(200); }
+    if(opts.tag){ await page.click(`.seg.two >> button:has-text("${opts.tag}")`); await page.waitForTimeout(200); }
     await page.click('text=Final check & lock'); await page.waitForTimeout(80);
     ok(await page.inputValue('#whoInp')==='Harpreet' && !(await page.isDisabled('#whoGo')),'material handler filled in at the final check');
     await page.click('#whoGo'); await page.waitForTimeout(80); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(300);
@@ -277,6 +277,25 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   ok(await page.evaluate(()=>window.__printed2)===sp.imgs.length,'summary print prepares its pages');
   await page.click('.sheet >> button:text-is("Close")');
   ok(await page.evaluate(()=>summaryFileName('2026-12-19'))==='2026-12-19 Packaging to Warehouse Summary.pdf','summary file name');
+  // today's order: straight to the driver
+  const before=await page.evaluate(()=>shiftData(S.day).tot);
+  await page.click('.newtile'); await page.click(`.sheet .seg >> button:has-text("TODAY'S ORDER")`); await page.waitForTimeout(80);
+  ok(await page.isVisible('.todaynote'),'today\'s order note shown'); await page.setViewportSize({width:390,height:844}); await page.screenshot({path:out+'/18-today-new.png'}); await page.setViewportSize({width:820,height:1180});
+  await page.click('.typebtn.frozen'); await page.waitForTimeout(300);
+  ok(await page.evaluate(()=>S.modal&&S.modal.type==='line'),'today\'s order opens the job entry');
+  await page.type('#fJob','604411'); await page.fill('#fCs','2'); await saveSheetBtn(); await page.waitForTimeout(250);
+  ok(await page.isVisible('button:has-text("Add job / product")'),'today\'s order can take more jobs');
+  await page.click('text=Final check & lock'); await page.click('#whoGo'); await page.waitForTimeout(80); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(300);
+  ok(await page.isVisible('text=VERIFIED & SENT TO THE DRIVER') && !(await page.isVisible('.whbox')) && !(await page.isVisible('button:text-is("Print")')),'today\'s order: no bay, no sheet');
+  await page.screenshot({path:out+'/19-today-sent.png',fullPage:true});
+  const after=await page.evaluate(()=>shiftData(S.day).tot);
+  ok(after.all===before.all+2 && after.today===2 && after.pkg===before.pkg && after.todayN===1,'today\'s order counts once, in TODAY\'S ORDERS');
+  await page.click('text=‹ Skids'); await page.waitForTimeout(150);
+  ok(await page.isVisible('.tile .ktag.today') && await page.isVisible('.tile .tbay.today'),'tile shows TODAY\'S ORDER and To the driver');
+  const tp=await page.evaluate(async()=>{ const p=summaryBlob(); return p.pages.map(c=>c.toDataURL('image/png').split(',')[1]); }); tp.forEach((im,i)=>fs.writeFileSync(out+`/summary-today-p${i+1}.png`,Buffer.from(im,'base64')));
+  ok(await page.evaluate(()=>shiftData(S.day).jobs.some(j=>j.skids.some(k=>k.today))),'cases by job knows the today\'s order');
+  await page.click('button.searchbox'); await page.fill('#q','604411'); await page.waitForTimeout(300);
+  ok(/went straight to the driver/.test(await page.innerText('#results')),'search: today\'s order shows went to the driver'); await page.click('text=‹ Skids'); await page.waitForTimeout(150);
   await page.click('.tile >> nth=0'); await page.waitForTimeout(150);
   // phone width: banner must fit
   await page.setViewportSize({width:390,height:844}); await page.screenshot({path:out+'/6-phone.png',fullPage:true});
