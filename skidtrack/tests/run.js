@@ -232,6 +232,23 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   ok(f3.kind==='full' && !f3.work && f3.file===`${today} Full Skid ${f3.num} REFRIGERATED.pdf`,'plain full skid: '+f3.file);
   await page.click('text=‹ Skids'); await page.waitForTimeout(150);
   ok(await page.isVisible('.tile .ktag.full') && await page.isVisible('.tile .wtag.rebox') && await page.isVisible('.tile .wtag.rework') && await page.isVisible('.tile .ktag:not(.full)'),'tiles show FULL/MIXED and REBOX/REWORK tags');
+  // freezer / cooler suggestion
+  await page.evaluate(async()=>{ await saveSettings(d=>{ d.areas.push('Freezer 1'); }); });
+  await page.click('button.searchbox'); await page.fill('#q','604411'); await page.waitForTimeout(300);
+  ok(/goes to the Freezer/.test(await page.innerText('#results')),'search: no bay yet shows goes to the Freezer');
+  await page.click('.rescard >> nth=0'); await page.waitForTimeout(250);
+  await page.click('button:has-text("Set location / bay")'); await page.fill('#whoInp','Raj'); await page.click('#whoGo'); await page.waitForTimeout(100);
+  ok(await page.evaluate(()=>S.modal.area==='Freezer 1') && await page.isVisible('.goes >> text=FREEZER'),'frozen skid: Freezer area chosen for you');
+  await page.fill('#bayInp','2A'); await page.click('button:has-text("Save location")'); await page.waitForTimeout(300);
+  ok(await page.isVisible('.whloc >> text=Freezer 1'),'saved in Freezer 1 · 2A');
+  const firstNum=await page.evaluate(()=>curSkid().num); await page.click('text=‹ Skids'); await page.waitForTimeout(150); await page.evaluate(n=>openSkid(S.day.skids.find(s=>s.num!==n && s.type==='FROZEN' && s.sentAt && !s.loc).id), firstNum); await page.waitForTimeout(150);
+  await page.click('button:has-text("Set location / bay")'); await page.fill('#whoInp','Raj'); await page.click('#whoGo'); await page.waitForTimeout(100);
+  ok(await page.isVisible('.sheet .chipbtn:has-text("2A")'),'recent freezer bay suggested'); await page.screenshot({path:out+'/17-loc-suggest.png'});
+  await page.click('.sheet >> button:text-is("Cancel")'); await page.click('text=‹ Skids'); await page.waitForTimeout(150);
+  await page.evaluate(()=>openSkid(S.day.skids.find(s=>s.type==='REFRIGERATED' && s.sentAt && !s.loc).id)); await page.waitForTimeout(150);
+  await page.click('button:has-text("Set location / bay")'); await page.fill('#whoInp','Raj'); await page.click('#whoGo'); await page.waitForTimeout(100);
+  ok(await page.evaluate(()=>S.modal.area==='Cooler 1') && !(await page.isVisible('.sheet .chipbtn:has-text("2A")')),'refrigerated skid: Cooler chosen, freezer bays not suggested');
+  await page.click('.sheet >> button:text-is("Cancel")'); await page.click('text=‹ Skids'); await page.waitForTimeout(150);
   // a skid still being checked is not counted
   await page.click('.newtile'); await page.click('.sheet .seg >> button:has-text("MIXED")'); await page.click('.typebtn.refr'); await page.waitForTimeout(250);
   await add('48217','Chicken Fajita Strips','9',null); await page.click('text=‹ Skids'); await page.waitForTimeout(150);

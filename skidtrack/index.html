@@ -70,6 +70,8 @@ h2{margin:0 0 8px;font-size:18px}
 .sumgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .sbox{border:2px solid #111827;border-radius:10px;padding:8px 6px;text-align:center}.sbox b{display:block;font-size:24px;font-weight:900}.sbox span{font-size:10px;font-weight:800}
 .sbox.dark{background:#111827;color:#fff}
+.goes{border-radius:10px;padding:10px 12px;font-size:16px;font-weight:700}.goes.fz{background:#1e3a8a;color:#fff}.goes.rf{background:#fff;border:3px solid #111827}
+.chipbtn.fit{border:2px solid #0f766e}
 .mmbox .btn.mmfz{background:#111827;color:#fff;border-color:#111827;font-weight:900}.mmbox .btn.mmrf{background:#fff;border:3px solid #111827;color:#111827;font-weight:900}
 .line{display:flex;align-items:center;gap:10px;border-top:1px solid #e5e7eb;padding:10px 0}
 .lmain{flex:1;min-width:0}.ljob{font-size:13px;font-weight:800;color:#1d4ed8}.lprod{font-weight:600;overflow-wrap:anywhere}
@@ -1418,7 +1420,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.6';
+const APP_VERSION = 'v3.7';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1592,8 +1594,15 @@ function showLbsBox(l){ return !!S.settings.showLbs || num(l&&l.lbs)>0; }
 function lbPart(v){ return num(v)>0 ? ', '+lbsFmt(v)+' lb' : ''; }
 function hasLbs(lines){ return (lines||[]).some(l=>num(l.lbs)>0); }
 function areaWarn(area, type){ const a=String(area||'').toLowerCase(); if(type==='FROZEN' && /(cool|fridge|refrig)/.test(a)) return 'This is a FROZEN skid — '+area+' sounds like a cooler.'; if(type==='REFRIGERATED' && /(freez|frozen)/.test(a)) return 'This is a REFRIGERATED skid — '+area+' sounds like a freezer.'; return ''; }
-function recentBays(){ try{ return JSON.parse(localStorage.getItem('skid_bays')||'[]'); }catch(e){ return []; } }
-function rememberBay(b){ try{ const a=recentBays().filter(x=>x!==b); a.unshift(b); localStorage.setItem('skid_bays',JSON.stringify(a.slice(0,8))); }catch(e){} }
+/* Frozen skids go to a freezer, refrigerated ones to a cooler. */
+function goesTo(type){ return type==='FROZEN'?'Freezer':'Cooler'; }
+function areaFits(area, type){ const a=String(area||'').toLowerCase(); return type==='FROZEN' ? /(freez|frozen)/.test(a) : /(cool|fridge|refrig)/.test(a); }
+function lastArea(type){ try{ return localStorage.getItem('skid_area_'+type)||''; }catch(e){ return ''; } }
+function suggestArea(type){ const areas=S.settings.areas||[], last=lastArea(type); if(last && areas.includes(last)) return last; return areas.find(a=>areaFits(a,type))||''; }
+/* recent bays: {a: area, b: bay, t: FROZEN/REFRIGERATED}; older saves were plain text */
+function recentBays(){ try{ return JSON.parse(localStorage.getItem('skid_bays')||'[]').map(x=>typeof x==='string'?{a:'',b:x,t:''}:x); }catch(e){ return []; } }
+function rememberBay(b, area, type){ try{ const a=recentBays().filter(x=>!(x.b===b && x.a===area)); a.unshift({a:area||'', b, t:type||''}); localStorage.setItem('skid_bays',JSON.stringify(a.slice(0,16))); if(area) localStorage.setItem('skid_area_'+type, area); }catch(e){} }
+function bayChoices(type, area){ return recentBays().filter(x=>x.b && (area ? x.a===area : (x.t===type || (!x.t && areaFits(x.b,type))))).slice(0,6); }
 
 /* ---------- rendering ---------- */
 function render(){
@@ -1815,7 +1824,7 @@ function renderResults(){
   const card=x=>{ const e=x.e; return `<button class="rescard" onclick="openFromIndex('${e.date}','${x.id}')">
       <div class="row between"><span><span class="resskid">SKID ${e.num}</span> <span class="resdate">${h(niceDate(e.date))}</span></span>${typeBadge(e.type)}</div>
       ${x.jobs.map(j=>`<div class="small">Job <b>${h(j.job)}</b> ${h(j.product||'')} · ${j.left!=null&&j.left<num(j.cases)?(j.left?`<b>${j.left} left</b> of ${h(j.cases)} cs`:`<s>${h(j.cases)} cs</s> all picked`):`<b>${h(j.cases)} cs</b>`}</div>`).join('')}
-      <div class="resloc ${e.loc?'':'none'}">${e.loc?pin(22)+' '+h(locText(e.loc)):PIN+' No bay yet'}</div>
+      <div class="resloc ${e.loc?'':'none'}">${e.loc?pin(22)+' '+h(locText(e.loc)):`${PIN} No bay yet · <b>goes to the ${goesTo(e.type)}</b>`}</div>
       ${e.picked?'<div class="muted small">Picked '+MONs[new Date(e.picked.at).getMonth()]+' '+new Date(e.picked.at).getDate()+'</div>':''}</button>`; };
   const gone=x=>x.e.picked || x.jobs.every(j=>j.left===0);
   const inBay=hits.filter(x=>x.e.loc&&!gone(x)), noBay=hits.filter(x=>!x.e.loc&&!gone(x)), picked=hits.filter(gone);
@@ -1823,24 +1832,25 @@ function renderResults(){
 }
 function openSearch(){ S.view='search'; render(); setTimeout(()=>{ const q=$('q'); if(q) q.focus(); },60); }
 function openFromIndex(ds,id){ if(ds===S.date && S.day.skids.some(x=>x.id===id)){ openSkid(id); return; } S.pendingOpen=id; S.date=ds; S.view='home'; watchDay(); }
-function openLoc(who){ const sk=curSkid(); openModal('loc', {who, area: sk.loc?sk.loc.area||'':'', bay: sk.loc?sk.loc.bay||'':''}); }
+function openLoc(who){ const sk=curSkid(); openModal('loc', {who, area: sk.loc?sk.loc.area||'':suggestArea(sk.type), bay: sk.loc?sk.loc.bay||'':''}); }
 function locModal(){
   const sk=curSkid(), m=S.modal, areas=S.settings.areas||[], warn=areaWarn(m.area, sk.type);
-  return sheet(`<h2>Where is Skid ${sk.num}?</h2><div class="pickerbar">Moved by: <b>${h(m.who||'')}</b> <button class="btn small-btn" onclick="needName('loc')">Not you?</button></div><div class="muted small">KEEP ${sk.type} · ${totals(sk.lines||[]).cs} cs · ${(sk.lines||[]).length} jobs</div>
-    ${areas.length?`<div class="lbl">AREA</div><div class="row wrapr">${areas.map((a,k)=>`<button class="chipbtn ${m.area===a?'on':''}" onclick="S.modal.area=${m.area===a?"''":`S.settings.areas[${k}]`};render()">${h(a)}</button>`).join('')}</div>`
-      :`<div class="muted small">No area names yet — type the whole location below (for example "Cooler 2 B4"). Add area names in Settings later.</div>`}
+  return sheet(`<h2>Where is Skid ${sk.num}?</h2><div class="pickerbar">Moved by: <b>${h(m.who||'')}</b> <button class="btn small-btn" onclick="needName('loc')">Not you?</button></div><div class="goes ${sk.type==='FROZEN'?'fz':'rf'}">KEEP ${sk.type} → goes to the <b>${goesTo(sk.type).toUpperCase()}</b></div><div class="muted small">${totals(sk.lines||[]).cs} cs · ${(sk.lines||[]).length} job${(sk.lines||[]).length===1?'':'s'}</div>
+    ${areas.length?`<div class="lbl">AREA</div><div class="row wrapr">${areas.map((a,k)=>[a,k]).sort((x,y)=>areaFits(y[0],sk.type)-areaFits(x[0],sk.type)).map(([a,k])=>`<button class="chipbtn ${m.area===a?'on':''} ${areaFits(a,sk.type)?'fit':''}" onclick="S.modal.area=${m.area===a?"''":`S.settings.areas[${k}]`};render()">${h(a)}</button>`).join('')}</div>`
+      :`<div class="muted small">No area names yet — type the whole location below (for example "${goesTo(sk.type)} 1 2A"). Add area names in Settings later.</div>`}
     <label class="lbl" for="bayInp">${areas.length?'BAY':'LOCATION / BAY'}</label><input class="inp" id="bayInp" value="${h(m.bay)}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" oninput="S.modal.bay=this.value">
-    ${recentBays().length?`<div class="muted small">Recent</div><div class="row wrapr">${recentBays().map((b,k)=>`<button class="chipbtn" onclick="S.modal.bay=recentBays()[${k}];render()">${h(b)}</button>`).join('')}</div>`:''}
+    ${bayChoices(sk.type,m.area).length?`<div class="muted small">Used recently${m.area?' in '+h(m.area):' for '+goesTo(sk.type).toLowerCase()+' skids'}</div><div class="row wrapr">${bayChoices(sk.type,m.area).map((x,k)=>`<button class="chipbtn" onclick="pickBay(${k})">${h(x.a&&!m.area?x.a+' · ':'')}${h(x.b)}</button>`).join('')}</div>`:''}
     ${warn?`<div class="mmbox">⚠ ${h(warn)}</div>`:''}
     <button class="btn wh big" onclick="saveLoc()">Save location</button>
     ${sk.loc?`<button class="btn" onclick="clearLoc()">Remove location</button>`:''}
     <button class="btn" onclick="closeModal()">Cancel</button>`);
 }
+function pickBay(k){ const sk=curSkid(), x=bayChoices(sk.type,S.modal.area)[k]; if(!x) return; S.modal.bay=x.b; if(x.a && (S.settings.areas||[]).includes(x.a)) S.modal.area=x.a; render(); }
 async function saveLoc(){
   const sk=curSkid(), who=S.modal.who, area=String(S.modal.area||'').trim(), bay=String(($('bayInp')||{}).value||S.modal.bay||'').trim();
   if(!who){ needName('loc'); return; }
   if(!area && !bay){ toast('Pick an area or type a bay'); return; }
-  if(bay) rememberBay(bay); S.modal=null;
+  if(bay) rememberBay(bay, area, sk.type); else if(area) try{ localStorage.setItem('skid_area_'+sk.type, area); }catch(e){} S.modal=null;
   await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s) return false; const prev=s.loc; const loc={area, bay, at:Date.now(), by:who};
     if(prev && prev.area===area && prev.bay===bay) return false;
     if(prev){ loc.putAt=prev.putAt||prev.at; loc.putBy=prev.putBy||prev.by; loc.moves=(prev.moves||0)+1; loc.from=locText(prev); } else { loc.putAt=loc.at; loc.putBy=loc.by; }
