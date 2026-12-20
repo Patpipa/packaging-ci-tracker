@@ -1426,7 +1426,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.11';
+const APP_VERSION = 'v3.12';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1641,7 +1641,7 @@ function statusChip(sk){
   if(sk.status==='open') return `<span class="chip gray">CHECKING…</span>`;
   if(sk.status==='editing') return `<span class="chip amber">EDITING · v${(sk.version||1)+1}</span>`;
   if((sk.version||1)>1) return `<span class="chip amber">UPDATED · v${sk.version}</span>`;
-  return `<span class="chip green">SENT · LOCKED</span>`;
+  return `<span class="chip green">VERIFIED &amp; SENT</span>`;
 }
 function tileStatus(sk){
   if(sk.picked) return `<span class="tstat gray">Picked ${clock(sk.picked.at)}</span>`;
@@ -1713,7 +1713,7 @@ function skidView(){
     actions = isTodayOrder(sk) ? `<div class="lockbox"><div class="lbl" style="margin:0">VERIFIED &amp; SENT TO THE DRIVER${(sk.version||1)>1?' · UPDATED v'+sk.version:''}</div>
         <div><b>${stamp(sk.lockedAt||sk.sentAt)}</b> · checked by <b>${h(sk.checkedBy||'')}</b></div><div class="muted small">Counted in today's end-of-shift summary. No sheet needed.</div></div>
       <button class="btn" onclick="needName('unlock')">Unlock to edit</button>
-      <button class="btn danger" onclick="needName('delete')">Delete</button>` : `<div class="lockbox"><div class="lbl" style="margin:0">SENT &amp; LOCKED · v${sk.version||1}${(sk.version||1)>1?' · UPDATED':''}</div>
+      <button class="btn danger" onclick="needName('delete')">Delete</button>` : `<div class="lockbox"><div class="lbl" style="margin:0">VERIFIED &amp; SENT · v${sk.version||1}${(sk.version||1)>1?' · UPDATED':''}</div>
         <div><b>${stamp(sk.lockedAt||sk.sentAt)}</b> · checked by <b>${h(sk.checkedBy||'')}</b></div>
         ${(sk.version||1)>1?`<div class="muted small">First sent ${stamp(sk.sentAt)}</div>`:''}
         <div class="muted small">File: ${h(fileName(sk))}</div></div>
@@ -2235,7 +2235,7 @@ function drawSheetPages(sk){
       y+=60+18;
       // sent & locked box
       x.lineWidth=2.5; x.strokeRect(PADX+1.25,y+1.25,cw-2.5,75.5);
-      x.textAlign='left'; x.font=`bold 13px ${FONT}`; x.fillText(upd?'UPDATED & LOCKED':'SENT & LOCKED',PADX+16,y+24);
+      x.textAlign='left'; x.font=`bold 13px ${FONT}`; x.fillText(upd?'UPDATED, VERIFIED & SENT':'VERIFIED & SENT',PADX+16,y+24);
       x.font=`bold 20px ${FONT}`; x.fillText(stamp(sk.lockedAt||Date.now()),PADX+16,y+50);
       if(upd){ x.font=`14px ${FONT}`; x.fillText('First sent '+stamp(sk.sentAt),PADX+16,y+68); }
       x.textAlign='right'; x.font=`bold 13px ${FONT}`; x.fillText('VERSION',W-PADX-16,y+24); x.font=`bold 20px ${FONT}`; x.fillText(upd?`${sk.version} · Updated`:'1 · Original',W-PADX-16,y+50);

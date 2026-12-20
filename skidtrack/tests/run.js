@@ -57,7 +57,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.click('.tick >> nth=2'); ok(!(await page.isDisabled('#lockBtn')) && await page.isVisible('.pickerbar >> text=Walter'),'enabled after all ticked, checker shown');
   await page.screenshot({path:out+'/3-check.png'});
   await page.click('#lockBtn'); await page.waitForTimeout(300);
-  ok(await page.isVisible('text=SENT & LOCKED · v1'),'locked v1');
+  ok(await page.isVisible('text=VERIFIED & SENT · v1'),'locked v1');
   ok(!(await page.isVisible('button:has-text("Add job / product")')),'no adding while locked');
   const fn=await page.evaluate(()=>fileName(curSkid())); const today=await page.evaluate(()=>todayStr());
   ok(fn===`${today} Mixed Skid 1 REFRIGERATED.pdf`,'file name: '+fn);
@@ -103,7 +103,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.click('[aria-label="Edit line 1"]'); await page.fill('#fCs','14'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(150);
   await add('48240','Pork Back Ribs','6','120');
   await page.click('text=Final check & lock'); await page.fill('#whoInp','Walter'); await page.click('#whoGo'); await page.waitForTimeout(80); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(300);
-  ok(await page.isVisible('text=SENT & LOCKED · v2 · UPDATED'),'locked v2 updated');
+  ok(await page.isVisible('text=VERIFIED & SENT · v2 · UPDATED'),'locked v2 updated');
   const hist=await page.evaluate(()=>curSkid().history.map(h=>h.action+' | '+h.detail));
   console.log(hist.join('\n'));
   ok(hist[0].includes('v2') && hist[0].includes('Added 48240') && hist[0].includes('12→14 cs'),'history shows exact changes');
