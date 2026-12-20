@@ -10,6 +10,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   const srv=require('http').createServer((q,res)=>{ const p=require('path').join(root, decodeURIComponent(q.url.split('?')[0])); if(!p.startsWith(root)||!fs.existsSync(p)||fs.statSync(p).isDirectory()){ res.statusCode=404; return res.end(); } res.setHeader('Content-Type', p.endsWith('.html')?'text/html':'application/octet-stream'); res.end(q.method==='HEAD'?undefined:fs.readFileSync(p)); });
   await new Promise(r=>srv.listen(0,'127.0.0.1',r)); const base='http://127.0.0.1:'+srv.address().port;
   await page.route('**/*', r=>{ const u=r.request().url(); if(u.includes('firebase-app-compat')) return r.fulfill({body:fs.readFileSync(__dirname+'/fakefb.js','utf8'),contentType:'application/javascript'}); if(u.startsWith(base)) return r.continue(); return r.fulfill({body:'',contentType:'application/javascript'}); });
+  await page.addInitScript(()=>{ window.SKID_SHOW_WORK=true; }); /* the full suite also checks the hidden Rebox/Rework path */
   await page.goto(base+'/index.html'); await page.waitForTimeout(300);
   ok(await page.isVisible('#nameInp'),'asks for name first time');
   await page.fill('#nameInp','Walter'); await page.click('text=Save'); await page.waitForTimeout(600);
@@ -367,6 +368,18 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
       drawSummaryPages('2026-12-19', day); }
     return bad; });
   ok(rnd.length===0,'300 random days: totals, splits and job sums all add up '+rnd.slice(0,2).join(' '));
+  // Rebox / Rework switched off (the live setting): no tag rows, totals without Packaging/Rebox/Rework
+  await page.evaluate(()=>{ SHOW_WORK=false; S.modal=null; goHome(); }); await page.waitForTimeout(150);
+  await page.click('.newtile'); await page.waitForTimeout(80);
+  ok(!(await page.isVisible('.sheet >> text=REBOX OR REWORK')) && await page.isVisible('.sheet >> text=TODAY\'S ORDER'),'new skid: no Rebox/Rework row');
+  await page.click('.sheet >> button:text-is("Cancel")'); await page.waitForTimeout(80);
+  ok(!(await page.isVisible('.tile .wtag')),'tiles: no Rebox/Rework tags');
+  const off=await page.evaluate(()=>{ const d=shiftData(S.day); return {all:d.tot.all, jobsum:d.jobs.reduce((a,j)=>a+j.cs,0), split:d.jobs.every(j=>j.work===''), keys:d.jobs.length===new Set(d.jobs.map(j=>j.job+'|'+j.type)).size}; });
+  ok(off.all===off.jobsum && off.split && off.keys,'tags off: one line per job #, adds up to the total '+JSON.stringify(off));
+  await page.click('button:has-text("End-of-shift summary")'); await page.waitForTimeout(150);
+  ok(!(await page.isVisible('.sumgrid >> text=REBOX')) && await page.isVisible('.sumgrid >> text=REFRIGERATED'),'summary boxes: no Rebox/Rework');
+  const offp=await page.evaluate(()=>summaryBlob().pages.map(c=>c.toDataURL('image/png').split(',')[1])); offp.forEach((im,i)=>fs.writeFileSync(out+`/summary-notags-p${i+1}.png`,Buffer.from(im,'base64')));
+  await page.click('.sheet >> button:text-is("Close")'); await page.evaluate(()=>{ SHOW_WORK=true; });
   // delete all records for a day (with safety steps)
   await page.evaluate(()=>{ S.modal=null; goHome(); }); await page.waitForTimeout(200);
   const nBefore=await page.evaluate(()=>S.day.skids.length);
