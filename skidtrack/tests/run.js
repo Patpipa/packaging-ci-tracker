@@ -340,6 +340,15 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.evaluate(()=>openSkid('fifoA')); await page.waitForTimeout(200);
   await page.click('button:has-text("Pick items")'); await page.fill('#whoInp','Raj'); await page.click('#whoGo'); await page.waitForTimeout(150);
   ok(await page.evaluate(()=>S.modal.type==='pick'),'oldest skid: no FIFO warning'); await page.click('.sheet >> button:text-is("Cancel")'); await page.click('text=‹ Skids'); await page.waitForTimeout(150);
+  ok(await page.evaluate(()=>ageKey('2026-12-20',100)>ageKey('2026-12-20',99) && ageKey('2026-12-19',300)<ageKey('2026-12-20',1)),'older-than order works past Skid 99');
+  // a fraction under 1 case is refused (it would round to 0)
+  await page.evaluate(()=>{ S.modal=null; goHome(); }); await page.waitForTimeout(150);
+  await page.click('.newtile'); await page.click('.sheet .seg >> button:has-text("MIXED")'); await page.click('.typebtn.refr'); await page.waitForTimeout(250);
+  await page.click('button:has-text("Add job / product")'); await page.fill('#fJob','48213'); await page.fill('#fProd','Earls Sirloin 6oz'); await page.fill('#fCs','0.4'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(150);
+  ok(/whole number/.test(await page.innerText('#lineErr')) && await page.evaluate(()=>curSkid().lines.length===0),'0.4 cases refused');
+  await page.fill('#fCs','2.6'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(250);
+  ok(await page.evaluate(()=>curSkid().lines[0].cases==='3'),'2.6 cases saved as 3');
+  await page.evaluate(()=>{ S.modal=null; goHome(); }); await page.waitForTimeout(150);
   // random days: every total must add up
   const rnd=await page.evaluate(()=>{ let bad=[]; for(let r=0;r<300;r++){ const day={skids:[],deleted:[]}; const n=1+Math.floor(Math.random()*12);
       for(let i=1;i<=n;i++){ const kind=['full','mixed','today'][Math.floor(Math.random()*3)], work=['','rebox','rework'][Math.floor(Math.random()*3)], type=Math.random()<.5?'FROZEN':'REFRIGERATED';

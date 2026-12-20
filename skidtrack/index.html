@@ -1435,7 +1435,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.24';
+const APP_VERSION = 'v3.25';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1450,6 +1450,8 @@ const $ = id => document.getElementById(id);
 function h(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
 function pad2(n){ return String(n).padStart(2,'0'); }
+/* sort key for "older than": date, then skid number (padded so Skid 100 sorts after Skid 99) */
+function ageKey(date,num){ return date+'#'+String(num).padStart(4,'0'); }
 function todayStr(){ const d=new Date(); return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate()); }
 function dateObj(ds){ const [y,m,d]=ds.split('-').map(Number); return new Date(y,m-1,d); }
 function addDays(ds,n){ const d=dateObj(ds); d.setDate(d.getDate()+n); return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate()); }
@@ -1789,11 +1791,11 @@ function pickerGo(){ const who=String(S.modal.who||'').trim(); if(who.length<2){
   openPickList(who, null); }
 function openPickList(who, fifo){ const sk=curSkid(); const q={}; (sk.lines||[]).forEach(l=>q[l.id]=0); openModal('pick',{q, order:'', who, fifo}); }
 /* FIFO: older skids (earlier date, or same date and lower number) still holding cases of a job on this skid */
-function olderStock(sk){ const mine=sk.date+pad2(sk.num), out=[];
+function olderStock(sk){ const mine=ageKey(sk.date,sk.num), out=[];
   (sk.lines||[]).filter(l=>csLeft(l)>0).forEach(l=>{ const job=String(l.job).trim();
-    Object.entries(S.index).forEach(([id,e])=>{ if(id===sk.id || e.kind==='today' || !e.sentAt || e.picked) return; if(!((e.date+pad2(e.num))<mine)) return;
+    Object.entries(S.index).forEach(([id,e])=>{ if(id===sk.id || e.kind==='today' || !e.sentAt || e.picked) return; if(!(ageKey(e.date,e.num)<mine)) return;
       (e.jobs||[]).forEach(j=>{ if(String(j.job).trim()===job && num(j.left)>0) out.push({id, job, product:j.product, date:e.date, num:e.num, left:Math.round(num(j.left)), loc:e.loc}); }); }); });
-  return out.sort((a,b)=>(a.date+pad2(a.num)).localeCompare(b.date+pad2(b.num))); }
+  return out.sort((a,b)=>ageKey(a.date,a.num).localeCompare(ageKey(b.date,b.num))); }
 const FIFO_REASONS=[['far','Long-distance delivery (e.g. Alberta) · freshest date'],['blocked','Old skid blocked in'],['customer','Customer wants newest date'],['other','Other']];
 function fifoModal(){ const m=S.modal, sk=curSkid(), o=m.older;
   const ok = m.reason && (m.reason!=='other' || String(m.note||'').trim().length>=3);
@@ -1897,7 +1899,7 @@ function renderResults(){
   if(q.length<3){ box.innerHTML='<div class="muted center pad">Type at least 3 characters of a job # or product.</div>'; return; }
   const hits=[]; Object.entries(S.index).forEach(([id,e])=>{ const jobs=(e.jobs||[]).filter(j=>String(j.job||'').toLowerCase().includes(q)||String(j.product||'').toLowerCase().includes(q)); if(jobs.length) hits.push({id,e,jobs}); });
   if(!hits.length){ box.innerHTML='<div class="empty">No skid found with that job # in the last 45 days.</div>'; return; }
-  hits.sort((a,b)=>(b.e.date+pad2(b.e.num)).localeCompare(a.e.date+pad2(a.e.num)));
+  hits.sort((a,b)=>ageKey(b.e.date,b.e.num).localeCompare(ageKey(a.e.date,a.e.num)));
   const daysOld=d=>{ const n=Math.round((dateObj(todayStr())-dateObj(d))/864e5); return n<=0?'today':n===1?'1 day old':n+' days old'; };
   let rank={};
   const card=x=>{ const e=x.e, r=rank[x.id]; return `<button class="rescard ${r===1?'fifo1':r?'fifo2':''}" onclick="openFromIndex('${e.date}','${x.id}')">
@@ -1908,7 +1910,7 @@ function renderResults(){
       ${e.picked?'<div class="muted small">Picked '+MONs[new Date(e.picked.at).getMonth()]+' '+new Date(e.picked.at).getDate()+'</div>':''}</button>`; };
   const gone=x=>x.e.picked || x.jobs.every(j=>j.left===0) || (x.e.kind==='today' && x.e.sentAt);
   /* FIFO: stock still in Warehouse is listed oldest first; with one job # the oldest gets "PICK FIRST" */
-  const age=x=>x.e.date+pad2(x.e.num), oldest=(a,b)=>age(a).localeCompare(age(b));
+  const age=x=>ageKey(x.e.date,x.e.num), oldest=(a,b)=>age(a).localeCompare(age(b));
   const inWh=hits.filter(x=>!gone(x)).sort(oldest), oneJob=new Set(inWh.flatMap(x=>x.jobs.map(j=>String(j.job).trim()))).size===1;
   if(inWh.length>1 && oneJob) inWh.forEach((x,i)=>rank[x.id]=i+1);
   const inBay=inWh.filter(x=>x.e.loc), noBay=inWh.filter(x=>!x.e.loc), picked=hits.filter(gone);
@@ -2142,7 +2144,7 @@ async function saveLine(){
   const d=S.modal.draft, err=$('lineErr');
   d.job=String(d.job||'').trim(); d.product=String(d.product||'').trim();
   const editL = S.modal.lineId ? (curSkid().lines||[]).find(x=>x.id===S.modal.lineId) : null, pk = editL ? Math.round(num(editL.pickedCs||0)) : 0;
-  const bad = (pk && Math.round(num(d.cases))<pk) ? `Warehouse already picked ${pk} cs of this job — the total can't be less than ${pk}` : !d.job ? 'Enter the job #' : !d.product ? 'Enter the product' : !(num(d.cases)>0) ? 'Enter the number of cases' : (String(d.lbs).trim()!=='' && !(num(d.lbs)>=0)) ? 'Lbs must be a number' : '';
+  const bad = (pk && Math.round(num(d.cases))<pk) ? `Warehouse already picked ${pk} cs of this job — the total can't be less than ${pk}` : !d.job ? 'Enter the job #' : !d.product ? 'Enter the product' : !(Math.round(num(d.cases))>=1) ? 'Enter the number of cases (a whole number, 1 or more)' : Math.round(num(d.cases))>9999 ? 'That is more than 9,999 cases — check the number' : (String(d.lbs).trim()!=='' && !(num(d.lbs)>=0)) ? 'Lbs must be a number' : '';
   if(bad){ err.textContent=bad; err.style.display='block'; return; }
   d.cases = String(Math.round(num(d.cases))); d.lbs = lbsFmt(d.lbs);
   const sk=curSkid(), lineId=S.modal.lineId;
