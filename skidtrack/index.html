@@ -1426,7 +1426,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.15';
+const APP_VERSION = 'v3.16';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1595,7 +1595,7 @@ function kindLabel(sk){ return isTodayOrder(sk)?"TODAY'S ORDER":isFull(sk)?'FULL
 function kindName(k){ return k==='today'?"Today's order":k==='full'?'Full':'Mixed'; }
 function workLabel(sk){ return sk.work==='rebox'?'REBOX':sk.work==='rework'?'REWORK':''; }
 function kindTags(sk){ return `<span class="ktag ${isTodayOrder(sk)?'today':isFull(sk)?'full':''}">${kindLabel(sk)}</span>${workLabel(sk)?`<span class="wtag ${sk.work}">${workLabel(sk)}</span>`:''}`; }
-function lastKind(){ try{ const k=localStorage.getItem('skid_kind'); return k==='full'||k==='today'?k:'mixed'; }catch(e){ return 'mixed'; } }
+function lastKind(){ try{ return localStorage.getItem('skid_kind')==='full'?'full':'mixed'; }catch(e){ return 'mixed'; } } /* Today's order is never pre-selected */
 /* A number on a sheet that went to Warehouse is never used again, even if that skid was deleted. */
 function maxNum(day){ return Math.max(0, ...(day.skids||[]).map(s=>s.num), ...(day.deleted||[]).filter(d=>d.sent).map(d=>d.num)); }
 function nextNum(){ return maxNum(S.day)+1; }
@@ -1622,7 +1622,7 @@ function render(){
   if(S.view==='skid' && !curSkid() && S.loaded){ S.view='home'; app.innerHTML = homeView(); }
   $('modal').innerHTML = S.modal ? modalView() : '';
   $('modal').className = S.modal ? 'open' : '';
-  const sk = curSkid(); if(S.view==='skid' && sk && sk.status==='sent') prebuildPdf(sk);
+  const sk = curSkid(); if(S.view==='skid' && sk && sk.status==='sent' && !isTodayOrder(sk)) prebuildPdf(sk);
 }
 function renderBehindModal(){ const app=$('app'); app.innerHTML = S.view==='search' ? searchView() : (S.view==='skid' && curSkid()) ? skidView() : homeView(); if(S.view==='search') renderResults(); }
 
@@ -2015,7 +2015,7 @@ async function signOut(){ if(!confirm('Sign out of SkidTrack on this device?')) 
 
 async function newSkid(type){
   const id = uid(); const kind = S.modal&&(S.modal.kind==='full'||S.modal.kind==='today')?S.modal.kind:'mixed', work = S.modal&&S.modal.work||''; S.modal=null;
-  try{ localStorage.setItem('skid_kind',kind); }catch(e){}
+  try{ if(kind!=='today') localStorage.setItem('skid_kind',kind); }catch(e){}
   const ok = await mutate(day=>{
     const n = maxNum(day)+1;
     const sk = {id, num:n, code:skidCode(S.date,n), date:S.date, type, kind, work, lines:[], status:'open', version:0, createdAt:Date.now(), history:[]};
@@ -2109,14 +2109,16 @@ async function lockSkid(){
     const now=Date.now(), t=totals(s.lines||[]);
     if(s.status==='editing'){
       const changes = diffLines(s.prevLines, s.lines, s.prevType, s.type);
-      if(!changes.length){ s.status='sent'; delete s.prevLines; delete s.prevType; hist(s,'Re-locked — no changes', `Still v${s.version}`, by); fixPicked(s, by); return 'same'; }
+      if(s.prevKind!==undefined && s.prevKind!==(s.kind||'mixed')) changes.unshift(`${kindName(s.prevKind)} → ${kindName(s.kind||'mixed')}`);
+      if(s.prevWork!==undefined && s.prevWork!==(s.work||'')) changes.unshift(`${workName(s.prevWork)} → ${workName(s.work||'')}`);
+      if(!changes.length){ s.status='sent'; delete s.prevLines; delete s.prevType; delete s.prevKind; delete s.prevWork; hist(s,'Re-locked — no changes', `Still v${s.version}`, by); fixPicked(s, by); return 'same'; }
       s.version=(s.version||1)+1; s.updatedAt=now;
       hist(s, `Checked, updated & locked (v${s.version})`, changes.join('; '), by);
     } else {
       s.version=1; s.sentAt=now;
       hist(s, 'Checked, sent & locked (v1)', `${(s.lines||[]).length} job${(s.lines||[]).length===1?'':'s'} · ${t.cs} cs${t.lb>0?' · '+lbsFmt(t.lb)+' lb':''}`, by);
     }
-    s.status='sent'; s.lockedAt=now; s.checkedBy=by; delete s.prevLines; delete s.prevType;
+    s.status='sent'; s.lockedAt=now; s.checkedBy=by; delete s.prevLines; delete s.prevType; delete s.prevKind; delete s.prevWork;
     fixPicked(s, by);
     /* each job # is learned once per skid (an update only teaches the jobs it added) */
     s.learned=s.learned||[]; learnNow=[...new Set((s.lines||[]).map(l=>String(l.job||'').trim()).filter(j=>j && !s.learned.includes(j)))]; s.learned.push(...learnNow);
@@ -2135,9 +2137,9 @@ function fixPicked(s, by){ if(!hasPicks(s) && !s.picked) return;
 async function unlockSkid(who){ const sk=curSkid();
   if(hasPicks(sk) && !confirm(`Warehouse has already picked from Skid ${sk.num}${sk.picked?' (fully picked)':''}.\n\nOnly unlock it if the count needs correcting. Continue?`)) return;
   if(!confirm(`Unlock Skid ${sk.num} to make changes?\n\nWhen you lock it again it becomes version ${(sk.version||1)+1}, marked UPDATED. You'll need to reprint it and resend it to Warehouse.`)) return;
-  await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status!=='sent') return false; s.status='editing'; s.prevLines=JSON.parse(JSON.stringify(s.lines||[])); s.prevType=s.type; hist(s,'Unlocked to edit','',who); }); }
+  await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status!=='sent') return false; s.status='editing'; s.prevLines=JSON.parse(JSON.stringify(s.lines||[])); s.prevKind=s.kind||'mixed'; s.prevWork=s.work||''; s.prevType=s.type; hist(s,'Unlocked to edit','',who); }); }
 async function cancelEdit(){ const sk=curSkid(); if(!confirm(`Cancel editing and put Skid ${sk.num} back to version ${sk.version||1}? Any changes you made are undone.`)) return;
-  await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status!=='editing') return false; s.lines=s.prevLines||s.lines; s.type=s.prevType||s.type; s.status='sent'; delete s.prevLines; delete s.prevType; hist(s,'Edit cancelled', `Back to v${s.version}`); }); }
+  await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status!=='editing') return false; s.lines=s.prevLines||s.lines; s.type=s.prevType||s.type; if(s.prevKind!==undefined){ s.kind=s.prevKind; s.work=s.prevWork; } delete s.prevKind; delete s.prevWork; s.status='sent'; delete s.prevLines; delete s.prevType; hist(s,'Edit cancelled', `Back to v${s.version}`); }); }
 
 /* ---------- the sheet: drawn once on canvas, used for print AND PDF ---------- */
 function fileName(sk){ return `${sk.date} ${isTodayOrder(sk)?"Today's Order":isFull(sk)?'Full':'Mixed'} Skid ${sk.num} ${workLabel(sk)?workLabel(sk)+' ':''}${sk.type}${(sk.version||1)>1?' UPDATED v'+sk.version:''}.pdf`; }
@@ -2309,7 +2311,9 @@ function shiftData(day){
   [...(day.skids||[])].sort((a,b)=>a.num-b.num).forEach(s=>{
     if(!s.sentAt){ notLocked.push(s); return; }
     const editing=s.status==='editing', lines=editing?(s.prevLines||s.lines||[]):(s.lines||[]), type=editing?(s.prevType||s.type):s.type;
-    counted.push({s, lines, type, cs:totals(lines).cs, editing});
+    /* while it is being edited, the summary keeps showing the version that was sent */
+    const ss = editing && s.prevKind!==undefined ? Object.assign({}, s, {kind:s.prevKind, work:s.prevWork}) : s;
+    counted.push({s:ss, lines, type, cs:totals(lines).cs, editing});
   });
   const tot={all:0, pkg:0, rebox:0, rework:0, today:0, fz:0, rf:0, full:0, mixed:0, todayN:0}, jobs={}, by={};
   /* each box counts once: today's orders in TODAY'S ORDERS, everything else by its work (Packaging / Rebox / Rework) */

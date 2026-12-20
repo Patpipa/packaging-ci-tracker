@@ -290,7 +290,20 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.screenshot({path:out+'/19-today-sent.png',fullPage:true});
   const after=await page.evaluate(()=>shiftData(S.day).tot);
   ok(after.all===before.all+2 && after.today===2 && after.pkg===before.pkg && after.todayN===1,'today\'s order counts once, in TODAY\'S ORDERS');
+  // edit: change kind while editing, cancel → restored; summary meanwhile shows the sent version
+  await page.click('text=Unlock to edit'); await page.fill('#whoInp','Walter'); await page.click('#whoGo'); await page.waitForTimeout(200);
+  await page.click('.seg.three >> button:has-text("Full")'); await page.waitForTimeout(200);
+  ok(await page.evaluate(()=>curSkid().kind==='full' && shiftData(S.day).tot.today===2),'while editing, the summary still counts the sent version');
+  await page.click('button:has-text("Cancel edit")'); await page.waitForTimeout(250);
+  ok(await page.evaluate(()=>curSkid().kind==='today' && curSkid().prevKind===undefined),'cancel edit also undoes the kind change');
+  await page.click('text=Unlock to edit'); await page.fill('#whoInp','Walter'); await page.click('#whoGo'); await page.waitForTimeout(200);
+  await page.click('.seg.two >> button:has-text("Rework")'); await page.waitForTimeout(150);
+  await page.click('text=Final check & lock'); await page.click('#whoGo'); await page.waitForTimeout(80); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(300);
+  ok(await page.evaluate(()=>curSkid().version===2 && /Packaging → Rework/.test(curSkid().history[0].detail)),'tag change is an update with history');
+  await page.evaluate(async()=>{ await mutate(day=>{ const s=day.skids.find(x=>x.id===curSkid().id); s.work=''; }); });
   await page.click('text=‹ Skids'); await page.waitForTimeout(150);
+  await page.click('.newtile'); await page.waitForTimeout(80);
+  ok(await page.evaluate(()=>S.modal.kind!=='today'),'Today\'s order is never pre-selected'); await page.click('.sheet >> button:text-is("Cancel")'); await page.waitForTimeout(100);
   ok(await page.isVisible('.tile .ktag.today') && await page.isVisible('.tile .tbay.today'),'tile shows TODAY\'S ORDER and To the driver');
   const tp=await page.evaluate(async()=>{ const p=summaryBlob(); return p.pages.map(c=>c.toDataURL('image/png').split(',')[1]); }); tp.forEach((im,i)=>fs.writeFileSync(out+`/summary-today-p${i+1}.png`,Buffer.from(im,'base64')));
   ok(await page.evaluate(()=>shiftData(S.day).jobs.some(j=>j.skids.some(k=>k.today))),'cases by job knows the today\'s order');
@@ -301,6 +314,18 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.setViewportSize({width:390,height:844}); await page.screenshot({path:out+'/6-phone.png',fullPage:true});
   const fit=await page.evaluate(()=>{ const b=document.querySelector('.banner'); return b.scrollWidth<=b.clientWidth+1; }); ok(fit,'banner text fits on phone');
   await page.setViewportSize({width:320,height:640}); ok(await page.evaluate(()=>{ const b=document.querySelector('.banner'); return b.scrollWidth<=b.clientWidth+1; }),'banner fits on small phone');
+  // random days: every total must add up
+  const rnd=await page.evaluate(()=>{ let bad=[]; for(let r=0;r<300;r++){ const day={skids:[],deleted:[]}; const n=1+Math.floor(Math.random()*12);
+      for(let i=1;i<=n;i++){ const kind=['full','mixed','today'][Math.floor(Math.random()*3)], work=['','rebox','rework'][Math.floor(Math.random()*3)], type=Math.random()<.5?'FROZEN':'REFRIGERATED';
+        const nl=kind==='full'?1:1+Math.floor(Math.random()*5), lines=[]; for(let k=0;k<nl;k++) lines.push({id:'l'+k, job:String(600000+Math.floor(Math.random()*8)), product:'P', cases:String(1+Math.floor(Math.random()*90))});
+        const st=['open','sent','editing'][Math.floor(Math.random()*3)]; const s={id:'s'+i,num:i,kind,work,type,lines,status:st}; if(st!=='open'){ s.sentAt=1; s.lockedAt=1; } if(st==='editing'){ s.prevLines=JSON.parse(JSON.stringify(lines)); s.prevKind=kind; s.prevWork=work; s.prevType=type; }
+        day.skids.push(s); }
+      const d=shiftData(day), t=d.tot; const exp=day.skids.filter(s=>s.sentAt).reduce((a,s)=>a+s.lines.reduce((b,l)=>b+Number(l.cases),0),0);
+      const jobsum=d.jobs.reduce((a,j)=>a+j.cs,0);
+      if(t.all!==exp || t.pkg+t.rebox+t.rework+t.today!==t.all || t.fz+t.rf!==t.all || jobsum!==t.all || t.full+t.mixed+t.todayN!==d.counted.length) bad.push(JSON.stringify(t));
+      drawSummaryPages('2026-12-19', day); }
+    return bad; });
+  ok(rnd.length===0,'300 random days: totals, splits and job sums all add up '+rnd.slice(0,2).join(' '));
   ok(errs.length===0,'no page errors '+errs.join(' | '));
   console.log(fails.length?'FAILED '+fails.length:'ALL PASS'); srv.close(); await b.close(); process.exit(fails.length?1:0);
 })();
