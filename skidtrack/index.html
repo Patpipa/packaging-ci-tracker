@@ -70,6 +70,7 @@ h2{margin:0 0 8px;font-size:18px}
 .sumgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .sbox{border:2px solid #111827;border-radius:10px;padding:8px 6px;text-align:center}.sbox b{display:block;font-size:24px;font-weight:900}.sbox span{font-size:10px;font-weight:800}
 .sbox.dark{background:#111827;color:#fff}
+.mmbox .btn.mmfz{background:#111827;color:#fff;border-color:#111827;font-weight:900}.mmbox .btn.mmrf{background:#fff;border:3px solid #111827;color:#111827;font-weight:900}
 .line{display:flex;align-items:center;gap:10px;border-top:1px solid #e5e7eb;padding:10px 0}
 .lmain{flex:1;min-width:0}.ljob{font-size:13px;font-weight:800;color:#1d4ed8}.lprod{font-weight:600;overflow-wrap:anywhere}
 .lnum{text-align:right;white-space:nowrap}
@@ -1417,7 +1418,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.0';
+const APP_VERSION = 'v3.1';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1930,7 +1931,10 @@ function libNoteText(){ const d=S.modal.draft, job=String(d.job||'').trim();
   return d.product.trim() ? 'New code — it will be added to the product library when you save.' : 'Not in the library yet — type the description.'; }
 function suggHtml(list, kind){ return list.map(it=>`<button class="sugg" onclick="pickProd(${S.lib.indexOf(it)})">${h(it.id||'')} <span class="muted">${h(libName(it))}</span></button>`).join(''); }
 function storeNoteHtml(){ const sk=curSkid(), job=String(S.modal.draft.job||'').trim(); if(!job||!sk) return '';
-  const mm=mismatch(job, sk.type); if(mm) return `<div class="mmbox">⚠ <b>${h(job)} is usually ${mm}</b> — this is a ${sk.type} skid. Check before saving. You can still save if it's correct.</div>`;
+  const mm=mismatch(job, sk.type);
+  if(mm && S.modal.typeOk===job) return `<div class="muted small">✓ Keeping it on this ${sk.type} skid. SkidTrack learns it when the skid is locked.</div>`;
+  if(mm) return `<div class="mmbox">⚠ <b>${h(job)} is usually ${mm}</b> — this is a ${sk.type} skid. Which is right?
+    <div class="row2" style="margin-top:8px"><button class="btn big ${mm==='FROZEN'?'mmfz':'mmrf'}" onclick="fixSkidType('${mm}')">Make skid ${mm}</button><button class="btn big ${sk.type==='FROZEN'?'mmfz':'mmrf'}" onclick="keepSkidType()">Keep ${sk.type}</button></div></div>`;
   const t=usualType(job); return t ? `<div class="muted small">Usually ${t} ✓</div>` : `<div class="muted small">New for SkidTrack — it learns Frozen/Refrigerated when this skid is locked.</div>`; }
 function refreshLineHints(){ $('libNote').textContent=libNoteText(); const n=$('storeNote'); if(n) n.innerHTML=storeNoteHtml(); }
 function jobInput(v){ const d=S.modal.draft; d.job=v; S.modal.picked=false;
@@ -2012,7 +2016,14 @@ async function saveHandler(){ const v=String(S.modal.who||'').trim(); if(v && v.
   await mutate(day=>{ day.handler=v; }); render(); toast(v?`${v} is today's material handler`:'Material handler cleared'); }
 async function toggleLbs(){ await saveSettings(d=>{ d.showLbs=!d.showLbs; }); }
 async function setType(type){ const sk=curSkid(); if(!sk||sk.type===type) return;
-  await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status==='sent') return false; s.type=type; }); }
+  await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status==='sent') return false; hist(s,'Changed to '+type, 'was '+s.type); s.type=type; }); }
+/* From the warning in the job window: change the skid's storage without closing the window. */
+async function fixSkidType(type){ const sk=curSkid(); if(!sk||!S.modal) return;
+  const others=(sk.lines||[]).filter(l=>l.id!==S.modal.draft.id && usualType(l.job) && usualType(l.job)!==type);
+  if(others.length && !confirm(`${others.map(l=>l.job).join(', ')} on this skid ${others.length>1?'are':'is'} usually ${sk.type}.\n\nChange the whole skid to ${type} anyway?`)) return;
+  const ok=await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status==='sent') return false; hist(s,'Changed to '+type, 'was '+s.type+' · from the storage warning'); s.type=type; });
+  if(ok!==false){ render(); toast(`Skid ${sk.num} is now ${type}`); } }
+function keepSkidType(){ if(!S.modal) return; S.modal.typeOk=String(S.modal.draft.job||'').trim(); refreshLineHints(); }
 function openLine(lineId){
   const sk=curSkid(); const l = lineId ? (sk.lines||[]).find(x=>x.id===lineId) : null;
   openModal('line', {lineId, draft: l ? {...l, autoFilled:false} : {id:uid(), job:'', product:'', cases:'', lbs:'', autoFilled:false}, picked: !!l});

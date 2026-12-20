@@ -120,7 +120,15 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   ok(st['48213'] && st['48213'].type==='REFRIGERATED' && st['48240'] && st['48240'].type==='REFRIGERATED','learned storage type when locked');
   await page.click('button:has-text("Add job / product")'); await page.type('#fJob','48213'); await page.waitForTimeout(80);
   ok(await page.isVisible('.mmbox >> text=usually REFRIGERATED'),'warns refrigerated item on frozen skid');
-  await page.fill('#fCs','2'); await page.fill('#fLb','10'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(300);
+  ok(await page.isVisible('.mmbox >> button:has-text("Make skid REFRIGERATED")') && await page.isVisible('.mmbox >> button:has-text("Keep FROZEN")'),'warning offers both storage choices');
+  await page.fill('#fCs','2'); await page.fill('#fLb','10'); await page.screenshot({path:out+'/16-warning.png'});
+  await page.click('.mmbox >> button:has-text("Make skid REFRIGERATED")'); await page.waitForTimeout(300);
+  ok(await page.evaluate(()=>curSkid().type==='REFRIGERATED' && S.modal && S.modal.type==='line' && S.modal.draft.cases==='2') && await page.inputValue('#fCs')==='2' && !(await page.isVisible('.mmbox')),'skid switched to REFRIGERATED without closing the window');
+  await page.evaluate(async()=>{ await setType('FROZEN'); render(); }); await page.waitForTimeout(300);
+  ok(await page.isVisible('.mmbox') && (await page.inputValue('#fJob'))==='48213','warning back after switching to FROZEN');
+  await page.click('.mmbox >> button:has-text("Keep FROZEN")'); await page.waitForTimeout(100);
+  ok(!(await page.isVisible('.mmbox')) && await page.isVisible('text=Keeping it on this FROZEN skid'),'keep choice hides the warning');
+  await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(300);
   ok(await page.isVisible('.mmwarn >> text=Usually REFRIGERATED'),'mismatch mark on the line');
   await add('48213','Earls Sirloin 6oz','3','0'); await page.waitForTimeout(200);
   ok(await page.evaluate(()=>curSkid().lines.length===1 && curSkid().lines[0].cases==='5' && curSkid().lines[0].adds.length===1),'same job # adds to the existing line');
