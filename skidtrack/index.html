@@ -77,6 +77,7 @@ h2{margin:0 0 8px;font-size:18px}
 .ktag.today{background:#dc2626;color:#fff}
 .tbay.today{background:#fee2e2;color:#991b1b;border:0}
 .todaynote{background:#fef2f2;border:1px solid #fecaca;color:#7f1d1d;border-radius:10px;padding:8px 10px;font-size:14px}
+.hintbox{background:#eff6ff;border:1px solid #93c5fd;color:#1e3a8a;border-radius:10px;padding:8px 10px;font-size:14px}
 .sbox.red{background:#dc2626;border-color:#dc2626;color:#fff}
 .mmbox .btn.mmfz{background:#111827;color:#fff;border-color:#111827;font-weight:900}.mmbox .btn.mmrf{background:#fff;border:3px solid #111827;color:#111827;font-weight:900}
 .line{display:flex;align-items:center;gap:10px;border-top:1px solid #e5e7eb;padding:10px 0}
@@ -1426,7 +1427,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.16';
+const APP_VERSION = 'v3.18';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1728,7 +1729,7 @@ function skidView(){
     <main class="wrap">
       ${banner}
       ${sk.sentAt&&!isTodayOrder(sk)?whPanel(sk):''}
-      ${sk.status==='editing'?`<div class="warn">Editing a sent skid. When you lock it again it becomes <b>version ${(sk.version||1)+1}</b> and the sheet says <b>UPDATED</b>. Reprint it and resend it to Teams.</div>`:''}
+      ${sk.status==='editing'?`<div class="warn">Editing a sent skid. Your changes count <b>after you tap Final check &amp; lock</b> — until then the report keeps the sent version. It becomes <b>version ${(sk.version||1)+1}</b> and the sheet says <b>UPDATED</b>.</div>`:''}
       <div class="card"><div class="row between"><h2>Jobs on this skid</h2><span class="muted">${lines.length} job${lines.length===1?"":"s"} · ${t.cs} cs${t.lb>0?' · '+lbsFmt(t.lb)+' lb':''}</span></div>
         ${rows || `<div class="empty">No jobs yet. Tap “${isFull(sk)?'Add the job # and cases':'Add job / product'}”.</div>`}</div>
       ${actions}
@@ -1937,13 +1938,18 @@ function lineModal(){
     <div id="sugg">${(!m.picked && !l.autoFilled && String(l.product||"").trim()) ? suggHtml(searchLib(l.product,false),'prod') : ''}</div>
     ${showLbsBox(l)?`<div class="row2"><div><label class="lbl" for="fCs">Cases</label><input class="inp" id="fCs" name="skid-cases" inputmode="numeric" ${NOFILL} value="${h(l.cases)}" oninput="S.modal.draft.cases=this.value"></div>
       <div><label class="lbl" for="fLb">Lbs (optional)</label><input class="inp" id="fLb" name="skid-lbs" inputmode="decimal" ${NOFILL} value="${h(l.lbs)}" oninput="S.modal.draft.lbs=this.value"></div></div>`
-      :`<label class="lbl" for="fCs">Cases</label><input class="inp cs" id="fCs" name="skid-cases" inputmode="numeric" ${NOFILL} value="${h(l.cases)}" oninput="S.modal.draft.cases=this.value">`}
+      :`<label class="lbl" for="fCs">${m.lineId?'Cases · total for this job on the skid':'Cases'}</label><input class="inp cs" id="fCs" name="skid-cases" inputmode="numeric" ${NOFILL} value="${h(l.cases)}" oninput="S.modal.draft.cases=this.value">`}
+    ${m.lineId?editCasesHint():''}
     ${!m.lineId&&isFull(curSkid())&&recentFull().length?`<div class="row wrapr"><span class="muted small">Same as last:</span>${recentFull().map((r,k)=>`<button class="chipbtn" onclick="fillLast(${k})">${h(r.job)} · ${h(r.cases)} cs</button>`).join('')}</div>`:''}
     <div id="lineErr" class="err" style="display:none"></div>
     <button class="btn primary big" onclick="saveLine()">Save</button>
     ${m.lineId?`<button class="btn danger" onclick="deleteLine()">Remove from skid</button>`:''}
     <button class="btn" onclick="closeModal()">Cancel</button>`);
 }
+/* Editing a line changes its TOTAL, so say what it was (and what Warehouse already picked). */
+function editCasesHint(){ const sk=curSkid(), l=(sk.lines||[]).find(x=>x.id===S.modal.lineId); if(!l) return '';
+  const was=Math.round(num(l.cases)), pk=Math.round(num(l.pickedCs||0));
+  return `<div class="hintbox">Now <b>${was} cs</b>${pk?` · <b>${pk} already picked</b> by Warehouse`:''}. Type the <b>new total</b>: to add 5 more, type <b>${was+5}</b>.${pk?` It can't go below ${pk}.`:''}</div>`; }
 function recentFull(){ const cur=curSkid(); const seen={}, out=[];
   [...S.day.skids].filter(s=>isFull(s)&&(!cur||s.id!==cur.id)&&(s.lines||[]).length).sort((a,b)=>b.num-a.num).forEach(s=>{ const l=s.lines[0], k=l.job+'|'+l.cases; if(!seen[k]&&out.length<3){ seen[k]=1; out.push({job:l.job, product:l.product, cases:String(Math.round(num(l.cases)))}); } });
   return out; }
@@ -2032,10 +2038,14 @@ async function setKind(kind){ const sk=curSkid(); if(!sk||sk.status==='sent'||sk
 function handlerModal(){ const m=S.modal, names=recentPickers();
   return sheet(`<h2>Today's material handler</h2><div class="muted">${h(niceDate(S.date))}. This name fills in at the final check, so they don't type it every time. Anyone else can still tap "Not you?".</div>
     <label class="lbl" for="hInp">NAME</label><input class="inp" id="hInp" value="${h(m.who)}" autocomplete="off" autocorrect="off" spellcheck="false" oninput="S.modal.who=this.value" autofocus>
-    ${names.length?`<div class="row wrapr">${names.map((n,k)=>`<button class="chipbtn" onclick="S.modal.who=recentPickers()[${k}];saveHandler()">${h(n)}</button>`).join('')}</div>`:''}
+    ${names.length?`<div class="row wrapr">${names.map((n,k)=>`<button class="chipbtn" onclick="S.modal.who=recentPickers()[${k}];saveHandler()">${h(n)}</button>`).join('')}</div>
+      <button class="btn small-btn" onclick="clearSavedNames()">Clear all saved names</button>`:''}
     <button class="btn primary big" onclick="saveHandler()">Save</button>
     ${S.day.handler?`<button class="btn" onclick="S.modal.who='';saveHandler()">Clear for today</button>`:''}
     <button class="btn" onclick="closeModal()">Cancel</button>`); }
+/* Saved name buttons live on this device only; clearing them changes no records. */
+function clearSavedNames(){ if(!confirm('Clear all saved name buttons on this device?\n\nNames already in skid records stay as they are.')) return;
+  try{ localStorage.removeItem('skid_pickers'); localStorage.removeItem('skid_checkers'); }catch(e){} render(); toast('Saved names cleared'); }
 async function saveHandler(){ const v=String(S.modal.who||'').trim(); if(v && v.length<2){ toast('Type the full name'); return; } if(v) rememberPicker(v); S.modal=null;
   await mutate(day=>{ day.handler=v; }); render(); toast(v?`${v} is today's material handler`:'Material handler cleared'); }
 async function toggleLbs(){ await saveSettings(d=>{ d.showLbs=!d.showLbs; }); }
@@ -2055,7 +2065,8 @@ function openLine(lineId){
 async function saveLine(){
   const d=S.modal.draft, err=$('lineErr');
   d.job=String(d.job||'').trim(); d.product=String(d.product||'').trim();
-  const bad = !d.job ? 'Enter the job #' : !d.product ? 'Enter the product' : !(num(d.cases)>0) ? 'Enter the number of cases' : (String(d.lbs).trim()!=='' && !(num(d.lbs)>=0)) ? 'Lbs must be a number' : '';
+  const editL = S.modal.lineId ? (curSkid().lines||[]).find(x=>x.id===S.modal.lineId) : null, pk = editL ? Math.round(num(editL.pickedCs||0)) : 0;
+  const bad = (pk && Math.round(num(d.cases))<pk) ? `Warehouse already picked ${pk} cs of this job — the total can't be less than ${pk}` : !d.job ? 'Enter the job #' : !d.product ? 'Enter the product' : !(num(d.cases)>0) ? 'Enter the number of cases' : (String(d.lbs).trim()!=='' && !(num(d.lbs)>=0)) ? 'Lbs must be a number' : '';
   if(bad){ err.textContent=bad; err.style.display='block'; return; }
   d.cases = String(Math.round(num(d.cases))); d.lbs = lbsFmt(d.lbs);
   const sk=curSkid(), lineId=S.modal.lineId;

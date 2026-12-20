@@ -52,7 +52,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.evaluate(async()=>{ await mutate(day=>{ const l=day.skids[0].lines.find(x=>x.job==='48217'); l.cases='8'; l.lbs='160.0'; delete l.adds; }); });
   await page.screenshot({path:out+'/2-skid-open.png',fullPage:true});
   // final check
-  await page.click('text=Final check & lock'); await page.fill('#whoInp','Walter'); await page.click('#whoGo'); await page.waitForTimeout(80); ok(await page.isDisabled('#lockBtn'),'lock disabled before ticks');
+  await page.click('button:has-text("Final check & lock")'); await page.fill('#whoInp','Walter'); await page.click('#whoGo'); await page.waitForTimeout(80); ok(await page.isDisabled('#lockBtn'),'lock disabled before ticks');
   await page.click('.tick >> nth=0'); await page.click('.tick >> nth=1'); ok(await page.isDisabled('#lockBtn'),'still disabled with one unticked');
   await page.click('.tick >> nth=2'); ok(!(await page.isDisabled('#lockBtn')) && await page.isVisible('.pickerbar >> text=Walter'),'enabled after all ticked, checker shown');
   await page.screenshot({path:out+'/3-check.png'});
@@ -100,9 +100,10 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   // unlock + edit
   await page.click('text=Unlock to edit'); await page.fill('#whoInp','Walter'); await page.click('#whoGo'); await page.waitForTimeout(200);
   ok(await page.isVisible('text=EDITING · v2'),'editing status');
-  await page.click('[aria-label="Edit line 1"]'); await page.fill('#fCs','14'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(150);
+  await page.click('[aria-label="Edit line 1"]'); ok(await page.isVisible('.hintbox >> text=Type the new total'),'edit shows the current total and how to add more');
+  await page.fill('#fCs','14'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(150);
   await add('48240','Pork Back Ribs','6','120');
-  await page.click('text=Final check & lock'); await page.fill('#whoInp','Walter'); await page.click('#whoGo'); await page.waitForTimeout(80); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(300);
+  await page.click('button:has-text("Final check & lock")'); await page.fill('#whoInp','Walter'); await page.click('#whoGo'); await page.waitForTimeout(80); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(300);
   ok(await page.isVisible('text=VERIFIED & SENT · v2 · UPDATED'),'locked v2 updated');
   const hist=await page.evaluate(()=>curSkid().history.map(h=>h.action+' | '+h.detail));
   console.log(hist.join('\n'));
@@ -110,7 +111,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   ok(await page.evaluate(()=>fileName(curSkid())).then(f=>f.endsWith('REFRIGERATED UPDATED v2.pdf')),'updated file name');
   await saveSheet('sheet-v2');
   // unlock and relock with no changes
-  await page.click('text=Unlock to edit'); await page.fill('#whoInp','Walter'); await page.click('#whoGo'); await page.waitForTimeout(100); await page.click('text=Final check & lock'); await page.fill('#whoInp','Walter'); await page.click('#whoGo'); await page.waitForTimeout(80); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(200);
+  await page.click('text=Unlock to edit'); await page.fill('#whoInp','Walter'); await page.click('#whoGo'); await page.waitForTimeout(100); await page.click('button:has-text("Final check & lock")'); await page.fill('#whoInp','Walter'); await page.click('#whoGo'); await page.waitForTimeout(80); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(200);
   ok(await page.evaluate(()=>curSkid().version)===2,'no-change relock keeps v2');
   // second skid frozen with many lines
   await page.click('text=‹ Skids'); await page.click('.newtile'); await page.click('.typebtn.frozen'); await page.waitForTimeout(200);
@@ -140,7 +141,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.evaluate(async()=>{ await mutate(day=>{ const s=day.skids.find(x=>x.num===2); s.lines=[]; }); });
   await page.evaluate(async()=>{ await mutate(day=>{ const s=day.skids.find(x=>x.num===2); for(let i=0;i<26;i++) s.lines.push({id:'x'+i,job:String(49000+i),product:'Very long product description number '+i+' Beef Top Sirloin Slices Marinated Extra Long Name',cases:String(i+1),lbs:String((i+1)*20)}); }); });
   await page.waitForTimeout(200);
-  await page.click('text=Final check & lock'); await page.fill('#whoInp','Walter'); await page.click('#whoGo'); await page.waitForTimeout(80); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(300);
+  await page.click('button:has-text("Final check & lock")'); await page.fill('#whoInp','Walter'); await page.click('#whoGo'); await page.waitForTimeout(80); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(300);
   const pages=await saveSheet('sheet-frozen-long'); ok(pages>=2,'long skid spans '+pages+' pages');
   // home tiles + summary
   await page.click('text=‹ Skids'); await page.waitForTimeout(150);
@@ -205,7 +206,11 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.click('text=‹ Skids'); await page.waitForTimeout(150);
   await page.click('button:has-text("Settings")'); await page.click('.sheet >> button:has-text("Turn off")'); await page.waitForTimeout(250); await page.click('.sheet >> button:text-is("Close")');
   ok(await page.evaluate(()=>!S.settings.showLbs),'lbs box turned off again');
-  await page.click('.handler >> button'); await page.fill('#hInp','Harpreet'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(250);
+  await page.click('.handler >> button'); await page.waitForTimeout(80);
+  ok(await page.isVisible('.sheet >> button:has-text("Clear all saved names")'),'clear saved names offered');
+  await page.click('.sheet >> button:has-text("Clear all saved names")'); await page.waitForTimeout(150);
+  ok(await page.evaluate(()=>recentPickers().length===0) && !(await page.isVisible('.sheet .chipbtn')),'saved names cleared');
+  await page.fill('#hInp','Harpreet'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(250);
   ok(await page.isVisible('.handler >> text=Harpreet') && await page.evaluate(()=>S.day.handler==='Harpreet'),'today\'s material handler saved');
   const fullSkid=async(job,cs,opts)=>{ await page.click('.newtile'); await page.click('.sheet .seg >> button:has-text("FULL")'); if(opts.work) await page.click(`.sheet .seg >> button:has-text("${opts.work}")`); if(opts.shot){ await page.setViewportSize({width:390,height:844}); await page.screenshot({path:out+'/14-new-phone.png'}); await page.setViewportSize({width:820,height:1180}); }
     await page.click(opts.frozen?'.typebtn.frozen':'.typebtn.refr'); await page.waitForTimeout(300);
@@ -216,7 +221,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
     await saveSheetBtn(); await page.waitForTimeout(250);
     ok(!(await page.isVisible('button:has-text("Add the job #")')) && !(await page.isVisible('button:has-text("Add job / product")')),'full skid: no second job');
     if(opts.tag){ await page.click(`.seg.two >> button:has-text("${opts.tag}")`); await page.waitForTimeout(200); }
-    await page.click('text=Final check & lock'); await page.waitForTimeout(80);
+    await page.click('button:has-text("Final check & lock")'); await page.waitForTimeout(80);
     ok(await page.inputValue('#whoInp')==='Harpreet' && !(await page.isDisabled('#whoGo')),'material handler filled in at the final check');
     await page.click('#whoGo'); await page.waitForTimeout(80); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(300);
     return page.evaluate(()=>({kind:curSkid().kind, work:curSkid().work, num:curSkid().num, by:curSkid().checkedBy, cs:totals(curSkid().lines).cs, job:curSkid().lines[0].job, lbs:curSkid().lines[0].lbs, file:fileName(curSkid())})); };
@@ -285,7 +290,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   ok(await page.evaluate(()=>S.modal&&S.modal.type==='line'),'today\'s order opens the job entry');
   await page.type('#fJob','604411'); await page.fill('#fCs','2'); await saveSheetBtn(); await page.waitForTimeout(250);
   ok(await page.isVisible('button:has-text("Add job / product")'),'today\'s order can take more jobs');
-  await page.click('text=Final check & lock'); await page.click('#whoGo'); await page.waitForTimeout(80); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(300);
+  await page.click('button:has-text("Final check & lock")'); await page.click('#whoGo'); await page.waitForTimeout(80); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(300);
   ok(await page.isVisible('text=VERIFIED & SENT TO THE DRIVER') && !(await page.isVisible('.whbox')) && !(await page.isVisible('button:text-is("Print")')),'today\'s order: no bay, no sheet');
   await page.screenshot({path:out+'/19-today-sent.png',fullPage:true});
   const after=await page.evaluate(()=>shiftData(S.day).tot);
@@ -298,7 +303,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   ok(await page.evaluate(()=>curSkid().kind==='today' && curSkid().prevKind===undefined),'cancel edit also undoes the kind change');
   await page.click('text=Unlock to edit'); await page.fill('#whoInp','Walter'); await page.click('#whoGo'); await page.waitForTimeout(200);
   await page.click('.seg.two >> button:has-text("Rework")'); await page.waitForTimeout(150);
-  await page.click('text=Final check & lock'); await page.click('#whoGo'); await page.waitForTimeout(80); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(300);
+  await page.click('button:has-text("Final check & lock")'); await page.click('#whoGo'); await page.waitForTimeout(80); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(300);
   ok(await page.evaluate(()=>curSkid().version===2 && /Packaging → Rework/.test(curSkid().history[0].detail)),'tag change is an update with history');
   await page.evaluate(async()=>{ await mutate(day=>{ const s=day.skids.find(x=>x.id===curSkid().id); s.work=''; }); });
   await page.click('text=‹ Skids'); await page.waitForTimeout(150);
