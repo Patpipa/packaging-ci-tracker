@@ -319,6 +319,27 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.setViewportSize({width:390,height:844}); await page.screenshot({path:out+'/6-phone.png',fullPage:true});
   const fit=await page.evaluate(()=>{ const b=document.querySelector('.banner'); return b.scrollWidth<=b.clientWidth+1; }); ok(fit,'banner text fits on phone');
   await page.setViewportSize({width:320,height:640}); ok(await page.evaluate(()=>{ const b=document.querySelector('.banner'); return b.scrollWidth<=b.clientWidth+1; }),'banner fits on small phone');
+  // FIFO: oldest first in search, warning when picking newer stock
+  await page.evaluate(async()=>{ const mk=(id,num,cs,bay)=>({id,num,code:'F'+num,date:S.date,type:'FROZEN',kind:'full',work:'',status:'sent',version:1,sentAt:Date.now(),lockedAt:Date.now(),checkedBy:'T',
+      lines:[{id:id+'l',job:'777001',product:'FIFO TEST',cases:String(cs)}], loc:{area:'Freezer 1',bay,at:1,by:'R'}, history:[]});
+    await mutate(day=>{ day.skids.push(mk('fifoA',90,40,'A4')); day.skids.push(mk('fifoB',91,30,'F1')); }); goHome(); });
+  await page.waitForTimeout(300);
+  await page.click('button.searchbox'); await page.fill('#q','777001'); await page.waitForTimeout(300);
+  ok(await page.isVisible('.fifonote') && /SKID 90/.test(await page.innerText('.rescard.fifo1')) && await page.isVisible('.rescard.fifo1 >> text=PICK FIRST'),'search: oldest on top, marked PICK FIRST');
+  await page.setViewportSize({width:390,height:844}); await page.screenshot({path:out+'/20-fifo-search.png',fullPage:true}); await page.setViewportSize({width:820,height:1180});
+  await page.click('.rescard.fifo2'); await page.waitForTimeout(250);
+  await page.click('button:has-text("Pick items")'); await page.fill('#whoInp','Raj'); await page.click('#whoGo'); await page.waitForTimeout(150);
+  ok(await page.isVisible('.fifowarn >> text=Older stock first') && await page.isDisabled('#fifoGo'),'picking newer stock warns, needs a reason');
+  await page.click('.sheet .chipbtn:has-text("Long-distance")'); await page.waitForTimeout(80);
+  await page.setViewportSize({width:390,height:844}); await page.screenshot({path:out+'/21-fifo-warn.png'}); await page.setViewportSize({width:820,height:1180});
+  await page.click('#fifoGo'); await page.waitForTimeout(150);
+  ok(await page.evaluate(()=>S.modal.type==='pick' && S.modal.fifo && /Long-distance/.test(S.modal.fifo.reason)),'reason chosen → pick list opens');
+  await page.click('.sheet >> button:has-text("All")'); await page.click('.sheet >> button:has-text("Save pick")'); await page.waitForTimeout(300);
+  ok(await page.evaluate(()=>{ const s=curSkid(); return s.picks[0].fifo && s.history.some(e=>/FIFO skipped/.test(e.action) && /Skid 90/.test(e.detail)); }),'FIFO skip saved in history with the older skid');
+  await page.click('text=‹ Skids'); await page.waitForTimeout(150);
+  await page.evaluate(()=>openSkid('fifoA')); await page.waitForTimeout(200);
+  await page.click('button:has-text("Pick items")'); await page.fill('#whoInp','Raj'); await page.click('#whoGo'); await page.waitForTimeout(150);
+  ok(await page.evaluate(()=>S.modal.type==='pick'),'oldest skid: no FIFO warning'); await page.click('.sheet >> button:text-is("Cancel")'); await page.click('text=‹ Skids'); await page.waitForTimeout(150);
   // random days: every total must add up
   const rnd=await page.evaluate(()=>{ let bad=[]; for(let r=0;r<300;r++){ const day={skids:[],deleted:[]}; const n=1+Math.floor(Math.random()*12);
       for(let i=1;i<=n;i++){ const kind=['full','mixed','today'][Math.floor(Math.random()*3)], work=['','rebox','rework'][Math.floor(Math.random()*3)], type=Math.random()<.5?'FROZEN':'REFRIGERATED';

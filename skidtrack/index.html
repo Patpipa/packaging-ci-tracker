@@ -78,6 +78,12 @@ h2{margin:0 0 8px;font-size:18px}
 .tbay.today{background:#fee2e2;color:#991b1b;border:0}
 .todaynote{background:#fef2f2;border:1px solid #fecaca;color:#7f1d1d;border-radius:10px;padding:8px 10px;font-size:14px}
 .hintbox{background:#eff6ff;border:1px solid #93c5fd;color:#1e3a8a;border-radius:10px;padding:8px 10px;font-size:14px}
+.fifonote{background:#ecfdf5;border:2px solid #16a34a;border-radius:12px;padding:10px 12px;font-size:14px;color:#14532d;margin-bottom:8px}
+.rescard.fifo1{border:3px solid #16a34a}.rescard.fifo2{opacity:.88}
+.fifotag{display:inline-block;background:#f3f4f6;color:#4b5563;font-size:12px;font-weight:800;padding:4px 9px;border-radius:6px;margin-bottom:4px}.fifotag.first{background:#16a34a;color:#fff;letter-spacing:.5px}.fifotag span{font-weight:600}
+.fifowarn{background:#fef3c7;border:2px solid #f59e0b;border-radius:12px;padding:12px;color:#78350f;display:flex;flex-direction:column;gap:10px}
+.fw-h{font-size:18px;font-weight:900}.fw-i{font-size:15px}.fw-loc{font-size:20px;font-weight:900;color:#134e4a;margin:4px 0 8px}
+.btn.fifogo{background:#16a34a;color:#fff;border-color:#16a34a}
 .sbox.red{background:#dc2626;border-color:#dc2626;color:#fff}
 .mmbox .btn.mmfz{background:#111827;color:#fff;border-color:#111827;font-weight:900}.mmbox .btn.mmrf{background:#fff;border:3px solid #111827;color:#111827;font-weight:900}
 .line{display:flex;align-items:center;gap:10px;border-top:1px solid #e5e7eb;padding:10px 0}
@@ -1427,7 +1433,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.21';
+const APP_VERSION = 'v3.22';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1775,7 +1781,36 @@ function pickerGo(){ const who=String(S.modal.who||'').trim(); if(who.length<2){
   if(nx==='loc'){ openLoc(who); return; }
   if(nx==='unlock'){ S.modal=null; render(); unlockSkid(who); return; }
   if(nx==='delete'){ S.modal=null; render(); deleteSkid(who); return; }
-  const sk=curSkid(); const q={}; (sk.lines||[]).forEach(l=>q[l.id]=0); openModal('pick',{q, order:'', who}); }
+  const sk=curSkid(), older=olderStock(sk);
+  if(older.length){ openModal('fifo',{who, older, reason:'', note:''}); return; }
+  openPickList(who, null); }
+function openPickList(who, fifo){ const sk=curSkid(); const q={}; (sk.lines||[]).forEach(l=>q[l.id]=0); openModal('pick',{q, order:'', who, fifo}); }
+/* FIFO: older skids (earlier date, or same date and lower number) still holding cases of a job on this skid */
+function olderStock(sk){ const mine=sk.date+pad2(sk.num), out=[];
+  (sk.lines||[]).filter(l=>csLeft(l)>0).forEach(l=>{ const job=String(l.job).trim();
+    Object.entries(S.index).forEach(([id,e])=>{ if(id===sk.id || e.kind==='today' || !e.sentAt || e.picked) return; if(!((e.date+pad2(e.num))<mine)) return;
+      (e.jobs||[]).forEach(j=>{ if(String(j.job).trim()===job && num(j.left)>0) out.push({id, job, product:j.product, date:e.date, num:e.num, left:Math.round(num(j.left)), loc:e.loc}); }); }); });
+  return out.sort((a,b)=>(a.date+pad2(a.num)).localeCompare(b.date+pad2(b.num))); }
+const FIFO_REASONS=[['far','Long-distance delivery (e.g. Alberta) · freshest date'],['blocked','Old skid blocked in'],['customer','Customer wants newest date'],['other','Other']];
+function fifoModal(){ const m=S.modal, sk=curSkid(), o=m.older;
+  const ok = m.reason && (m.reason!=='other' || String(m.note||'').trim().length>=3);
+  return sheet(`<div class="fifowarn"><div class="fw-h">⚠ Older stock first (FIFO)</div>
+      ${o.slice(0,3).map((x,k)=>`<div class="fw-i"><b>${h(x.job)}</b> from <b>${h(niceDate(x.date))}</b> is still in Warehouse: <b>${x.left} cs</b> on Skid ${x.num}.
+        <div class="fw-loc">${x.loc?pin(20)+' '+h(locText(x.loc)):PIN+' No bay yet'}</div>
+        <button class="btn fifogo big" onclick="goOlder(${k})">Go to Skid ${x.num} · ${h(shortDate(x.date))}</button></div>`).join('')}
+      ${o.length>3?`<div class="small">…and ${o.length-3} more older skid${o.length-3>1?'s':''}.</div>`:''}</div>
+    <div class="lbl">PICKING THIS NEWER ONE ANYWAY? SAY WHY</div>
+    <div class="row wrapr">${FIFO_REASONS.map(([k,t])=>`<button class="chipbtn ${m.reason===k?'on':''}" aria-pressed="${m.reason===k}" onclick="S.modal.reason='${k}';render()">${m.reason===k?'✓ ':''}${h(t)}</button>`).join('')}</div>
+    ${m.reason==='far'?`<div class="hintbox" style="background:#f0fdfa;border-color:#99f6e4;color:#134e4a">Far deliveries get the newest date so the product still has plenty of shelf life when it arrives.</div>`:''}
+    ${m.reason==='other'?`<input class="inp" id="fifoNote" placeholder="Short note" value="${h(m.note)}" oninput="S.modal.note=this.value;$('fifoGo').disabled=this.value.trim().length<3" autocomplete="off">`:''}
+    <button class="btn big" id="fifoGo" ${ok?'':'disabled'} onclick="fifoAnyway()">Pick from Skid ${sk.num} · ${h(shortDate(sk.date))} anyway</button>
+    <div class="muted small">The reason is saved in the skid's history with your name.</div>
+    <button class="btn" onclick="closeModal()">Cancel</button>`); }
+function shortDate(ds){ const d=dateObj(ds); return MONs[d.getMonth()]+' '+d.getDate(); }
+function goOlder(k){ const x=S.modal.older[k]; S.modal=null; openFromIndex(x.date, x.id); }
+function fifoAnyway(){ const m=S.modal; const t=(FIFO_REASONS.find(r=>r[0]===m.reason)||['',''])[1]; const why = m.reason==='other' ? String(m.note||'').trim() : t;
+  if(!m.reason || (m.reason==='other' && why.length<3)) return;
+  const o=m.older[0]; openPickList(m.who, {reason:why, older:`${o.job} ${shortDate(o.date)} Skid ${o.num} (${o.left} cs)${m.older.length>1?` +${m.older.length-1} more`:''}`}); }
 function pickTotal(){ return Object.values(S.modal.q).reduce((a,b)=>a+b,0); }
 function pickModal(){
   const sk=curSkid(), m=S.modal, lines=(sk.lines||[]).filter(l=>csLeft(l)>0), tot=pickTotal(), stay=skidLeft(sk)-tot;
@@ -1802,7 +1837,7 @@ function pickAdj(id,d){ const l=(curSkid().lines||[]).find(x=>x.id===id); if(!l)
 function pickAll(id){ const l=(curSkid().lines||[]).find(x=>x.id===id); if(!l) return; S.modal.q[id] = S.modal.q[id]===csLeft(l) ? 0 : csLeft(l); keepScroll(render); }
 function keepScroll(fn){ const el=document.querySelector('#modal .sheet'); const y=el?el.scrollTop:0; fn(); const el2=document.querySelector('#modal .sheet'); if(el2) el2.scrollTop=y; }
 async function savePick(whole){
-  const sk=curSkid(), q={...S.modal.q}, who=S.modal.who, order=String(($('ordInp')||{}).value||S.modal.order||'').trim();
+  const sk=curSkid(), q={...S.modal.q}, who=S.modal.who, fifo=S.modal.fifo||null, order=String(($('ordInp')||{}).value||S.modal.order||'').trim();
   if(!who){ openPick(); return; }
   if(whole && !confirm(`Pick everything left on Skid ${sk.num} (${skidLeft(sk)} cs)?`)) return;
   S.modal=null;
@@ -1810,7 +1845,8 @@ async function savePick(whole){
     const items=[]; (s.lines||[]).forEach(l=>{ const want = whole ? csLeft(l) : Math.min(csLeft(l), q[l.id]||0); if(want>0){ l.pickedCs=Math.round(num(l.pickedCs||0))+want; items.push({lineId:l.id, job:l.job, cs:want, all:csLeft(l)===0}); } });
     if(!items.length) return false;
     const now=Date.now(), by=who, n=items.reduce((a,i)=>a+i.cs,0);
-    s.picks=s.picks||[]; s.picks.push({at:now, by, order, items});
+    s.picks=s.picks||[]; s.picks.push(fifo?{at:now, by, order, items, fifo}:{at:now, by, order, items});
+    if(fifo) hist(s, 'Picked newer stock first (FIFO skipped)', `${fifo.reason} · older: ${fifo.older}`, by);
     hist(s, `Picked ${n} cs`, `${order?order+' · ':''}${items.map(i=>`${i.job} × ${i.cs}${i.all?' (all)':''}`).join(', ')}`, by);
     if(skidLeft(s)===0){ s.picked={at:now, by}; hist(s,'All picked', 'Skid is empty', by); return 'all'; }
     return 'part'; });
@@ -1835,14 +1871,21 @@ function renderResults(){
   const hits=[]; Object.entries(S.index).forEach(([id,e])=>{ const jobs=(e.jobs||[]).filter(j=>String(j.job||'').toLowerCase().includes(q)||String(j.product||'').toLowerCase().includes(q)); if(jobs.length) hits.push({id,e,jobs}); });
   if(!hits.length){ box.innerHTML='<div class="empty">No skid found with that job # in the last 45 days.</div>'; return; }
   hits.sort((a,b)=>(b.e.date+pad2(b.e.num)).localeCompare(a.e.date+pad2(a.e.num)));
-  const card=x=>{ const e=x.e; return `<button class="rescard" onclick="openFromIndex('${e.date}','${x.id}')">
+  const daysOld=d=>{ const n=Math.round((dateObj(todayStr())-dateObj(d))/864e5); return n<=0?'today':n===1?'1 day old':n+' days old'; };
+  let rank={};
+  const card=x=>{ const e=x.e, r=rank[x.id]; return `<button class="rescard ${r===1?'fifo1':r?'fifo2':''}" onclick="openFromIndex('${e.date}','${x.id}')">
+      ${r===1?`<div class="fifotag first">① PICK FIRST · OLDEST <span>· ${daysOld(e.date)}</span></div>`:r?`<div class="fifotag">${['','①','②','③','④','⑤'][r]||r+'.'} Next · after the older one is used up <span>· ${daysOld(e.date)}</span></div>`:''}
       <div class="row between"><span><span class="resskid">SKID ${e.num}</span> <span class="resdate">${h(niceDate(e.date))}</span></span>${typeBadge(e.type)}</div>
       ${x.jobs.map(j=>`<div class="small">Job <b>${h(j.job)}</b> ${h(j.product||'')} · ${j.left!=null&&j.left<num(j.cases)?(j.left?`<b>${j.left} left</b> of ${h(j.cases)} cs`:`<s>${h(j.cases)} cs</s> all picked`):`<b>${h(j.cases)} cs</b>`}</div>`).join('')}
       <div class="resloc ${e.loc?'':'none'}">${e.loc?pin(22)+' '+h(locText(e.loc)):e.kind==='today'?(e.sentAt?"<b>Today's order</b> · went straight to the driver":"<b>Today's order</b> · not sent yet"):`${PIN} No bay yet · <b>goes to the ${goesTo(e.type)}</b>`}</div>
       ${e.picked?'<div class="muted small">Picked '+MONs[new Date(e.picked.at).getMonth()]+' '+new Date(e.picked.at).getDate()+'</div>':''}</button>`; };
   const gone=x=>x.e.picked || x.jobs.every(j=>j.left===0) || (x.e.kind==='today' && x.e.sentAt);
-  const inBay=hits.filter(x=>x.e.loc&&!gone(x)), noBay=hits.filter(x=>!x.e.loc&&!gone(x)), picked=hits.filter(gone);
-  box.innerHTML = (inBay.length?`<div class="grp teal">IN THE BAY NOW</div>${inBay.map(card).join('')}`:'')+(noBay.length?`<div class="grp">NO BAY YET</div>${noBay.map(card).join('')}`:'')+(picked.length?`<div class="grp">ALREADY PICKED</div>${picked.map(card).join('')}`:'');
+  /* FIFO: stock still in Warehouse is listed oldest first; with one job # the oldest gets "PICK FIRST" */
+  const age=x=>x.e.date+pad2(x.e.num), oldest=(a,b)=>age(a).localeCompare(age(b));
+  const inWh=hits.filter(x=>!gone(x)).sort(oldest), oneJob=new Set(inWh.flatMap(x=>x.jobs.map(j=>String(j.job).trim()))).size===1;
+  if(inWh.length>1 && oneJob) inWh.forEach((x,i)=>rank[x.id]=i+1);
+  const inBay=inWh.filter(x=>x.e.loc), noBay=inWh.filter(x=>!x.e.loc), picked=hits.filter(gone);
+  box.innerHTML = (inWh.length>1?`<div class="fifonote"><b>FIFO · first in, first out.</b> Oldest is on top — pick it first so old stock goes out first.</div>`:'')+(inBay.length?`<div class="grp teal">IN THE BAY NOW · OLDEST FIRST</div>${inBay.map(card).join('')}`:'')+(noBay.length?`<div class="grp">NO BAY YET · OLDEST FIRST</div>${noBay.map(card).join('')}`:'')+(picked.length?`<div class="grp">ALREADY PICKED</div>${picked.map(card).join('')}`:'');
 }
 function openSearch(){ S.view='search'; render(); setTimeout(()=>{ const q=$('q'); if(q) q.focus(); },60); }
 function openFromIndex(ds,id){ if(ds===S.date && S.day.skids.some(x=>x.id===id)){ openSkid(id); return; } S.pendingOpen=id; S.date=ds; S.view='home'; watchDay(); }
@@ -1901,6 +1944,7 @@ function modalView(){
       <button class="btn" onclick="closeModal()">Cancel</button>`);
   if(m.type==='line') return lineModal();
   if(m.type==='handler') return handlerModal();
+  if(m.type==='fifo') return fifoModal();
   if(m.type==='summary') return summaryModal();
   if(m.type==='loc') return locModal();
   if(m.type==='pick') return pickModal();
