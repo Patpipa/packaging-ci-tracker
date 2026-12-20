@@ -267,7 +267,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
     s.lines.push({id:'b',cases:'3'}); fixPicked(s,'T'); return [a, !!s.picked, s.history[0].action]; });
   ok(fp[0]===true && fp[1]===false && fp[2]==='Not fully picked any more','picked status follows the cases left after an edit');
   await page.click('button:has-text("End-of-shift summary")'); await page.waitForTimeout(150);
-  ok(await page.isVisible('.sumgrid >> text=TOTAL CASES') && await page.isVisible('.sheet >> text=not locked yet'),'summary screen shows totals and warns about the open skid');
+  ok(await page.isVisible('.sumgrid >> text=TOTAL CASES') && await page.isVisible('.sheet >> text=not verified & sent yet'),'summary screen shows totals and warns about the open skid');
   await page.screenshot({path:out+'/13-summary-modal.png'});
   const sp=await page.evaluate(async()=>{ const p=summaryBlob(); const buf=new Uint8Array(await p.blob.arrayBuffer()); let s=''; for(let i=0;i<buf.length;i++) s+=String.fromCharCode(buf[i]); return {pdf:btoa(s), imgs:p.pages.map(c=>c.toDataURL('image/png').split(',')[1])}; });
   fs.writeFileSync(out+'/summary.pdf',Buffer.from(sp.pdf,'base64')); sp.imgs.forEach((im,i)=>fs.writeFileSync(out+`/summary-p${i+1}.png`,Buffer.from(im,'base64')));

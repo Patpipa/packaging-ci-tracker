@@ -1420,7 +1420,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.7';
+const APP_VERSION = 'v3.8';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -2307,6 +2307,8 @@ function shiftData(day){
 }
 /* Extra sections (checked by, not locked yet, changes, sign-off) are kept for later. Set to true to put them back on the PDF. */
 const SUMMARY_DETAIL=false;
+/* The Bay column is kept for when Warehouse starts using SkidTrack. Set to true to show it again. */
+const SUMMARY_BAY=false;
 function summaryFileName(ds){ return `${ds} Packaging to Warehouse Summary.pdf`; }
 function drawSummaryPages(ds, day){
   const d=shiftData(day), pages=[], cw=W-2*PADX, BOTTOM=H-64; let x, y;
@@ -2329,7 +2331,7 @@ function drawSummaryPages(ds, day){
   const notes=[`${d.tot.full} full, ${d.tot.mixed} mixed`, `${new Set(d.jobs.map(j=>j.job)).size} job #s`];
   if(SUMMARY_DETAIL && d.updated.length) notes.push(`${d.updated.length} updated`); if(SUMMARY_DETAIL && d.deleted.length) notes.push(`${d.deleted.length} deleted`);
   if(SUMMARY_DETAIL && d.notLocked.length) notes.push(`${d.notLocked.length} not locked yet (not counted)`);
-  x.font=`14px ${FONT}`; x.textAlign='left'; x.fillStyle='#333'; fitText(x, notes.join(' · '), PADX, y+4, cw); fitText(x, 'Only skids that were checked & locked are counted.', PADX, y+24, cw); x.fillStyle='#111'; y+=42;
+  x.font=`14px ${FONT}`; x.textAlign='left'; x.fillStyle='#333'; fitText(x, notes.join(' · '), PADX, y+4, cw); fitText(x, 'Only skids that were verified & sent are counted.', PADX, y+24, cw); x.fillStyle='#111'; y+=42;
   // tables
   const rowH=26;
   const table=(title, cols, rows)=>{
@@ -2353,15 +2355,18 @@ function drawSummaryPages(ds, day){
   table('CASES BY JOB #', [['JOB #',.11,'',1],['PRODUCT',.41],['STORAGE',.1],['WORK',.11],['ON SKID',.17],['CASES',.10,'r',1]],
     d.jobs.map(j=>[j.job, j.product, j.type==='FROZEN'?'Frozen':'Refrig.', workName(j.work), j.skids.map(k=>(k.full?'Full #':'Mixed #')+k.num).join(', '), j.cs]));
   /* Mixed skid: every job # on it (with its cases), wrapped onto as many lines as needed. */
-  const onSkidW=.31*cw-10;
+  const onSkidW=(SUMMARY_BAY?.31:.36)*cw-10;
   const segW=seg=>seg.reduce((a,[t,b])=>{ x.font=(b?'bold ':'')+`13px ${FONT}`; return a+x.measureText(t).width; },0);
   const onSkid=c=>{ if(isFull(c.s) && c.lines.length) return [[[String(c.lines[0].job).trim(),true],['  '+(c.lines[0].product||''),false]]];
     const out=[`MIXED SKID · ${c.lines.length} job #${c.lines.length===1?'':'s'}:`]; let cur=[];
     c.lines.forEach((l,i)=>{ const it=[[String(l.job).trim(),true],[` (${Math.round(num(l.cases))})`+(i<c.lines.length-1?',':''),false]];
       const tryLine=cur.length?cur.concat([[' ',false]],it):it; if(cur.length && segW(tryLine)>onSkidW){ out.push(cur); cur=it; } else cur=tryLine; });
     if(cur.length) out.push(cur); return out; };
-  table('SKIDS SENT TO WAREHOUSE', [['SKID',.06,'',1],['ON THE SKID',.31],['WORK',.12],['STORAGE',.08],['CASES',.08,'r',1],['LOCKED',.12],['BAY',.11],['CHECKED BY',.12]],
-    d.counted.map(c=>[c.s.num, onSkid(c), workName(c.s.work||''), c.type==='FROZEN'?'Frozen':'Refrig.', c.cs, clock(c.s.lockedAt||c.s.sentAt)+((c.s.version||1)>1?` · v${c.s.version}`:'')+(c.editing?' · editing':''), c.s.picked?'Picked':(c.s.loc?locText(c.s.loc,true):'No bay yet'), c.s.checkedBy||'']));
+  const sentCols = SUMMARY_BAY ? [['SKID',.06,'',1],['ON THE SKID',.31],['WORK',.12],['STORAGE',.08],['CASES',.08,'r',1],['VERIFIED & SENT',.12],['BAY',.11],['CHECKED BY',.12]]
+    : [['SKID',.06,'',1],['ON THE SKID',.36],['WORK',.12],['STORAGE',.09],['CASES',.08,'r',1],['VERIFIED & SENT',.15],['CHECKED BY',.14]];
+  table('SKIDS SENT TO WAREHOUSE', sentCols,
+    d.counted.map(c=>{ const r=[c.s.num, onSkid(c), workName(c.s.work||''), c.type==='FROZEN'?'Frozen':'Refrig.', c.cs, clock(c.s.lockedAt||c.s.sentAt)+((c.s.version||1)>1?` · v${c.s.version}`:'')+(c.editing?' · editing':'')];
+      if(SUMMARY_BAY) r.push(c.s.picked?'Picked':(c.s.loc?locText(c.s.loc,true):'No bay yet')); r.push(c.s.checkedBy||''); return r; }));
   if(SUMMARY_DETAIL){
   table('CHECKED BY', [['NAME',.5,'',1],['SKIDS',.25,'r'],['CASES',.25,'r',1]], d.by.map(([n,v])=>[n, v.skids, v.cs]));
   if(d.notLocked.length) table('NOT LOCKED YET — NOT COUNTED', [['SKID',.1,'',1],['KIND',.15],['STORAGE',.15],['CASES SO FAR',.2,'r'],['STATUS',.4]],
@@ -2384,8 +2389,8 @@ function summaryModal(){ const d=shiftData(S.day), t=d.tot;
   const box=(v,l,c)=>`<div class="sbox ${c||''}"><b>${v}</b><span>${l}</span></div>`;
   return sheet(`<h2>End-of-shift summary</h2><div class="muted">${h(niceDate(S.date))} · cases sent from Packaging to Warehouse</div>
     <div class="sumgrid">${box(t.all,'TOTAL CASES','dark')}${box(d.counted.length,'SKIDS SENT')}${box(t.pkg,'PACKAGING')}${box(t.rebox,'REBOX')}${box(t.rework,'REWORK')}${box(t.fz+' / '+t.rf,'FROZEN / REF')}</div>
-    ${d.notLocked.length?`<div class="warn"><b>${d.notLocked.length} skid${d.notLocked.length>1?'s':''} not locked yet</b> (Skid ${d.notLocked.map(s=>s.num).join(', ')}). ${d.notLocked.length>1?'They are':'It is'} not counted until locked.</div>`:''}
-    <div class="muted small">The PDF shows the totals, the cases for every job #, and every skid sent with who checked it and its bay.</div>
+    ${d.notLocked.length?`<div class="warn"><b>${d.notLocked.length} skid${d.notLocked.length>1?'s':''} not verified &amp; sent yet</b> (Skid ${d.notLocked.map(s=>s.num).join(', ')}). ${d.notLocked.length>1?'They are':'It is'} not counted until verified &amp; sent.</div>`:''}
+    <div class="muted small">The PDF shows the totals, the cases for every job #, and every skid sent with who verified it and when.</div>
     <div class="row2"><button class="btn teams big" onclick="shareSummary()">Send to Teams</button><button class="btn big" onclick="printSummary()">Print</button></div>
     <button class="btn primary big" onclick="downloadSummary()">Save PDF</button>
     <div class="muted small">File: ${h(summaryFileName(S.date))}</div>
