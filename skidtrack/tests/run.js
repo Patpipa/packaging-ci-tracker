@@ -15,10 +15,10 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.fill('#nameInp','Walter'); await page.click('text=Save'); await page.waitForTimeout(600);
   ok(await page.isVisible('#tourOverlay'),'tour opens first time');
   const fr=page.frameLocator('#tourOverlay iframe');
-  for(let k=0;k<9;k++){ await fr.locator('#next').click(); await page.waitForTimeout(80); }
+  for(let k=0;k<11;k++){ await fr.locator('#next').click(); await page.waitForTimeout(80); }
   ok((await fr.locator('#next').innerText()).includes('Start using'),'tour reaches last card');
   await fr.locator('#next').click(); await page.waitForTimeout(200);
-  ok(!(await page.isVisible('#tourOverlay')) && await page.evaluate(()=>localStorage.getItem('skid_tour_seen_v3'))==='1','tour closes and is remembered');
+  ok(!(await page.isVisible('#tourOverlay')) && await page.evaluate(()=>localStorage.getItem('skid_tour_seen_v4'))==='1','tour closes and is remembered');
   ok(!(await page.evaluate(()=>S.settings.showLbs)),'lbs box is off by default');
   await page.click('button:has-text("Settings")'); await page.click('.sheet >> button:has-text("Turn on")'); await page.waitForTimeout(250);
   ok(await page.evaluate(()=>S.settings.showLbs===true),'lbs box can be turned on in Settings'); await page.click('.sheet >> button:text-is("Close")');

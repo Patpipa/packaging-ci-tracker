@@ -1427,7 +1427,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.18';
+const APP_VERSION = 'v3.19';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1540,7 +1540,7 @@ async function attemptLogin(){
 }
 
 /* ---------- walkthrough tour (tour.html: same page in-app and as a shareable link) ---------- */
-const TOUR_KEY='skid_tour_seen_v3';
+const TOUR_KEY='skid_tour_seen_v4';
 function tourSeen(){ try{ return localStorage.getItem(TOUR_KEY)==='1'; }catch(e){ return true; } }
 async function openTour(auto){
   if($('tourOverlay')) return;

@@ -77,6 +77,15 @@ body{display:flex;justify-content:center;padding:env(safe-area-inset-top) 0 env(
 .pv{width:48px;height:34px;border:2px solid #0f766e;border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:18px;color:#0f766e;background:#fff}
 .pall{height:34px;padding:0 10px;border:1.5px solid #0f766e;border-radius:8px;display:flex;align-items:center;font-weight:800;color:#134e4a;background:#fff}
 .grp{font-size:11px;font-weight:800;letter-spacing:1px;color:#0f766e}
+.kt{font-size:9px;font-weight:900;letter-spacing:1px;padding:2px 5px;border-radius:4px;background:#e5e7eb;color:#111827}.kt.full{background:var(--orange)}.kt.today{background:#dc2626;color:#fff}
+.tday{font-size:11px;font-weight:800;padding:3px 7px;border-radius:7px;background:#fee2e2;color:#991b1b}
+.seg3{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}.seg3.two{grid-template-columns:repeat(2,1fr)}
+.seg3 span{border:1.5px solid #d1d5db;border-radius:9px;text-align:center;font-weight:900;font-size:12px;padding:7px 2px;background:#fff}.seg3 small{display:block;font-size:9.5px;font-weight:500}
+.seg3 span.on{background:#111827;color:#fff;border-color:#111827}.seg3 span.today{color:#991b1b;border-color:#fecaca}
+.sgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}.sb{border:2px solid #111827;padding:5px 6px;font-size:9px;font-weight:800}.sb b{display:block;font-size:19px;font-weight:900}.sb.dark{background:#111827;color:#fff}.sb.red{background:#dc2626;border-color:#dc2626;color:#fff}
+.hcard{background:#f0fdfa;border:2px solid #0f766e;border-radius:12px;padding:10px 12px}
+.chip{background:#fff;border:1px solid #d1d5db;border-radius:999px;padding:6px 12px;font-weight:700;font-size:13px}
+.hintb{background:#eff6ff;border:1px solid #93c5fd;color:#1e3a8a;border-radius:9px;padding:8px 10px;font-size:13px}
 @media (prefers-reduced-motion:reduce){.slide,.slide.active{transition:none}.active .ring::after{animation:none}}
 </style>
 </head>
@@ -85,114 +94,127 @@ body{display:flex;justify-content:center;padding:env(safe-area-inset-top) 0 env(
   <div class="top"><div class="progress" id="progress"></div><button class="skip" id="skip">Skip</button></div>
   <div class="brand">SkidTrack · How it works</div>
   <div class="stage" id="stage">
-
     <section class="slide">
       <div class="art">
-        <div class="sheet">
-          <div class="banner fz">KEEP FROZEN</div>
-          <div class="row"><div><div class="muted" style="font-weight:700">PRODUCTION DATE · SATURDAY</div><div style="font-size:26px;font-weight:900;line-height:1.1">DEC 19, 2026</div><div style="font-weight:800">Skid 1</div></div><div class="qr" aria-hidden="true"></div></div>
-          <div class="card" style="font-size:12px"><div class="row"><b>603699</b><span style="flex:1">STEAK RIBEYE 14oz</span><b>12</b></div><div class="row"><b>601129</b><span style="flex:1">STEAK SIRLOIN 4oz</span><b>8</b></div></div>
+        <div class="sheet" style="gap:8px">
+          <div class="muted" style="font-weight:800;letter-spacing:.5px">END-OF-SHIFT SUMMARY · SAT, DEC 19</div>
+          <div class="sgrid"><div class="sb dark"><b>226</b>TOTAL CASES</div><div class="sb"><b>110</b>PACKAGING</div><div class="sb"><b>50</b>REBOX</div><div class="sb"><b>60</b>REWORK</div><div class="sb red"><b>6</b>TODAY'S</div><div class="sb"><b>196/30</b>FZ / REF</div></div>
+          <div style="font-weight:800;font-size:13px">3 full skids · 2 mixed skids · 3 today's orders</div>
         </div>
       </div>
-      <div class="copy"><h2>Every mixed skid, tracked</h2><p><b>Packaging</b> lists everything on a mixed skid on one sheet. <b>Warehouse</b> records the bay and every pick. Each step is saved with a <b>name and time</b>.</p></div>
+      <div class="copy"><h2>Every box counted</h2><p>Every skid that leaves Packaging is <b>counted and verified</b> by the material handler: full skids, mixed skids and today's orders. At the end of the shift SkidTrack adds them all up, a backup when the scales are down.</p></div>
     </section>
 
     <section class="slide">
       <div class="art">
-        <div class="wsearch"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4b5563" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg> Find a job # — which skid and bay?</div>
-        <div class="stats"><div class="stat"><b>4</b><span>SKIDS</span></div><div class="stat"><b style="color:#15803d">3</b><span>SENT</span></div><div class="stat"><b style="color:#0f766e">2</b><span>IN BAY</span></div><div class="stat"><b>1</b><span>PICKED</span></div><div class="stat"><b>112</b><span>BOXES</span></div></div>
+        <div class="hcard ring"><div class="muted" style="font-weight:800;letter-spacing:.5px;color:#134e4a">TODAY'S MATERIAL HANDLER</div><div style="font-size:24px;font-weight:900">Jeevan</div><div class="muted">Filled in when verifying · "Not you?" still works</div></div>
+        <div class="row" style="justify-content:flex-start;gap:6px"><span class="chip">Jeevan</span><span class="chip">Harpreet</span><span class="chip">Walter</span></div>
+        <div class="mb w">Clear all saved names</div>
+      </div>
+      <div class="copy"><h2>Today's material handler</h2><p>Each morning tap <b>Set</b> (or <b>Change</b>) on the home screen and pick who counts and releases skids today. Their name fills in automatically when they verify. Old name buttons can be cleared.</p></div>
+    </section>
+
+    <section class="slide">
+      <div class="art">
+        <div class="stats"><div class="stat"><b>8</b><span>SKIDS</span></div><div class="stat"><b>7</b><span>SENT</span></div><div class="stat"><b>0</b><span>IN BAY</span></div><div class="stat"><b>0</b><span>PICKED</span></div><div class="stat"><b>226</b><span>BOXES</span></div></div>
         <div class="tiles">
-          <div class="tile ring"><span class="n">SKID 1</span><span class="badge rf">REFRIGERATED</span><span class="num">34</span><span class="muted">boxes</span><span class="pill g">Sent 9:03 am</span><span class="tbay"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg> Cooler 2 · B4</span></div>
-          <div class="tile"><span class="n">SKID 2</span><span class="badge fz">FROZEN</span><span class="num">46</span><span class="muted">boxes</span><span class="pill t">20 of 46 left</span><span class="tbay"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg> Freezer · 2A</span></div>
+          <div class="tile"><span class="kt full">FULL</span><span class="n">SKID 1</span><span class="badge fz">FROZEN</span><span class="num">100</span><span class="pill g">Sent 7:28 am</span></div>
+          <div class="tile"><span class="kt">MIXED</span><span class="n">SKID 2</span><span class="badge rf">REFRIGERATED</span><span class="num">15</span><span class="pill g">Sent 9:10 am</span></div>
+          <div class="tile"><span class="kt today">TODAY'S ORDER</span><span class="n">SKID 6</span><span class="badge fz">FROZEN</span><span class="num">2</span><span class="tday">To the driver</span></div>
+          <div class="tile ring"><span class="kt">MIXED</span><span class="n">SKID 8</span><span class="badge rf">REFRIGERATED</span><span class="num">9</span><span class="pill a">Checking…</span></div>
         </div>
       </div>
-      <div class="copy"><h2>Today's skids</h2><p>One tile per skid: <b>Frozen or Refrigerated</b>, boxes, status and <b>bay</b>. The row on top totals the day. <b>Tap a tile</b> to open a skid.</p></div>
+      <div class="copy"><h2>Today's skids</h2><p>One tile per skid with its kind, Frozen or Refrigerated, boxes and status. <b>BOXES</b> counts only verified skids, the same as the summary. Use <b>‹ ›</b> by the date to see any other day.</p></div>
     </section>
 
     <section class="slide">
       <div class="art">
-        <div class="row" style="gap:6px"><div class="mb w" style="flex:1;border:3px solid #111827">REFRIGERATED</div><div class="mb" style="flex:1;background:#111827;color:#fff">FROZEN</div></div>
-        <div class="lbl">JOB # (PRODUCT CODE)</div>
-        <div class="inp ring">603699</div>
-        <div class="inp">STEAK RIBEYE 1/2 TL AAA RTC 14oz <span class="badge fz">FZ</span></div>
-        <div class="muted" style="margin-top:2px">Same job # again? It adds to the same line:</div>
-        <div class="card" style="font-size:13px"><b>603699</b> Steak Ribeye · <b>201 cs</b><div class="addnote">200 + 1 added 12:35 pm by Mandy</div></div>
+        <div class="card" style="display:flex;flex-direction:column;gap:7px"><b style="font-size:15px">New skid · Skid 9</b>
+          <div class="seg3"><span class="on">FULL<small>One job #</small></span><span>MIXED<small>Several</small></span><span class="today">TODAY'S ORDER<small>To driver</small></span></div>
+          <div class="muted" style="font-weight:700">REBOX OR REWORK? only if it is</div>
+          <div class="seg3 two"><span>REBOX</span><span>REWORK</span></div>
+          <div class="row" style="gap:6px"><span class="banner rf" style="flex:1;font-size:14px;padding:8px">REFRIGERATED</span><span class="banner fz" style="flex:1;font-size:14px;padding:8px">FROZEN</span></div></div>
       </div>
-      <div class="copy"><h2>Build the skid</h2><p>Pick <b>Refrigerated or Frozen</b>, type the <b>job #</b> and the product fills in. <b>FZ / REF</b> badges warn about items on the wrong skid. Adding a job twice goes onto <b>one line</b>, with a note of what was added.</p></div>
+      <div class="copy"><h2>Full, Mixed or Today's order</h2><p><b>Full</b> = one job #. <b>Mixed</b> = several. <b>Today's order</b> = priority or add-on boxes going straight to the driver (even 1 box, no bay, no sheet). Tap <b>Rebox</b> or <b>Rework</b> only if it is one, then Frozen or Refrigerated.</p></div>
     </section>
 
     <section class="slide">
       <div class="art">
-        <div class="card" style="display:flex;flex-direction:column;gap:6px"><b style="font-size:16px">Who is checking this skid?</b><div class="lbl">YOUR NAME</div><div class="inp ring">Mandy</div></div>
-        <div class="tick"><i>✓</i><span style="flex:1"><b>603699</b> Steak Ribeye 14oz</span><b>12 cs</b></div>
-        <div class="tick"><i>✓</i><span style="flex:1"><b>604411</b> Chicken Fajita</span><b>8 cs</b></div>
-        <div class="mb o">Lock skid</div>
+        <div class="lbl">JOB # (PRODUCT CODE)</div><div class="inp" style="font-weight:800;font-size:18px">601777</div>
+        <div class="card" style="font-weight:700">BEEF FAJITA STRIP 5lbs. <span class="badge fz">FZ</span><div class="muted" style="color:#15803d">✓ Found in the product library</div></div>
+        <div class="lbl">CASES</div><div class="inp" style="font-size:24px;font-weight:900;text-align:center">64</div>
+        <div class="warn ring">⚠ <b>601777 is usually FROZEN</b> — this is a REFRIGERATED skid.<div class="row" style="margin-top:6px;gap:6px"><span class="mb" style="flex:1;background:#111827;color:#fff">Make skid FROZEN</span><span class="mb w" style="flex:1">Keep REFRIGERATED</span></div></div>
       </div>
-      <div class="copy"><h2>Final check &amp; lock — with a name</h2><p>Before a skid goes to Warehouse, the person checking it <b>enters their name</b>, ticks each line as they count, then locks it. The name and time print on the sheet.</p></div>
+      <div class="copy"><h2>Enter jobs & cases</h2><p>Type the job # and the product fills in. Enter <b>cases</b> only. If an item is on the wrong storage, fix it right in the warning with <b>Make skid FROZEN</b> or <b>Keep</b>. Full skids have <b>Same as last</b> buttons for repeats.</p></div>
     </section>
 
     <section class="slide">
       <div class="art">
-        <div class="row" style="gap:18px;margin-bottom:8px"><div class="mb o ring" style="flex:1">Print</div><div class="mb t ring" style="flex:1">Send to Teams</div></div>
-        <div class="file">2026-12-19 Mixed Skid 1 FROZEN.pdf</div>
-        <div class="card" style="font-size:13px;line-height:1.45">One <b>Letter</b> page per skid, under the stretch wrap. Pick extra <b>Copies</b> in the print screen. The <b>QR code opens this skid</b> in SkidTrack.</div>
+        <div class="muted" style="font-weight:800">FINAL CHECK · SKID 2 · Checked by: Jeevan</div>
+        <div class="tick"><i>✓</i><span style="flex:1"><b>603630</b> STEAK TENDER 6oz</span><b>4 cs</b></div>
+        <div class="tick"><i>✓</i><span style="flex:1"><b>603631</b> STEAK SIRLOIN 6oz</span><b>6 cs</b></div>
+        <div class="tick"><i>✓</i><span style="flex:1"><b>604156</b> STEAK STRIP 12oz</span><b>5 cs</b></div>
+        <div class="card ring" style="border:2px solid #16a34a"><div class="muted" style="font-weight:800;color:#14532d">VERIFIED &amp; SENT · v1</div><b>Sat, Dec 19 · 9:10 am</b> · checked by <b>Jeevan</b></div>
       </div>
-      <div class="copy"><h2>Print or send to Teams</h2><p><b>Print</b> the sheet or <b>Send to Teams</b> as a PDF. The file name has the date, skid number and Frozen/Refrigerated, so it's easy to search.</p></div>
+      <div class="copy"><h2>Count, verify &amp; send</h2><p>Count the skid <b>only when it's ready to leave</b>. Tap <b>Final check &amp; lock</b>, tick each line as you count, and lock it. It's stamped <b>VERIFIED &amp; SENT</b> with the name and time, and counted in today's summary.</p></div>
     </section>
 
     <section class="slide">
       <div class="art">
-        <div class="card" style="display:flex;flex-direction:column;gap:6px"><b style="font-size:16px">Who is moving this skid?</b><div class="lbl">YOUR NAME</div><div class="inp ring">Raj</div></div>
-        <div class="whbox"><div class="whlbl">WAREHOUSE LOCATION</div><div class="whloc"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg> Freezer · Bay 2A</div><div class="moved">Moved 12:07 pm by Raj · from Bay 1</div><div class="muted">Put away 11:58 am by Raj</div></div>
+        <div class="warn" style="background:#fef3c7;border-color:#f59e0b;color:#78350f">Editing a sent skid. Your changes count <b>after you tap Final check &amp; lock</b>. It becomes <b>version 2</b> and the sheet says <b>UPDATED</b>.</div>
+        <div class="lbl">CASES · TOTAL FOR THIS JOB ON THE SKID</div><div class="inp ring" style="font-size:24px;font-weight:900;text-align:center">10</div>
+        <div class="hintb">Now <b>5 cs</b>. Type the <b>new total</b>: to add 5 more, type <b>10</b>.</div>
       </div>
-      <div class="copy"><h2>Warehouse: put it away</h2><p><b>Scan the QR</b> on the sheet (or tap the tile), enter your <b>name</b>, then <b>Set location / bay</b>. Every move is time-stamped with who moved it and where from.</p></div>
+      <div class="copy"><h2>Fix a mistake</h2><p>Open the skid and tap <b>Unlock to edit</b> (name needed). In Edit, cases is the <b>total</b>. Or add the same job # again to record what was added. Lock it again: it becomes <b>v2 UPDATED</b> and the summary updates.</p></div>
     </section>
 
     <section class="slide">
       <div class="art">
-        <div class="pbar-row"><b>Picker: Raj</b></div>
-        <div class="prow"><div><b>601777</b> Beef Fajita Strip 5lbs<div class="muted">100 cs on the skid</div></div><div class="row" style="gap:6px"><span class="pm">−</span><span class="pv ring">25</span><span class="pm">+</span><span class="pall">All 100</span></div></div>
-        <div class="prow" style="opacity:.75"><div><b>604595</b> Beef Fajita Strip 1/2 FZ<div class="muted">56 cs on the skid</div></div><div class="row" style="gap:6px"><span class="pm">−</span><span class="pv">0</span><span class="pm">+</span><span class="pall">All 56</span></div></div>
-        <div class="mb" style="background:#0f766e;color:#fff">Save pick · 25 cs</div>
+        <div class="sheet"><div class="banner fz" style="font-size:20px">KEEP FROZEN</div><div class="row"><div><div style="font-size:20px;font-weight:900">DEC 19, 2026</div><span class="kt full" style="font-size:11px">FULL SKID</span> <b>Skid 1</b></div><div class="qr"></div></div><div class="card" style="font-size:12px"><b>601777</b> BEEF FAJITA STRIP 5lbs · <b>100</b></div></div>
+        <div class="row" style="gap:6px"><div class="mb o" style="flex:1">Print</div><div class="mb t" style="flex:1">Send to Teams</div></div>
+        <div class="file">2026-12-19 Full Skid 1 FROZEN.pdf</div>
       </div>
-      <div class="copy"><h2>Warehouse: pick some or all</h2><p>Tap <b>Pick items</b>, enter your <b>name</b>, then <b>type how many cases</b> you're taking from each job (or tap All). The skid shows <b>cases left</b>, and <b>Undo last pick</b> fixes mistakes.</p></div>
+      <div class="copy"><h2>Sheet for Warehouse</h2><p>Full and mixed skids get a Letter sheet with a QR code. <b>Print</b> it or <b>Send to Teams</b>. Today's orders don't need a sheet.</p></div>
     </section>
 
     <section class="slide">
       <div class="art">
-        <div class="wsearch" style="color:#111827;font-weight:800">603630</div>
-        <div class="grp">IN THE BAY NOW</div>
-        <div class="card"><div class="row"><span><b style="font-size:20px">SKID 1</b> <span class="muted">Sat, Dec 19</span></span><span class="badge rf">REFRIGERATED</span></div><div style="font-size:12px">Job 603630 Steak Tender 6oz · <b>6 left</b> of 10 cs</div><div class="whloc" style="font-size:19px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg> Cooler 2 · Bay 4</div></div>
-        <div class="grp" style="color:#6b7280">ALREADY PICKED</div>
-        <div class="card" style="opacity:.7"><b style="font-size:20px">SKID 2</b> <span class="muted">Mon, Dec 14 · picked Dec 15</span></div>
-      </div>
-      <div class="copy"><h2>Find a job #</h2><p>Type a job # to see <b>every skid that has it</b> from the last 45 days, <b>which bay</b> it's in and <b>how many cases are left</b>. Tap one to open it.</p></div>
-    </section>
-
-    <section class="slide">
-      <div class="art">
-        <div class="card" style="display:flex;flex-direction:column;gap:8px"><b style="font-size:16px">New skid · Skid 9</b>
-          <div class="row" style="gap:6px"><span class="inp ring" style="flex:1;text-align:center;font-weight:900">FULL</span><span class="inp" style="flex:1;text-align:center;font-weight:900">MIXED</span><span class="inp" style="flex:1;text-align:center;font-weight:900;color:#dc2626">TODAY'S</span></div>
-          <div class="row" style="gap:6px"><span class="inp" style="flex:1;text-align:center;font-weight:800">REBOX</span><span class="inp ring" style="flex:1;text-align:center;font-weight:800">REWORK ✓</span></div>
-          <div class="row" style="gap:6px"><span class="badge rf" style="flex:1;text-align:center">REFRIGERATED</span><span class="badge fz" style="flex:1;text-align:center">FROZEN</span></div></div>
-        <div class="card" style="font-size:12.5px;line-height:1.45"><b>End-of-shift summary (PDF):</b> total cases sent · Packaging / Rebox / Rework · by job # · every skid, who checked it and its bay.</div>
-      </div>
-      <div class="copy"><h2>Full, Mixed &amp; Today's order</h2><p>Pick <b>Full</b> (one job #), <b>Mixed</b>, or <b>Today's order</b> for priority or add-on boxes that go straight to the driver (no bay, no sheet). Tap <b>Rebox</b> or <b>Rework</b> only if it is one. Set <b>today's material handler</b> on the home screen, and at the end of the shift tap <b>End-of-shift summary</b> for the PDF.</p></div>
-    </section>
-
-    <section class="slide">
-      <div class="art">
-        <div class="card hist">
-          <div><b>2:05 pm</b>Picked 25 cs by Raj · Order 55120</div>
-          <div><b>12:07</b>Moved to Bay 2A by Raj</div>
-          <div><b>11:58</b>Put away by Raj</div>
-          <div><b>10:15</b>Updated to v2 by Walter</div>
-          <div><b>9:52</b>Unlocked to edit by Walter</div>
-          <div><b>9:03</b>Checked &amp; locked by Mandy</div>
+        <div class="sheet" style="gap:5px;font-size:11.5px">
+          <div style="font-weight:900;font-size:13px">CASES BY JOB #</div>
+          <div class="row"><b>601777</b><span style="flex:1">BEEF FAJITA STRIP</span><span>Frozen</span><b>100</b></div>
+          <div class="row"><b>701106</b><span style="flex:1">BOAR WILD SHLDR</span><span>Rebox</span><b>50</b></div>
+          <div style="font-weight:900;font-size:13px;margin-top:4px">MIXED SKIDS</div><div style="font-weight:800">Mixed skid #2 · 15 cases</div>
+          <div class="row"><b>603630</b><span style="flex:1">STEAK TENDER 6oz</span><b>4</b></div>
+          <div style="font-weight:900;font-size:13px;margin-top:4px;color:#dc2626">TODAY'S ORDERS</div>
+          <div class="row"><b>601132</b><span style="flex:1">BEEF FAJITA 1/2</span><span>9:38 pm · Jeevan</span><b>1</b></div>
         </div>
-        <div class="card" style="font-size:12.5px;line-height:1.45"><b>A name is required to:</b> check &amp; lock · unlock · delete · set or move a bay · pick · undo a pick. Deleted skids stay listed with who deleted them.</div>
+        <div class="mb o ring">End-of-shift summary (PDF)</div>
       </div>
-      <div class="copy"><h2>Everyone is accountable</h2><p>Every change to a skid is saved with <b>who did it and when</b>, from Packaging's check to Warehouse's last pick. Open a skid and scroll to <b>History</b> to see its full story.</p></div>
+      <div class="copy"><h2>End-of-shift summary</h2><p>Tap <b>End-of-shift summary</b> on the home screen: totals, <b>cases by job #</b>, each <b>mixed skid</b> with its jobs, and <b>today's orders</b>. Send it to Teams, print or save. Any day can be made again later.</p></div>
+    </section>
+
+    <section class="slide">
+      <div class="art">
+        <div class="wsearch ring">🔍 <b style="color:#111827">604156</b></div>
+        <div class="card"><div class="row"><b>SKID 2</b><span class="muted">Sat, Dec 19</span></div><div class="muted">604156 STEAK STRIP 12oz · 5 cs</div><div class="tbay" style="margin-top:4px;display:inline-block">No bay yet · goes to the Cooler</div></div>
+        <div class="card"><div class="row"><b>SKID 7</b><span class="muted">Fri, Dec 18</span></div><div class="muted">604156 · Today's order · went straight to the driver</div></div>
+      </div>
+      <div class="copy"><h2>Find a job #</h2><p>Type a job # to see every skid it went out on in the last 45 days, and where it is. Tap one to open it.</p></div>
+    </section>
+
+    <section class="slide">
+      <div class="art">
+        <div class="whbox"><div class="whlbl">WAREHOUSE · COMING LATER</div><div class="whloc">Freezer 1 · 2A</div><div>KEEP FROZEN → goes to the FREEZER · area picked for you</div></div>
+        <div class="prow"><div class="row"><b>601777</b><span>60 left</span></div><div class="row" style="justify-content:flex-start;gap:6px"><span class="pm">−</span><span class="pv">40</span><span class="pm">+</span><span class="pall">All</span></div></div>
+      </div>
+      <div class="copy"><h2>Warehouse (coming later)</h2><p>When Warehouse starts, they scan the QR, set the <b>bay</b> (the freezer or cooler is suggested), and record <b>picks</b> with their name. For now Packaging's focus is counting what leaves.</p></div>
+    </section>
+
+    <section class="slide">
+      <div class="art">
+        <div class="card hist"><div><b>9:10 am</b>Verified &amp; sent · Jeevan</div><div><b>10:02 am</b>Unlocked to edit · Walter</div><div><b>10:05 am</b>Updated &amp; locked v2 · Walter</div><div><b>10:30 am</b>Set location · Raj</div></div>
+      </div>
+      <div class="copy"><h2>Everyone is accountable</h2><p>Every change is saved with <b>who</b> did it and <b>when</b>. Open a skid and scroll to <b>History</b> to see its full story.</p></div>
     </section>
 
   </div>
