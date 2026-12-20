@@ -1418,7 +1418,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.3';
+const APP_VERSION = 'v3.4';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -2320,14 +2320,21 @@ function drawSummaryPages(ds, day){
       y+=18; x.fillRect(PADX,y,cw,2); y+=2; };
     if(y+26+20+rowH*Math.min(2,rows.length||1)>BOTTOM) newPage(); head(false);
     if(!rows.length){ x.textAlign='left'; x.font=`14px ${FONT}`; x.fillStyle='#555'; x.fillText('None', PADX+6, y+18); x.fillStyle='#111'; y+=rowH; }
-    rows.forEach(r=>{ if(y+rowH>BOTTOM){ newPage(); head(true); }
-      x.font=`13px ${FONT}`; cols.forEach((c,k)=>{ const v=String(r[k]==null?'':r[k]); x.font=(c[3]?'bold ':'')+`13px ${FONT}`;
-        if(c[2]==='r'){ x.textAlign='right'; fitText(x,v,colX[k+1]-6,y+18,colX[k+1]-colX[k]-10,'right'); } else fitText(x,v,colX[k]+6,y+18,colX[k+1]-colX[k]-10); });
-      y+=rowH; x.fillStyle='#ccc'; x.fillRect(PADX,y-1,cw,1); x.fillStyle='#111'; });
+    rows.forEach(r=>{ const nl=Math.max(1,...r.map(v=>Array.isArray(v)?v.length:1)), hh=rowH+(nl-1)*17;
+      if(y+hh>BOTTOM){ newPage(); head(true); }
+      cols.forEach((c,k)=>{ const vals=Array.isArray(r[k])?r[k]:[r[k]];
+        vals.forEach((vv,li)=>{ const v=String(vv==null?'':vv); x.font=(c[3]||(li>0)?'':'')+(c[3]?'bold ':'')+`13px ${FONT}`; const yy=y+18+li*17;
+          if(c[2]==='r'){ x.textAlign='right'; fitText(x,v,colX[k+1]-6,yy,colX[k+1]-colX[k]-10,'right'); } else fitText(x,v,colX[k]+6,yy,colX[k+1]-colX[k]-10); }); });
+      y+=hh; x.fillStyle='#ccc'; x.fillRect(PADX,y-1,cw,1); x.fillStyle='#111'; });
     y+=16; };
   table('CASES BY JOB #', [['JOB #',.11,'',1],['PRODUCT',.41],['STORAGE',.1],['WORK',.11],['ON SKID',.17],['CASES',.10,'r',1]],
     d.jobs.map(j=>[j.job, j.product, j.type==='FROZEN'?'Frozen':'Refrig.', workName(j.work), j.skids.map(k=>(k.full?'Full #':'Mixed #')+k.num).join(', '), j.cs]));
-  const onSkid=c=>isFull(c.s) && c.lines.length ? `${c.lines[0].job}  ${c.lines[0].product||''}` : `MIXED SKID · ${c.lines.length} job${c.lines.length===1?'':'s'}`;
+  /* Mixed skid: every job # on it (with its cases), wrapped onto as many lines as needed. */
+  const onSkidW=.31*cw-10;
+  const onSkid=c=>{ if(isFull(c.s) && c.lines.length) return `${c.lines[0].job}  ${c.lines[0].product||''}`;
+    x.font=`13px ${FONT}`; const out=[`MIXED SKID · ${c.lines.length} job #${c.lines.length===1?'':'s'}:`]; let cur='';
+    c.lines.forEach(l=>{ const it=`${String(l.job).trim()} (${Math.round(num(l.cases))})`; const t=cur?cur+', '+it:it; if(cur && x.measureText(t).width>onSkidW){ out.push(cur+','); cur=it; } else cur=t; });
+    if(cur) out.push(cur); return out; };
   table('SKIDS SENT TO WAREHOUSE', [['SKID',.06,'',1],['ON THE SKID',.31],['WORK',.12],['STORAGE',.08],['CASES',.08,'r',1],['LOCKED',.12],['BAY',.11],['CHECKED BY',.12]],
     d.counted.map(c=>[c.s.num, onSkid(c), workName(c.s.work||''), c.type==='FROZEN'?'Frozen':'Refrig.', c.cs, clock(c.s.lockedAt||c.s.sentAt)+((c.s.version||1)>1?` · v${c.s.version}`:'')+(c.editing?' · editing':''), c.s.picked?'Picked':(c.s.loc?locText(c.s.loc,true):'No bay yet'), c.s.checkedBy||'']));
   if(SUMMARY_DETAIL){
