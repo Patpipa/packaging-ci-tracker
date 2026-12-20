@@ -245,7 +245,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.screenshot({path:out+'/13-summary-modal.png'});
   const sp=await page.evaluate(async()=>{ const p=summaryBlob(); const buf=new Uint8Array(await p.blob.arrayBuffer()); let s=''; for(let i=0;i<buf.length;i++) s+=String.fromCharCode(buf[i]); return {pdf:btoa(s), imgs:p.pages.map(c=>c.toDataURL('image/png').split(',')[1])}; });
   fs.writeFileSync(out+'/summary.pdf',Buffer.from(sp.pdf,'base64')); sp.imgs.forEach((im,i)=>fs.writeFileSync(out+`/summary-p${i+1}.png`,Buffer.from(im,'base64')));
-  ok(sp.imgs.length>=1,'summary PDF built: '+sp.imgs.length+' page(s)');
+  ok(sp.imgs.length===1,'simple summary PDF fits on 1 page: '+sp.imgs.length);
   await page.evaluate(()=>{ window.print=()=>{ window.__printed2=document.querySelectorAll('#printArea img').length; }; });
   await page.click('.sheet >> button:text-is("Print")'); await page.waitForTimeout(400);
   ok(await page.evaluate(()=>window.__printed2)===sp.imgs.length,'summary print prepares its pages');

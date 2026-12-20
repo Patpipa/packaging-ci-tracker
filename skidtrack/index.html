@@ -1418,7 +1418,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.1';
+const APP_VERSION = 'v3.2';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -2286,6 +2286,8 @@ function shiftData(day){
   const jl=Object.values(jobs).sort((a,b)=>(WORK_ORDER[a.work]-WORK_ORDER[b.work]) || a.job.localeCompare(b.job, undefined, {numeric:true}));
   return {counted, notLocked, tot, jobs:jl, by:Object.entries(by).sort((a,b)=>b[1].cs-a[1].cs), deleted:day.deleted||[], updated:counted.filter(c=>(c.s.version||1)>1)};
 }
+/* Extra sections (checked by, not locked yet, changes, sign-off) are kept for later. Set to true to put them back on the PDF. */
+const SUMMARY_DETAIL=false;
 function summaryFileName(ds){ return `${ds} Packaging to Warehouse Summary.pdf`; }
 function drawSummaryPages(ds, day){
   const d=shiftData(day), pages=[], cw=W-2*PADX, BOTTOM=H-64; let x, y;
@@ -2306,8 +2308,8 @@ function drawSummaryPages(ds, day){
     x.fillText(String(b[0]),bx+10,y+38); x.font=`bold 12px ${FONT}`; x.fillText(b[1],bx+10,y+58); x.fillStyle='#111'; });
   y+=84;
   const notes=[`${d.tot.full} full, ${d.tot.mixed} mixed`, `${new Set(d.jobs.map(j=>j.job)).size} job #s`];
-  if(d.updated.length) notes.push(`${d.updated.length} updated`); if(d.deleted.length) notes.push(`${d.deleted.length} deleted`);
-  if(d.notLocked.length) notes.push(`${d.notLocked.length} not locked yet (not counted)`);
+  if(SUMMARY_DETAIL && d.updated.length) notes.push(`${d.updated.length} updated`); if(SUMMARY_DETAIL && d.deleted.length) notes.push(`${d.deleted.length} deleted`);
+  if(SUMMARY_DETAIL && d.notLocked.length) notes.push(`${d.notLocked.length} not locked yet (not counted)`);
   x.font=`14px ${FONT}`; x.textAlign='left'; x.fillStyle='#333'; fitText(x, notes.join(' · '), PADX, y+4, cw); fitText(x, 'Only skids that were checked & locked are counted.', PADX, y+24, cw); x.fillStyle='#111'; y+=42;
   // tables
   const rowH=26;
@@ -2327,6 +2329,7 @@ function drawSummaryPages(ds, day){
     d.jobs.map(j=>[j.job, j.product, j.type==='FROZEN'?'Frozen':'Refrig.', workName(j.work), j.skids.map(n=>'#'+n).join(', '), j.cs]));
   table('SKIDS SENT TO WAREHOUSE', [['SKID',.07,'',1],['KIND',.09],['WORK',.11],['STORAGE',.1],['CASES',.09,'r',1],['CHECKED BY',.18],['LOCKED',.16],['BAY',.2]],
     d.counted.map(c=>[c.s.num, kindLabel(c.s), workName(c.s.work||''), c.type==='FROZEN'?'Frozen':'Refrig.', c.cs, c.s.checkedBy||'', clock(c.s.lockedAt||c.s.sentAt)+((c.s.version||1)>1?` · v${c.s.version}`:'')+(c.editing?' · editing':''), c.s.picked?'Picked':(c.s.loc?locText(c.s.loc,true):'No bay yet')]));
+  if(SUMMARY_DETAIL){
   table('CHECKED BY', [['NAME',.5,'',1],['SKIDS',.25,'r'],['CASES',.25,'r',1]], d.by.map(([n,v])=>[n, v.skids, v.cs]));
   if(d.notLocked.length) table('NOT LOCKED YET — NOT COUNTED', [['SKID',.1,'',1],['KIND',.15],['STORAGE',.15],['CASES SO FAR',.2,'r'],['STATUS',.4]],
     d.notLocked.map(s=>[s.num, kindLabel(s), s.type==='FROZEN'?'Frozen':'Refrig.', totals(s.lines||[]).cs, 'Still being checked']));
@@ -2337,6 +2340,7 @@ function drawSummaryPages(ds, day){
   if(y+70>BOTTOM) newPage();
   x.lineWidth=2.5; x.strokeRect(PADX+1.25,y+1.25,cw-2.5,62); x.textAlign='left'; x.font=`bold 13px ${FONT}`; x.fillText('SIGN-OFF', PADX+14, y+22);
   x.fillRect(PADX+130, y+42, 300, 1.5); x.fillRect(PADX+460, y+42, 250, 1.5); x.font=`12px ${FONT}`; x.fillText('Lead Hand', PADX+130, y+56); x.fillText('Date / time', PADX+460, y+56);
+  }
   // footer on every page
   pages.forEach((px,k)=>{ px.fillStyle='#555'; px.font=`11px ${FONT}`; px.textAlign='center';
     px.fillText('Prepared with SkidTrack (AI-assisted app) from skid counts recorded and checked by Packaging.', W/2, H-30);
@@ -2348,7 +2352,7 @@ function summaryModal(){ const d=shiftData(S.day), t=d.tot;
   return sheet(`<h2>End-of-shift summary</h2><div class="muted">${h(niceDate(S.date))} · cases sent from Packaging to Warehouse</div>
     <div class="sumgrid">${box(t.all,'TOTAL CASES','dark')}${box(d.counted.length,'SKIDS SENT')}${box(t.pkg,'PACKAGING')}${box(t.rebox,'REBOX')}${box(t.rework,'REWORK')}${box(t.fz+' / '+t.rf,'FROZEN / REF')}</div>
     ${d.notLocked.length?`<div class="warn"><b>${d.notLocked.length} skid${d.notLocked.length>1?'s':''} not locked yet</b> (Skid ${d.notLocked.map(s=>s.num).join(', ')}). ${d.notLocked.length>1?'They are':'It is'} not counted until locked.</div>`:''}
-    <div class="muted small">The PDF lists every job #, every skid with who checked it and its bay, who checked how much, and any updated or deleted skids.</div>
+    <div class="muted small">The PDF shows the totals, the cases for every job #, and every skid sent with who checked it and its bay.</div>
     <div class="row2"><button class="btn teams big" onclick="shareSummary()">Send to Teams</button><button class="btn big" onclick="printSummary()">Print</button></div>
     <button class="btn primary big" onclick="downloadSummary()">Save PDF</button>
     <div class="muted small">File: ${h(summaryFileName(S.date))}</div>
