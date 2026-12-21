@@ -23,5 +23,12 @@ const { chromium } = require('playwright'); const fs=require('fs'); const path=r
     ok('mandyBrk', o.mandy.some(x=>x[0]===600 && x[1]===630 && /break/i.test(x[2])), o.mandy);
     ok('mohBrk', o.moh.some(x=>x[0]===600 && x[1]===630 && /break/i.test(x[2])), o.moh);
     ok('sanBrk', o.san.some(x=>x[0]===600 && x[1]===630 && /break/i.test(x[2])), o.san);
+    o.brkRec = Store.records.filter(r=>r.date===T && r.status==='BREAK').map(r=>[r.machine,r.startTime,r.endTime]);
+    ok('brkRecord', o.brkRec.some(x=>x[0]==='Variovac 2' && x[1]==='10:00' && x[2]==='10:30') && o.brkRec.length===1, o.brkRec);
+    // an earlier added break without its record (v205.139) gets filled in when History opens
+    Store.records = Store.records.filter(r=>r.status!=='BREAK'); await Store.saveRecords(); _fixedBrk = false; Router.go('history'); await new Promise(r=>setTimeout(r,400));
+    ok('fillIn', Store.records.some(r=>r.date===T && r.status==='BREAK' && r.machine==='Variovac 2'));
+    // V1 still running: its break record comes when it finishes
+    H.at('14:00'); await H.fin('Variovac 1', 900, 40); ok('v1Rec', Store.records.some(r=>r.date===T && r.status==='BREAK' && r.machine==='Variovac 1' && r.startTime==='10:00'));
     return {o, bad}; });
   console.log(JSON.stringify(R)); console.log(errs.join('|')||'no page errors'); console.log(!R.bad.length && !errs.length ? 'PASS':'FAIL'); await b.close(); })();

@@ -241,7 +241,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.139 - 2026-12-21 (Command → History → ☕ Breaks: ＋ Add a missed break — puts it on every line that was running, pauses side machines, Crew Hours follow)';
+const APP_VERSION = 'v205.140 - 2026-12-21 (Added missed break now shows as its own Break record in History on each finished line — earlier added breaks are filled in on open)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -5559,6 +5559,15 @@ function renderBreakEditView(){
       <button class="btn btn-primary" style="margin-top:8px;" onclick="brkEdit.ns=brkEdit.ns||'10:00';brkEdit.ne=brkEdit.ne||'10:30';if(confirm('Add a crew break '+fmtTime12(brkEdit.ns)+' – '+fmtTime12(brkEdit.ne)+'?'))addMissedBreak()">☕ Add this break</button></div></div>`; }
 /* v205.139: ＋ ADD A MISSED BREAK — the break wasn't tapped at all. Puts it in for the crew and carves it out of every line
    that was running then (finished runs and runs still going), and pauses side machines / Lead-Yield on line, like Start Break would have. */
+/* v205.140: a missed break added on a finished run shows in History as its own Break record (same as Finish does for a tapped break). Safe to run again. */
+function addedBreakRecords(date){ const d = dayLogFor(date); let n = 0;
+  ((d && d.crewBreaks)||[]).filter(b=>b.added && b.end).forEach(b=>{
+    Store.records.filter(r=>r.date===date && !r.side && r.status==='RUNNING' && r.plh && (r.plh.downtimeSegments||[]).some(x=>x.status==='BREAK' && x.start===b.start && x.end===b.end)).forEach(r=>{
+      if(Store.records.some(x=>x.date===date && x.machine===r.machine && x.status==='BREAK' && x.startTime===b.start && x.endTime===b.end)) return;
+      Store.records.push({id:uid(), date, machine:r.machine, product:r.product||'', startTime:b.start, endTime:b.end, durationMin:duration(b.start, b.end), status:'BREAK', reasonCategory:'', reason:'Break', classification:'', notes:'', createdAt:Date.now()}); n++; }); });
+  return n; }
+async function fixAddedBreakRecords(){ const T = todayStr(), dates = Object.keys(Store.dayLog||{}).filter(dt=>dt>=new Date(Date.parse(T+'T12:00:00')-7*864e5).toISOString().slice(0,10) && ((Store.dayLog[dt].crewBreaks)||[]).some(b=>b.added)); let n = 0;
+  dates.forEach(dt=>{ n += addedBreakRecords(dt); }); if(n) await Store.saveRecords(); return n; }
 async function addMissedBreak(){ const e = brkEdit || {}, date = e.date || todayStr(), S = e.ns, E = e.ne;
   if(!/^\d{2}:\d{2}$/.test(S||'') || !/^\d{2}:\d{2}$/.test(E||'')) { toast('Pick the start and end time'); return; }
   if(toMin(E) <= toMin(S)) { toast('The break must end after it starts'); return; }
@@ -5572,6 +5581,7 @@ async function addMissedBreak(){ const e = brkEdit || {}, date = e.date || today
     if(!rangesOverlap(toMin(r.startTime), toMin(r.endTime), s0, e0)) return;
     const nr = carveStopFromRun(r, {startTime:S, endTime:E, status:'BREAK', reason:'Break'}); if(!nr) return;
     logChange(date, 'edit', r, nr); Store.records[i] = nr; changed.push(r.machine); });
+  addedBreakRecords(date); // v205.140: each finished line also gets its own Break record in History, like a tapped break
   // runs still going (today)
   let liveCh = false;
   if(date===todayStr()) MACHINES.forEach(m=>{ const l = Store.liveRuns[m]; if(!l || isStaleLive(l)) return; const segs = [];
@@ -7151,7 +7161,8 @@ function renderTimelineRows(r){
   const dtRows = (p.downtimeSegments||[]).map(d=>`<div class="live-segrow">Downtime (${d.reason||d.status}): ${fmtTime12(d.start)}–${d.end?fmtTime12(d.end):'now'}</div>`).join('');
   return `<div style="background:var(--panel2);border-radius:8px;padding:10px 12px;margin-top:8px;">${segRows}${dtRows}</div>`;
 }
-function renderHistory(){
+let _fixedBrk = false;
+function renderHistory(){ if(!_fixedBrk){ _fixedBrk = true; fixAddedBreakRecords().then(n=>{ if(n){ toast(`☕ ${n} added break record${n===1?'':'s'} now in History`); render(); } }).catch(()=>{}); }
   let recs = Store.records.slice().sort((a,b)=>b.createdAt-a.createdAt);
   if(histFilters.date) recs = recs.filter(r=>r.date===histFilters.date);
   if(histFilters.machine) recs = recs.filter(r=>r.machine===histFilters.machine);
