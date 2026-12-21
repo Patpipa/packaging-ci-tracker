@@ -86,6 +86,7 @@ h2{margin:0 0 8px;font-size:18px}
 .btn.fifogo{background:#16a34a;color:#fff;border-color:#16a34a}
 .wipebox{background:#fef2f2;border:2px solid #dc2626;border-radius:12px;padding:10px 12px;font-size:15px;color:#7f1d1d}
 .kbtoggle{align-self:flex-end;margin:6px 0 4px}
+.checknote{background:#fff7ed;border:1px solid #fdba74;color:#7c2d12;border-radius:10px;padding:7px 10px;font-size:14px;text-align:center}
 .sbox.red{background:#dc2626;border-color:#dc2626;color:#fff}
 .mmbox .btn.mmfz{background:#111827;color:#fff;border-color:#111827;font-weight:900}.mmbox .btn.mmrf{background:#fff;border:3px solid #111827;color:#111827;font-weight:900}
 .line{display:flex;align-items:center;gap:10px;border-top:1px solid #e5e7eb;padding:10px 0}
@@ -1435,7 +1436,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.27';
+const APP_VERSION = 'v3.28';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1673,7 +1674,8 @@ function homeView(){
   const isToday = S.date===todayStr();
   const skids = [...S.day.skids].sort((a,b)=>a.num-b.num);
   const sent = skids.filter(s=>s.sentAt).length, inBay = skids.filter(s=>s.loc && !s.picked && !isTodayOrder(s)).length, picked = skids.filter(s=>s.picked).length;
-  const boxes = shiftData(S.day).tot.all; /* locked skids only — same number as the end-of-shift summary */
+  const boxes = shiftData(S.day).tot.all;
+  const checking = skids.filter(s=>!s.sentAt).reduce((a,s)=>a+totals(s.lines||[]).cs,0); /* locked skids only — same number as the end-of-shift summary */
   const stat=(v,l,c)=>`<div class="stat"><span class="sv ${c||''}">${v}</span><span class="sl">${l}</span></div>`;
   const tiles = skids.map(sk=>`<button class="tile ${sk.status!=='sent'?'active':''}" onclick="openSkid('${sk.id}')" aria-label="Skid ${sk.num}, ${kindLabel(sk)} ${workLabel(sk)} ${sk.type}, ${totals(sk.lines||[]).cs} boxes">
       <span class="tkind">${kindTags(sk)}</span><span class="tname">SKID ${sk.num}</span>${typeBadge(sk.type)}
@@ -1692,7 +1694,8 @@ function homeView(){
       </div>
       <div class="handler"><div><div class="lbl" style="margin:0">TODAY'S MATERIAL HANDLER</div><div class="hname">${S.day.handler?h(S.day.handler):'<span class="muted">Not set</span>'}</div><div class="muted small">${S.day.handler?'Filled in when locking · "Not you?" still works':'Set who checks and locks skids today'}</div></div>
         <button class="btn small-btn" onclick="openModal('handler',{who:S.day.handler||''})">${S.day.handler?'Change':'Set'}</button></div>
-      <div class="stats">${stat(skids.length,'SKIDS')}${stat(sent,'SENT','g')}${stat(inBay,'IN BAY','t')}${stat(picked,'PICKED')}${stat(boxes,'BOXES')}</div>
+      <div class="stats">${stat(skids.length,'SKIDS')}${stat(sent,'SENT','g')}${stat(inBay,'IN BAY','t')}${stat(picked,'PICKED')}${stat(boxes,'BOXES SENT')}</div>
+      ${checking?`<div class="checknote">+ <b>${checking}</b> box${checking===1?'':'es'} still being checked (not counted until verified &amp; sent)</div>`:''}
       <div class="row between"><h2 style="margin:0;letter-spacing:1px;font-size:15px">${isToday?"TODAY'S SKIDS":'SKIDS'}</h2><span class="muted small">${skids.length} so far</span></div>
       ${!S.loaded?'<div class="muted center pad">Loading…</div>':`<div class="tiles">${tiles}<button class="tile newtile" onclick="openModal('new',{kind:lastKind(),work:''})"><span class="plus">+</span><span class="tname">New skid</span></button></div>`}
       <div class="muted small center">Tap a skid to add, change, print or send it.</div>

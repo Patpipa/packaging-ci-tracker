@@ -263,7 +263,8 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   const s1=await page.evaluate(()=>totals(S.day.skids.find(s=>s.num===1).lines).cs);
   ok(sd.t.all===s1+64+64+30 && sd.t.pkg===s1+30 && sd.t.rebox===64 && sd.t.rework===64 && sd.t.fz===128 && sd.t.rf===s1+30 && sd.n===4 && sd.nl===1,'summary totals split Packaging / Rebox / Rework, open skid not counted');
   ok(sd.by.find(b=>b[0]==='Harpreet')[1].skids===3,'checked-by summary');
-  ok(/\b192\s*BOXES/.test(await page.innerText('.stats')),'home BOXES matches the summary (locked skids only)');
+  ok(/\b192\s*BOXES SENT/.test(await page.innerText('.stats')),'home BOXES matches the summary (locked skids only)');
+  ok(/\+ 9 boxes still being checked/.test(await page.innerText('.checknote')),'home shows boxes still being checked separately');
   const learn=await page.evaluate(async()=>{ S.storage={'X1':{n:{FROZEN:3},type:'FROZEN'}}; window.__fbstore.skidStorage={data:JSON.stringify(S.storage)};
     await learnStorage({type:'REFRIGERATED', lines:[{job:'X1',product:'t'}]}); const a=JSON.parse(window.__fbstore.skidStorage.data).X1.type;
     await learnStorage({type:'REFRIGERATED', lines:[{job:'X1',product:'t'}]}); await learnStorage({type:'REFRIGERATED', lines:[{job:'X1',product:'t'}]}); await learnStorage({type:'REFRIGERATED', lines:[{job:'X1',product:'t'}]});
