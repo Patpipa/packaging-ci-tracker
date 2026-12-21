@@ -23,6 +23,7 @@ const { chromium } = require('playwright'); const fs=require('fs'); const path=r
     ok('mandyBrk', o.mandy.some(x=>x[0]===600 && x[1]===630 && /break/i.test(x[2])), o.mandy);
     ok('mohBrk', o.moh.some(x=>x[0]===600 && x[1]===630 && /break/i.test(x[2])), o.moh);
     ok('sanBrk', o.san.some(x=>x[0]===600 && x[1]===630 && /break/i.test(x[2])), o.san);
+    Router.go('crew'); crewSec='history'; render(); o.ch = document.getElementById('main').innerText; ok('crewHist', /10:00[^\n]*\n?[^\n]*Break until 10:30/i.test(o.ch) && /☕ Breaks[\s\S]*10:00/.test(o.ch), o.ch.slice(0,600));
     o.brkRec = Store.records.filter(r=>r.date===T && r.status==='BREAK').map(r=>[r.machine,r.startTime,r.endTime]);
     ok('brkRecord', o.brkRec.some(x=>x[0]==='Variovac 2' && x[1]==='10:00' && x[2]==='10:30') && o.brkRec.length===1, o.brkRec);
     // an earlier added break without its record (v205.139) gets filled in when History opens

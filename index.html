@@ -241,7 +241,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.140 - 2026-12-21 (Added missed break now shows as its own Break record in History on each finished line — earlier added breaks are filled in on open)';
+const APP_VERSION = 'v205.141 - 2026-12-21 (Command → History: each person\'s timeline shows their breaks (☕ Break 10:00 until 10:30), including added missed breaks)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -4622,14 +4622,19 @@ async function removeCrewMove(n, i){ const T = todayStr(), d = dayLogFor(T); if(
   logChange(T, 'edit', {status:'CREW', machine:n, startTime:e.at, endTime: nx ? nx.at : e.at, durationMin: Math.max(0, to-toMin(e.at)), reason: e.w}, null);
   await Store.saveDayLog(); toast(`${n} — move removed`); render(); }
 function freeAfterAway(n, i){ const lg = (((dayLogFor(todayStr())||{}).where)||{})[n] || []; return !!(lg[i] && !lg[i].w && lg[i-1] && String(lg[i-1].w||'').startsWith('Not here')); } // v205.123: a "free" after going home can be removed
-function crewHistoryHTML(){
+let _pdCache = null;
+function brkRowsFor(n){ // v205.141: the crew breaks this person actually had, shown in their timeline (edit them on ☕ Breaks)
+  try{ const T = todayStr(); if(!_pdCache || _pdCache.at!==Date.now()>>12) _pdCache = {at: Date.now()>>12, pd: personDay(T)}; const p = _pdCache.pd.people.find(q=>q.name===n); if(!p) return [];
+    const out = []; p.segs.filter(x=>x.k==='Break').forEach(x=>{ const l = out[out.length-1]; if(l && l.b2===x.a) l.b2 = x.b; else out.push({a:x.a, b2:x.b}); });
+    return out.map(x=>({t:x.a, b:true, h:`<div style="display:flex;gap:10px;font-size:13px;padding:3px 0;align-items:center;color:var(--brk);"><span class="mono" style="min-width:64px;">${fmtTime12(m2hh(x.a))}</span><span style="flex:1;">☕ Break until ${fmtTime12(m2hh(x.b2))}</span><span class="cb-link" style="font-size:11.5px;color:var(--brk);" onclick="openBreakEdit()">edit</span></div>`})); }catch(e){ return []; } }
+function crewHistoryHTML(){ _pdCache = null;
   const T = todayStr(), d = dayLogFor(T) || {}, W = d.where || {};
   const brks = crewBreaksOf(T); // v205.108
   const brkCard = `<div class="card" style="padding:10px 12px;margin-bottom:8px;cursor:pointer;" onclick="openBreakEdit()"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><div><b>☕ Breaks</b><div class="cb-mut" style="font-size:12px;">${brks.length ? brks.map(b=>`${fmtTime12(b.start)}–${b.end?fmtTime12(b.end):'now'}`).join(' · ') : 'none yet today'}</div></div><span class="cb-link" style="font-size:12.5px;">✎ Edit break times</span></div></div>`;
   const ppl = [...crewRoster(), ...OFFLINE_ROLES].filter(n=>(W[n]||[]).length);
   const und = d.undoLog || [];
   return `${brkCard}${missMoveHTML()}${ppl.length ? ppl.map(n=>`<div class="card" style="padding:10px 12px;margin-bottom:8px;"><div style="display:flex;justify-content:space-between;"><b>${escapeHtml(n)}</b><span class="cb-mut" style="font-size:12px;">${(W[n]||[]).length} move${(W[n]||[]).length===1?'':'s'}</span></div>
-      ${personMovesToday(n).map(e=>`<div style="display:flex;gap:10px;font-size:13px;padding:3px 0;align-items:center;"><span class="mono cb-mut" style="min-width:64px;">${fmtTime12(e.at)}</span><span style="flex:1;">→ ${escapeHtml(e.to)}</span>${e.w || freeAfterAway(n, e.i) ? `<span class="cb-link" style="font-size:11.5px;color:var(--wait);" onclick="removeCrewMove('${n.replace(/\\/g,'\\\\').replace(/'/g,"\\'")}', ${e.i})">✕ remove</span>` : ''}</div>`).join('')}</div>`).join('') : '<div class="card"><div class="cb-mut">No crew moves recorded yet today.</div></div>'}
+      ${[...personMovesToday(n).map(e=>({t:toMin(e.at), h:`<div style="display:flex;gap:10px;font-size:13px;padding:3px 0;align-items:center;"><span class="mono cb-mut" style="min-width:64px;">${fmtTime12(e.at)}</span><span style="flex:1;">→ ${escapeHtml(e.to)}</span>${e.w || freeAfterAway(n, e.i) ? `<span class="cb-link" style="font-size:11.5px;color:var(--wait);" onclick="removeCrewMove('${n.replace(/\\/g,'\\\\').replace(/'/g,"\\'")}', ${e.i})">✕ remove</span>` : ''}</div>`})), ...brkRowsFor(n)].sort((x,y)=>x.t-y.t || (x.b?1:0)-(y.b?1:0)).map(x=>x.h).join('')}</div>`).join('') : '<div class="card"><div class="cb-mut">No crew moves recorded yet today.</div></div>'}
     ${und.length ? `<div class="card" style="padding:10px 12px;"><div class="cb-lbl" style="margin:0 0 6px;">UNDONE TODAY</div>${und.map(u=>`<div style="font-size:13px;padding:3px 0;"><span class="mono cb-mut">${fmtTime12(u.at)}</span> ↩ ${escapeHtml(u.what)}</div>`).join('')}</div>` : ''}
     <div class="cb-mut" style="font-size:11.5px;margin-top:6px;">Full hours by person: Reports → 👥 Crew Hours &amp; Positions.</div>`;
 }
