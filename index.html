@@ -241,7 +241,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.138 - 2026-12-18 (⇥ Next product can be undone for 2 minutes with ↩ Undo — the earlier run goes back to running)';
+const APP_VERSION = 'v205.139 - 2026-12-21 (Command → History → ☕ Breaks: ＋ Add a missed break — puts it on every line that was running, pauses side machines, Crew Hours follow)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -5551,7 +5551,51 @@ function renderBreakEditView(){
   <div class="card"><h3>☕ Edit break times</h3>
     <input type="date" value="${e.date}" onchange="if(this.value){ brkEdit={date:this.value,id:null,s:'',e:''}; render(); }" style="padding:8px;width:100%;box-sizing:border-box;margin:2px 0 6px;">
     <div class="cb-mut" style="font-size:12.5px;line-height:1.45;">Started or ended a break late? Put the real times here — Crew Hours, every line on that break, labour and PLH follow.</div>
-    ${B.length ? rows : `<div class="empty" style="padding:14px;">No crew break recorded on this day.</div>`}</div>`; }
+    ${B.length ? rows : `<div class="empty" style="padding:14px;">No crew break recorded on this day.</div>`}
+    <div style="border:1px dashed var(--amber);border-radius:10px;padding:10px;margin-top:10px;">
+      <div style="font-weight:800;color:var(--amber);">＋ Add a missed break</div>
+      <div class="cb-mut" style="font-size:12px;margin:2px 0 8px;">Forgot to press Start Break? Put in the real times — every line running then gets the break, side machines pause, Crew Hours follow.</div>
+      <div style="display:flex;gap:6px;align-items:center;"><input type="time" value="${e.ns||'10:00'}" onchange="brkEdit.ns=this.value" style="flex:1;min-width:0;padding:8px;"><span class="cb-mut">to</span><input type="time" value="${e.ne||'10:30'}" onchange="brkEdit.ne=this.value" style="flex:1;min-width:0;padding:8px;"></div>
+      <button class="btn btn-primary" style="margin-top:8px;" onclick="brkEdit.ns=brkEdit.ns||'10:00';brkEdit.ne=brkEdit.ne||'10:30';if(confirm('Add a crew break '+fmtTime12(brkEdit.ns)+' – '+fmtTime12(brkEdit.ne)+'?'))addMissedBreak()">☕ Add this break</button></div></div>`; }
+/* v205.139: ＋ ADD A MISSED BREAK — the break wasn't tapped at all. Puts it in for the crew and carves it out of every line
+   that was running then (finished runs and runs still going), and pauses side machines / Lead-Yield on line, like Start Break would have. */
+async function addMissedBreak(){ const e = brkEdit || {}, date = e.date || todayStr(), S = e.ns, E = e.ne;
+  if(!/^\d{2}:\d{2}$/.test(S||'') || !/^\d{2}:\d{2}$/.test(E||'')) { toast('Pick the start and end time'); return; }
+  if(toMin(E) <= toMin(S)) { toast('The break must end after it starts'); return; }
+  if(date===todayStr() && toMin(E) > toMin(nowHHMM())) { toast('The end time can\'t be later than now'); return; }
+  if(crewBreaksOf(date).some(b=>rangesOverlap(toMin(b.start), toMin(b.end||nowHHMM()), toMin(S), toMin(E)))) { toast('A break is already recorded then — edit that one instead'); return; }
+  await Store.refreshRecords();
+  const d = ensureDayLog(date), id = uid(), s0 = toMin(S), e0 = toMin(E), changed = [];
+  (d.crewBreaks = d.crewBreaks || []).push({id, start:S, end:E, added:true});
+  // finished runs
+  Store.records.forEach((r,i)=>{ if(r.date!==date || r.side || r.status!=='RUNNING' || !r.plh) return;
+    if(!rangesOverlap(toMin(r.startTime), toMin(r.endTime), s0, e0)) return;
+    const nr = carveStopFromRun(r, {startTime:S, endTime:E, status:'BREAK', reason:'Break'}); if(!nr) return;
+    logChange(date, 'edit', r, nr); Store.records[i] = nr; changed.push(r.machine); });
+  // runs still going (today)
+  let liveCh = false;
+  if(date===todayStr()) MACHINES.forEach(m=>{ const l = Store.liveRuns[m]; if(!l || isStaleLive(l)) return; const segs = [];
+    let hit = false;
+    (l.segments||[]).forEach(sg=>{ const a = toMin(sg.start), b = sg.end ? toMin(sg.end) : toMin(nowHHMM());
+      if(!rangesOverlap(a, b, s0, e0)){ segs.push(sg); return; } hit = true;
+      if(a < s0) segs.push({...sg, end: S}); if(e0 < b || !sg.end) segs.push({...sg, start: E}); });
+    if(!hit) return;
+    l.segments = segs.filter(sg=>!sg.end || duration(sg.start, sg.end) > 0); (l.downtimeSegments = l.downtimeSegments || []).push({start:S, end:E, status:'BREAK', reason:'Break', breakAll:id});
+    l.downtimeSegments.sort((x,y)=>toMin(x.start)-toMin(y.start)); liveCh = true; changed.push(m); });
+  // side machines and Lead / Yield on line: paused over the break
+  const split = (arr, mk)=>{ const add = []; (arr||[]).forEach(x=>{ if(!x.start || toMin(x.start) >= s0 || (x.end && toMin(x.end) <= e0)) return;
+      const y = {...JSON.parse(JSON.stringify(x)), id: uid(), start: E}; x.end = S; x.breakPaused = true;
+      if(x.waits){ x.waits = x.waits.filter(w=>toMin(w.start) < s0).map(w=>({...w, end: !w.end || toMin(w.end) > s0 ? S : w.end})); y.waits = (y.waits||[]).filter(w=>!w.end || toMin(w.end) > e0).map(w=>({...w, start: toMin(w.start) < e0 ? E : w.start})); }
+      add.push(y); if(mk) changed.push(mk(x)); }); return add; };
+  d.side = [...(d.side||[]), ...split(d.side, x=>x.machine)];
+  d.offline = [...(d.offline||[]), ...split(d.offline, null)];
+  [...new Set(changed)].forEach(m=>applyPaidBreakRule(Store.records.filter(r=>r.date===date && r.machine===m)));
+  logChange(date, 'edit', null, {status:'BREAK', machine:'Crew', startTime:S, endTime:E, durationMin: e0-s0, reason:'Missed break added'});
+  if(liveCh && !(await Store.saveLiveRuns())){ toast('Save failed — check connection'); return; }
+  if(!(await Store.saveRecords())){ toast('Save failed — check connection'); return; }
+  if(!(await Store.saveDayLog())){ toast('Save failed — check connection'); return; }
+  toast(`☕ Break ${fmtTime12(S)}–${fmtTime12(E)} added${changed.length ? ' · '+[...new Set(changed)].map(x=>MACHINES.includes(x)?shortM(x):x).join(', ')+' updated' : ''}`);
+  brkEdit = {date, id:null, s:'', e:''}; render(); }
 function openBreakAll(){
   const lines = []; let start = null, id = null;
   MACHINES.forEach(m=>{ const l = Store.liveRuns[m]; if(!l || l.status==='RUNNING') return;
