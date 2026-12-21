@@ -1435,7 +1435,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.26';
+const APP_VERSION = 'v3.27';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1677,7 +1677,7 @@ function homeView(){
   const stat=(v,l,c)=>`<div class="stat"><span class="sv ${c||''}">${v}</span><span class="sl">${l}</span></div>`;
   const tiles = skids.map(sk=>`<button class="tile ${sk.status!=='sent'?'active':''}" onclick="openSkid('${sk.id}')" aria-label="Skid ${sk.num}, ${kindLabel(sk)} ${workLabel(sk)} ${sk.type}, ${totals(sk.lines||[]).cs} boxes">
       <span class="tkind">${kindTags(sk)}</span><span class="tname">SKID ${sk.num}</span>${typeBadge(sk.type)}
-      <span class="tnum">${totals(sk.lines||[]).cs}</span><span class="tunit">boxes</span>${tileStatus(sk)}${sk.sentAt&&isTodayOrder(sk)?`<span class="tbay today">To the driver</span>`:sk.sentAt?(sk.loc?`<span class="tbay ${sk.picked?'picked':''}">${PIN} ${h(locText(sk.loc,true))}</span>`:`<span class="tbay none">${PIN} No bay yet</span>`):''}</button>`).join('');
+      <span class="tnum">${totals(sk.lines||[]).cs}</span><span class="tunit">boxes</span>${tileStatus(sk)}${sk.sentAt&&isTodayOrder(sk)?'':sk.sentAt?(sk.loc?`<span class="tbay ${sk.picked?'picked':''}">${PIN} ${h(locText(sk.loc,true))}</span>`:`<span class="tbay none">${PIN} No bay yet</span>`):''}</button>`).join('');
   return `<header class="top"><div><div class="brand">SkidTrack</div><div class="sub">Skids · Packaging + Warehouse</div></div>
       <button class="btn ghost" onclick="openModal('settings')">Settings</button></header>
     <main class="wrap">

@@ -310,7 +310,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.click('text=‹ Skids'); await page.waitForTimeout(150);
   await page.click('.newtile'); await page.waitForTimeout(80);
   ok(await page.evaluate(()=>S.modal.kind!=='today'),'Today\'s order is never pre-selected'); await page.click('.sheet >> button:text-is("Cancel")'); await page.waitForTimeout(100);
-  ok(await page.isVisible('.tile .ktag.today') && await page.isVisible('.tile .tbay.today'),'tile shows TODAY\'S ORDER and To the driver');
+  ok(await page.isVisible('.tile .ktag.today') && !(await page.isVisible('.tile .tbay.today')),'tile shows TODAY\'S ORDER, no To the driver chip');
   const tp=await page.evaluate(async()=>{ const p=summaryBlob(); return p.pages.map(c=>c.toDataURL('image/png').split(',')[1]); }); tp.forEach((im,i)=>fs.writeFileSync(out+`/summary-today-p${i+1}.png`,Buffer.from(im,'base64')));
   ok(await page.evaluate(()=>shiftData(S.day).jobs.some(j=>j.skids.some(k=>k.today))),'cases by job knows the today\'s order');
   await page.click('button.searchbox'); await page.fill('#q','604411'); await page.waitForTimeout(300);
