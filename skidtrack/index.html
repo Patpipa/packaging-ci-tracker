@@ -1442,7 +1442,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.30';
+const APP_VERSION = 'v3.31';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1520,6 +1520,13 @@ function start(){
     if(!getName()) S.modal = {type:'name', first:true}; else if(!tourSeen()) setTimeout(()=>openTour(true), 400);
     db.collection('tracker').doc('productLibrary').onSnapshot(snap=>{
       try{ S.lib = (snap.exists && snap.data().data) ? JSON.parse(snap.data().data) : []; }catch(e){ S.lib=[]; }
+      S.libLoaded=true; mergeLib(); healLibrary(); learnFromDay();
+    }, ()=>{});
+    /* SkidTrack's own copy of every job # → product it has saved, so a code is never forgotten,
+       even if the CI Tracker later saves an older copy of its library over it */
+    db.collection('tracker').doc('skidProducts').onSnapshot(snap=>{
+      try{ S.mine = (snap.exists && snap.data().data) ? JSON.parse(snap.data().data) : {}; }catch(e){ S.mine={}; }
+      S.mineLoaded=true; mergeLib(); healLibrary(); learnFromDay();
     }, ()=>{});
     db.collection('tracker').doc('skidStorage').onSnapshot(snap=>{
       try{ S.storage = (snap.exists && snap.data().data) ? JSON.parse(snap.data().data) : {}; }catch(e){ S.storage={}; }
@@ -1543,7 +1550,7 @@ function watchDay(){
   const ds = S.date;
   S.unsub = dayRef(ds).onSnapshot(snap=>{
     if(ds!==S.date) return;
-    S.day = parseDay(snap); S.loaded=true;
+    S.day = parseDay(snap); S.loaded=true; setTimeout(learnFromDay, 0);
     if(S.pendingOpen){ const id=S.pendingOpen; S.pendingOpen=null; if(S.day.skids.some(x=>x.id===id)){ S.skidId=id; S.view='skid'; } else toast('That skid was not found — it may have been deleted'); try{ history.replaceState(null,'',location.pathname); }catch(e){} }
     if(!S.modal || S.modal.type!=='line') render(); else renderBehindModal();
   }, err=>{ console.error(err); toast('Could not load — check Wi-Fi'); });
@@ -2021,9 +2028,29 @@ ${SHOW_WORK?`      <div class="lbl">REBOX OR REWORK? <span class="muted" style="
 function sheet(inner){ return `<div class="backdrop" onclick="if(event.target===this)closeModal()"><div class="sheet" role="dialog" aria-modal="true">${inner}</div></div>`; }
 
 function libName(it){ return String(it.name||'').trim(); }
-function libById(id){ id=String(id||'').trim(); return id ? S.lib.find(it=>String(it.id||'').trim()===id) : null; }
+/* lookup list = CI Tracker library + any job # SkidTrack has saved that the library doesn't have (yet) */
+function mergeLib(){ const lib=Array.isArray(S.lib)?S.lib:[], have=new Set(lib.map(it=>String(it.id||'').trim())), extra=[];
+  Object.entries(S.mine||{}).forEach(([id,name])=>{ if(id && name && !have.has(id)) extra.push({id, name, category:'', targetPLH:null, _skid:true}); });
+  S.all = lib.concat(extra); }
+function allLib(){ if(!S.all) mergeLib(); return S.all; }
+/* once per session: put back into the CI library any SkidTrack code that went missing (add-only, never changes existing products) */
+async function healLibrary(){ if(!S.libLoaded || !S.mineLoaded || !S.user || S.healing) return; S.tried=S.tried||{};
+  const missing=allLib().filter(it=>it._skid && !S.tried[it.id]).slice(0,50); if(!missing.length) return;
+  S.healing=true; try{ for(const it of missing){ S.tried[it.id]=1; await addToLibrary(it.id, it.name); } } finally { S.healing=false; } }
+async function rememberProduct(id, name){ return rememberMany([[id,name]]); }
+/* add job # → product pairs to SkidTrack's own list (never changes a code it already has) */
+async function rememberMany(pairs){ pairs=pairs.map(([i,n])=>[String(i||'').trim(), String(n||'').trim()]).filter(([i,n])=>i&&n&&!(S.mine||{})[i]);
+  if(!pairs.length) return; const ref=db.collection('tracker').doc('skidProducts');
+  try{ await db.runTransaction(async t=>{ const snap=await t.get(ref); let m={}; if(snap.exists && snap.data().data){ m=JSON.parse(snap.data().data)||{}; }
+      let ch=false; pairs.forEach(([i,n])=>{ if(!m[i]){ m[i]=n; ch=true; } }); if(ch) t.set(ref,{data:JSON.stringify(m), updatedAt:Date.now()}); });
+    const m=Object.assign({}, S.mine||{}); pairs.forEach(([i,n])=>{ if(!m[i]) m[i]=n; }); S.mine=m; mergeLib(); }catch(e){ console.error('remember product failed', e); } }
+/* codes already on skids but missing from the library (e.g. lost before this fix) are learned when a day is opened */
+function learnFromDay(){ if(!S.libLoaded || !S.mineLoaded || !S.day) return; const seen={};
+  const miss=[]; (S.day.skids||[]).forEach(sk=>(sk.lines||[]).forEach(l=>{ const id=String(l.job||'').trim(); if(id && l.product && !seen[id] && !libById(id)){ seen[id]=1; miss.push([id,l.product]); } }));
+  if(miss.length) rememberMany(miss).then(()=>healLibrary()); }
+function libById(id){ id=String(id||'').trim(); return id ? allLib().find(it=>String(it.id||'').trim()===id) : null; }
 function searchLib(q, byId){ q=String(q||'').trim().toLowerCase(); if(q.length<(byId?3:2)) return [];
-  return S.lib.filter(it=> byId ? String(it.id||'').toLowerCase().startsWith(q) : (String(it.id||'').toLowerCase().includes(q)||libName(it).toLowerCase().includes(q))).slice(0,6); }
+  return allLib().filter(it=> byId ? String(it.id||'').toLowerCase().startsWith(q) : (String(it.id||'').toLowerCase().includes(q)||libName(it).toLowerCase().includes(q))).slice(0,6); }
 const NOFILL='autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"';
 function lineModal(){
   const m=S.modal, l=m.draft;
@@ -2057,7 +2084,7 @@ function libNoteText(){ const d=S.modal.draft, job=String(d.job||'').trim();
   if(!job) return 'Type the code and the description fills in from the product library.';
   if(libById(job)) return '✓ Found in the product library.';
   return d.product.trim() ? 'New code — it will be added to the product library when you save.' : 'Not in the library yet — type the description.'; }
-function suggHtml(list, kind){ return list.map(it=>`<button class="sugg" onclick="pickProd(${S.lib.indexOf(it)})">${h(it.id||'')} <span class="muted">${h(libName(it))}</span></button>`).join(''); }
+function suggHtml(list, kind){ return list.map(it=>`<button class="sugg" onclick="pickProd(${allLib().indexOf(it)})">${h(it.id||'')} <span class="muted">${h(libName(it))}</span></button>`).join(''); }
 function storeNoteHtml(){ const sk=curSkid(), job=String(S.modal.draft.job||'').trim(); if(!job||!sk) return '';
   const mm=mismatch(job, sk.type);
   if(mm && S.modal.typeOk===job) return `<div class="muted small">✓ Keeping it on this ${sk.type} skid. SkidTrack learns it when the skid is locked.</div>`;
@@ -2072,7 +2099,7 @@ function jobInput(v){ const d=S.modal.draft; d.job=v; S.modal.picked=false;
   $('jobSugg').innerHTML = hit ? '' : suggHtml(searchLib(v,true),'job'); $('sugg').innerHTML=''; refreshLineHints(); }
 function prodInput(v){ const d=S.modal.draft; d.product=v; d.autoFilled=false; S.modal.picked=false;
   $('sugg').innerHTML = suggHtml(searchLib(v,false),'prod'); $('jobSugg').innerHTML=''; refreshLineHints(); }
-function pickProd(i){ const it=S.lib[i]; if(!it) return; const d=S.modal.draft;
+function pickProd(i){ const it=allLib()[i]; if(!it) return; const d=S.modal.draft;
   d.product=libName(it); d.autoFilled=true; if(it.id) d.job=String(it.id).trim(); S.modal.picked=true;
   $('fProd').value=d.product; $('fJob').value=d.job; $('sugg').innerHTML=''; $('jobSugg').innerHTML=''; refreshLineHints(); $('fCs').focus(); }
 /* Adds a new code to the CI Tracker product library. Only ever ADDS: existing products are never changed or removed. */
@@ -2186,7 +2213,8 @@ async function saveLine(){
   const ok = await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status==='sent') return false; s.lines=s.lines||[];
     const i=s.lines.findIndex(x=>x.id===line.id); if(i>=0) s.lines[i]=line; else s.lines.push(line); });
   render();
-  if(ok!==false && isNew && await addToLibrary(d.job, d.product)) toast(`Added ${d.job} to the product library`);
+  if(ok!==false){ if(isNew) rememberProduct(d.job, d.product);
+    if(isNew && await addToLibrary(d.job, d.product)) toast(`Added ${d.job} to the product library`); }
 }
 async function deleteLine(){ const id=S.modal.draft.id, sk=curSkid(); if(!confirm('Remove this job from the skid?')) return; S.modal=null;
   await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status==='sent') return false; s.lines=(s.lines||[]).filter(x=>x.id!==id); }); render(); }

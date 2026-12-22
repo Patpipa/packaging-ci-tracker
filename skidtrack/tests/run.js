@@ -355,6 +355,17 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.fill('#fCs','2.6'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(250);
   ok(await page.evaluate(()=>curSkid().lines[0].cases==='3'),'2.6 cases saved as 3');
   await page.evaluate(()=>{ S.modal=null; goHome(); }); await page.waitForTimeout(150);
+  // a new code is never forgotten, even if the CI Tracker saves an older library over it
+  ok(await page.evaluate(()=>!!(S.mine||{})['48213']),'new code also kept in SkidTrack\'s own list');
+  await page.evaluate(async()=>{ const lib=JSON.parse(window.__fbstore.productLibrary.data).filter(x=>x.id!=='48213'); S.tried={};
+    await db.collection('tracker').doc('productLibrary').set({data:JSON.stringify(lib), updatedAt:Date.now()}); });
+  await page.waitForTimeout(600);
+  ok(await page.evaluate(()=>JSON.parse(window.__fbstore.productLibrary.data).some(x=>x.id==='48213' && x.name==='Earls Sirloin 6oz')),'code put back into the CI library after it was overwritten');
+  await page.evaluate(()=>{ S.modal=null; goHome(); }); await page.waitForTimeout(150);
+  await page.click('.newtile'); await page.click('.sheet .seg >> button:has-text("MIXED")'); await page.click('.typebtn.refr'); await page.waitForTimeout(250);
+  await page.click('button:has-text("Add job / product")'); await page.type('#fJob','48213'); await page.waitForTimeout(100);
+  ok(await page.inputValue('#fProd')==='Earls Sirloin 6oz','typing the saved code fills the description');
+  await page.click('.sheet >> button:text-is("Cancel")'); await page.evaluate(()=>{ S.modal=null; goHome(); }); await page.waitForTimeout(150);
   // random days: every total must add up
   const rnd=await page.evaluate(()=>{ let bad=[]; for(let r=0;r<300;r++){ const day={skids:[],deleted:[]}; const n=1+Math.floor(Math.random()*12);
       for(let i=1;i<=n;i++){ const kind=['full','mixed','today'][Math.floor(Math.random()*3)], work=['','rebox','rework'][Math.floor(Math.random()*3)], type=Math.random()<.5?'FROZEN':'REFRIGERATED';
