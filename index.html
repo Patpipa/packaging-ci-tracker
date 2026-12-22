@@ -241,7 +241,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.144 - 2026-12-21 (Added missed break: a waiting / changeover overlapping it is cut at the break so minutes aren\'t counted twice; break records filled in on app open)';
+const APP_VERSION = 'v205.145 - 2026-12-21 (Product library is shared safely with SkidTrack: saving keeps products added elsewhere instead of replacing the whole list; earlier: Added missed break: a waiting / changeover overlapping it is cut at the break so minutes aren\'t counted twice; break records filled in on app open)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -435,7 +435,7 @@ const Store = {
       }
 
       const prodSnap = await prodRef.get();
-      this.productLibrary = (prodSnap.exists && prodSnap.data().data) ? JSON.parse(prodSnap.data().data) : [];
+      this.productLibrary = (prodSnap.exists && prodSnap.data().data) ? JSON.parse(prodSnap.data().data) : []; this.setLibBase(this.productLibrary);
 
       try{ await this.loadDayLog(); }catch(e){ console.error('dayLog load failed', e); const bk = safeLocalGet('pct_daylog_backup'); try{ this.dayLog = bk ? (JSON.parse(bk)||{}) : {}; }catch(e2){ this.dayLog = {}; } if(bk) toast('Offline — crew log from this device'); }
       const settSnap = await settRef.get();
@@ -475,7 +475,7 @@ const Store = {
       prodRef.onSnapshot(snap=>{
         if(!this._initialLoadDone) return;
         if(snap.exists && snap.data().data){
-          this.productLibrary = JSON.parse(snap.data().data);
+          this.productLibrary = JSON.parse(snap.data().data); this.setLibBase(this.productLibrary);
           if(typeof Router!=='undefined' && (Router.current==='live'||Router.current==='products')){ if(!isTypingInField()) render(); else if(document.getElementById('productResults') && liveProductPicker) document.getElementById('productResults').innerHTML = pickBrowseHTML(); }
         }
       }, err=>{ console.error('productLibrary listener error', err); });
@@ -582,9 +582,30 @@ const Store = {
       return true;
     }catch(e){ console.error('save records failed', e); window._lastStorageError = String(e && e.message || e); showStorageWarning(); return false; }
   },
+  /* v205.145: the library is shared with SkidTrack (and other iPads). Saving no longer replaces the whole list:
+     products added somewhere else since this device last saw the library are kept. Anything this device removed or renamed
+     (it was in the copy it last saw, but isn't in its list now) stays removed. */
+  libKey(it){ return String((it&&it.id)||'').trim() || ('name:'+String((it&&it.name)||'').trim().toLowerCase()); },
+  setLibBase(list){ this._libBase = new Set((Array.isArray(list)?list:[]).map(it=>this.libKey(it))); },
   async saveProductLibrary(){
+    const ref = this.db.collection('tracker').doc('productLibrary');
+    const mergeWith = server=>{ const local = this.productLibrary, base = this._libBase || new Set(), have = new Set(local.map(it=>this.libKey(it)));
+      const extra = (Array.isArray(server)?server:[]).filter(it=>{ const k=this.libKey(it); return !have.has(k) && !base.has(k); });
+      return local.concat(extra); };
     try{
-      await this.db.collection('tracker').doc('productLibrary').set({data: JSON.stringify(this.productLibrary), updatedAt: Date.now()});
+      let merged = null;
+      if(typeof this.db.runTransaction==='function'){
+        try{
+          await this.db.runTransaction(async t=>{
+            const snap = await t.get(ref); let server = [];
+            if(snap.exists && snap.data() && snap.data().data){ try{ server = JSON.parse(snap.data().data); }catch(e){ server = []; } }
+            merged = mergeWith(server);
+            t.set(ref, {data: JSON.stringify(merged), updatedAt: Date.now()});
+          });
+        }catch(e){ console.warn('library merge save failed, saving directly', e); merged = null; }
+      }
+      if(!merged){ merged = this.productLibrary; await ref.set({data: JSON.stringify(merged), updatedAt: Date.now()}); } /* offline: same as before */
+      this.productLibrary = merged; this.setLibBase(merged);
       return true;
     }catch(e){ console.error('save productLibrary failed', e); toast('Save failed — check connection'); return false; }
   },
@@ -8638,7 +8659,7 @@ async function forceRefreshFromServer(){
     ]);
     Store.dailyReports = (repSnap.exists && repSnap.data().data) ? JSON.parse(repSnap.data().data) : [];
     Store.liveRuns = (liveSnap.exists && liveSnap.data().data) ? JSON.parse(liveSnap.data().data) : {};
-    Store.productLibrary = (prodSnap.exists && prodSnap.data().data) ? JSON.parse(prodSnap.data().data) : [];
+    Store.productLibrary = (prodSnap.exists && prodSnap.data().data) ? JSON.parse(prodSnap.data().data) : []; Store.setLibBase(Store.productLibrary);
     if(liveSnap.exists && liveSnap.data().data) safeLocalSet('pct_live_runs_backup', liveSnap.data().data);
     toast('Synced with server ✓');
     render();
