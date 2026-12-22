@@ -238,6 +238,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   ok(f3.kind==='full' && !f3.work && f3.file===`${today} Full Skid ${f3.num} REFRIGERATED.pdf`,'plain full skid: '+f3.file);
   await page.click('text=‹ Skids'); await page.waitForTimeout(150);
   ok(await page.isVisible('.tile:has-text("SKID '+f1.num+'") .tjob >> text=604411'),'full skid tile shows its job #');
+  ok(await page.evaluate(()=>{ const t=[...document.querySelectorAll('.tile')].find(x=>/SKID 1\b/.test(x.querySelector('.tname').textContent)); return t && t.querySelectorAll('.tchip').length===4 && /4 JOB NUMBERS/.test(t.innerText); }),'mixed skid tile shows job # chips');
   const order=await page.evaluate(()=>[...document.querySelectorAll('.tile:not(.newtile) .tname')].map(e=>e.textContent));
   const exp=await page.evaluate(()=>[...S.day.skids].filter(s=>s.sentAt).sort((a,b)=>a.sentAt-b.sentAt).map(s=>'SKID '+s.num));
   ok(JSON.stringify(order.slice(0,exp.length))===JSON.stringify(exp),'tiles in the order skids were sent: '+order.join(','));
@@ -288,19 +289,19 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   ok(await page.evaluate(()=>window.__printed2)===sp.imgs.length,'summary print prepares its pages');
   await page.click('.sheet >> button:text-is("Close")');
   ok(await page.evaluate(()=>summaryFileName('2026-12-19'))==='2026-12-19 Packaging to Warehouse Summary.pdf','summary file name');
-  // today's order: straight to the driver
+  // today's pick: straight to the driver
   const before=await page.evaluate(()=>shiftData(S.day).tot);
-  await page.click('.newtile'); await page.click(`.sheet .seg >> button:has-text("TODAY'S ORDER")`); await page.waitForTimeout(80);
-  ok(await page.isVisible('.todaynote'),'today\'s order note shown'); await page.setViewportSize({width:390,height:844}); await page.screenshot({path:out+'/18-today-new.png'}); await page.setViewportSize({width:820,height:1180});
+  await page.click('.newtile'); await page.click(`.sheet .seg >> button:has-text("TODAY'S PICK")`); await page.waitForTimeout(80);
+  ok(await page.isVisible('.todaynote'),'today\'s pick note shown'); await page.setViewportSize({width:390,height:844}); await page.screenshot({path:out+'/18-today-new.png'}); await page.setViewportSize({width:820,height:1180});
   await page.click('.typebtn.frozen'); await page.waitForTimeout(300);
-  ok(await page.evaluate(()=>S.modal&&S.modal.type==='line'),'today\'s order opens the job entry');
+  ok(await page.evaluate(()=>S.modal&&S.modal.type==='line'),'today\'s pick opens the job entry');
   await page.type('#fJob','604411'); await page.fill('#fCs','2'); await saveSheetBtn(); await page.waitForTimeout(250);
-  ok(await page.isVisible('button:has-text("Add job / product")'),'today\'s order can take more jobs');
+  ok(await page.isVisible('button:has-text("Add job / product")'),'today\'s pick can take more jobs');
   await page.click('button:has-text("Final check & lock")'); await page.click('#whoGo'); await page.waitForTimeout(80); await page.click('text=Tick all'); await page.click('#lockBtn'); await page.waitForTimeout(300);
-  ok(await page.isVisible('text=VERIFIED & SENT TO THE DRIVER') && !(await page.isVisible('.whbox')) && !(await page.isVisible('button:text-is("Print")')),'today\'s order: no bay, no sheet');
+  ok(await page.isVisible('text=VERIFIED & SENT TO THE DRIVER') && !(await page.isVisible('.whbox')) && !(await page.isVisible('button:text-is("Print")')),'today\'s pick: no bay, no sheet');
   await page.screenshot({path:out+'/19-today-sent.png',fullPage:true});
   const after=await page.evaluate(()=>shiftData(S.day).tot);
-  ok(after.all===before.all+2 && after.today===2 && after.pkg===before.pkg && after.todayN===1,'today\'s order counts once, in TODAY\'S ORDERS');
+  ok(after.all===before.all+2 && after.today===2 && after.pkg===before.pkg && after.todayN===1,'today\'s pick counts once, in TODAY\'S PICKS');
   // edit: change kind while editing, cancel → restored; summary meanwhile shows the sent version
   await page.click('text=Unlock to edit'); await page.fill('#whoInp','Walter'); await page.click('#whoGo'); await page.waitForTimeout(200);
   await page.click('.seg.three >> button:has-text("Full")'); await page.waitForTimeout(200);
@@ -314,12 +315,12 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.evaluate(async()=>{ await mutate(day=>{ const s=day.skids.find(x=>x.id===curSkid().id); s.work=''; }); });
   await page.click('text=‹ Skids'); await page.waitForTimeout(150);
   await page.click('.newtile'); await page.waitForTimeout(80);
-  ok(await page.evaluate(()=>S.modal.kind!=='today'),'Today\'s order is never pre-selected'); await page.click('.sheet >> button:text-is("Cancel")'); await page.waitForTimeout(100);
-  ok(await page.isVisible('.tile .ktag.today') && !(await page.isVisible('.tile .tbay.today')),'tile shows TODAY\'S ORDER, no To the driver chip');
+  ok(await page.evaluate(()=>S.modal.kind!=='today'),'Today\'s pick is never pre-selected'); await page.click('.sheet >> button:text-is("Cancel")'); await page.waitForTimeout(100);
+  ok(await page.isVisible('.tile .ktag.today') && !(await page.isVisible('.tile .tbay.today')),'tile shows TODAY\'S PICK, no To the driver chip');
   const tp=await page.evaluate(async()=>{ const p=summaryBlob(); return p.pages.map(c=>c.toDataURL('image/png').split(',')[1]); }); tp.forEach((im,i)=>fs.writeFileSync(out+`/summary-today-p${i+1}.png`,Buffer.from(im,'base64')));
-  ok(await page.evaluate(()=>shiftData(S.day).jobs.some(j=>j.skids.some(k=>k.today))),'cases by job knows the today\'s order');
+  ok(await page.evaluate(()=>shiftData(S.day).jobs.some(j=>j.skids.some(k=>k.today))),'cases by job knows the today\'s pick');
   await page.click('button.searchbox'); await page.fill('#q','604411'); await page.waitForTimeout(300);
-  ok(/went straight to the driver/.test(await page.innerText('#results')),'search: today\'s order shows went to the driver'); await page.click('text=‹ Skids'); await page.waitForTimeout(150);
+  ok(/went straight to the driver/.test(await page.innerText('#results')),'search: today\'s pick shows went to the driver'); await page.click('text=‹ Skids'); await page.waitForTimeout(150);
   await page.click('.tile >> nth=0'); await page.waitForTimeout(150);
   // phone width: banner must fit
   await page.setViewportSize({width:390,height:844}); await page.screenshot({path:out+'/6-phone.png',fullPage:true});
@@ -387,7 +388,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   // Rebox / Rework switched off (the live setting): no tag rows, totals without Packaging/Rebox/Rework
   await page.evaluate(()=>{ SHOW_WORK=false; S.modal=null; goHome(); }); await page.waitForTimeout(150);
   await page.click('.newtile'); await page.waitForTimeout(80);
-  ok(!(await page.isVisible('.sheet >> text=REBOX OR REWORK')) && await page.isVisible('.sheet >> text=TODAY\'S ORDER'),'new skid: no Rebox/Rework row');
+  ok(!(await page.isVisible('.sheet >> text=REBOX OR REWORK')) && await page.isVisible('.sheet >> text=TODAY\'S PICK'),'new skid: no Rebox/Rework row');
   await page.click('.sheet >> button:text-is("Cancel")'); await page.waitForTimeout(80);
   ok(!(await page.isVisible('.tile .wtag')),'tiles: no Rebox/Rework tags');
   const off=await page.evaluate(()=>{ const d=shiftData(S.day); return {all:d.tot.all, jobsum:d.jobs.reduce((a,j)=>a+j.cs,0), split:d.jobs.every(j=>j.work===''), keys:d.jobs.length===new Set(d.jobs.map(j=>j.job+'|'+j.type)).size}; });

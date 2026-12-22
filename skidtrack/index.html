@@ -93,6 +93,11 @@ h2{margin:0 0 8px;font-size:18px}
 .qty{background:#fde047;color:#111827;border:2px solid #ca8a04;border-radius:10px;padding:4px 10px;white-space:nowrap;text-align:center;font-weight:800;font-size:16px;line-height:1.1}
 .qty b{font-size:26px;font-weight:900}.qty small{display:block;font-size:11px;font-weight:700}
 .qty.done{background:#e5e7eb;border-color:#9ca3af;color:#4b5563}
+.tjobs{display:flex;flex-direction:column;align-items:center;gap:5px;width:100%}
+.tjn{background:#1e3a8a;color:#fff;font-size:11px;font-weight:900;letter-spacing:.5px;padding:3px 10px;border-radius:6px}
+.tchips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;width:100%}
+.tchip{background:#eef2ff;border:1.5px solid #a5b4fc;border-radius:7px;padding:3px 0;font-size:13px;font-weight:800;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tmore{grid-column:1 / -1;font-size:11.5px;font-weight:800;color:#1e3a8a;text-align:center}
 .sbox.red{background:#dc2626;border-color:#dc2626;color:#fff}
 .mmbox .btn.mmfz{background:#111827;color:#fff;border-color:#111827;font-weight:900}.mmbox .btn.mmrf{background:#fff;border:3px solid #111827;color:#111827;font-weight:900}
 .line{display:flex;align-items:center;gap:10px;border-top:1px solid #e5e7eb;padding:10px 0}
@@ -1442,7 +1447,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.31';
+const APP_VERSION = 'v3.32';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1614,16 +1619,16 @@ function addsNote(l){ if(!l.adds||!l.adds.length) return ''; const base=Math.rou
   return `<div class="addnote">${base} ${l.adds.map(a=>`+ ${a.cs} added ${clock(a.at)}${a.by&&a.by!=='—'?' by '+h(a.by):''}`).join(' ')}</div>`; }
 /* ---------- skid kind (Full / Mixed) and work tag (Rebox / Rework) ---------- */
 function isFull(sk){ return sk && sk.kind==='full'; }
-/* Today's order: priority / add-on boxes that go straight to the driver — no bay, no sheet. */
+/* Today's pick: priority / add-on boxes that go straight to the driver — no bay, no sheet. */
 function isTodayOrder(sk){ return sk && sk.kind==='today'; }
-function kindLabel(sk){ return isTodayOrder(sk)?"TODAY'S ORDER":isFull(sk)?'FULL':'MIXED'; }
-function kindName(k){ return k==='today'?"Today's order":k==='full'?'Full':'Mixed'; }
+function kindLabel(sk){ return isTodayOrder(sk)?"TODAY'S PICK":isFull(sk)?'FULL':'MIXED'; }
+function kindName(k){ return k==='today'?"Today's pick":k==='full'?'Full':'Mixed'; }
 /* Rebox / Rework tags are switched off: those boxes go through the scale like any product, so they count as normal.
    Old tags stay saved. Set window.SKID_SHOW_WORK=true (or SHOW_WORK=true) to bring them back. */
 let SHOW_WORK = !!window.SKID_SHOW_WORK;
 function workLabel(sk){ if(!SHOW_WORK) return ''; return sk.work==='rebox'?'REBOX':sk.work==='rework'?'REWORK':''; }
 function kindTags(sk){ return `<span class="ktag ${isTodayOrder(sk)?'today':isFull(sk)?'full':''}">${kindLabel(sk)}</span>${workLabel(sk)?`<span class="wtag ${sk.work}">${workLabel(sk)}</span>`:''}`; }
-function lastKind(){ try{ return localStorage.getItem('skid_kind')==='full'?'full':'mixed'; }catch(e){ return 'mixed'; } } /* Today's order is never pre-selected */
+function lastKind(){ try{ return localStorage.getItem('skid_kind')==='full'?'full':'mixed'; }catch(e){ return 'mixed'; } } /* Today's pick is never pre-selected */
 /* A number on a sheet that went to Warehouse is never used again, even if that skid was deleted. */
 function maxNum(day){ return Math.max(0, ...(day.skids||[]).map(s=>s.num), ...(day.deleted||[]).filter(d=>d.sent).map(d=>d.num)); }
 function nextNum(){ return maxNum(S.day)+1; }
@@ -1674,8 +1679,9 @@ function statusChip(sk){
 /* job # on the tile: full skids and one-job orders show the job # and product; mixed show how many jobs */
 function tileJobs(sk){ const ls=sk.lines||[]; if(!ls.length) return '';
   if(ls.length===1) return `<span class="tjob"><b>${h(String(ls[0].job).trim())}</b><span class="tprod">${h(ls[0].product||'')}</span></span>`;
-  const jobs=ls.map(l=>String(l.job).trim());
-  return `<span class="tjob"><b>${ls.length} job #s</b><span class="tprod">${h(jobs.slice(0,3).join(', '))}${jobs.length>3?'…':''}</span></span>`; }
+  /* several jobs: a "N JOB NUMBERS" bar and the first 4 job #s as chips (2 per row); more → "+N more · tap to view all" */
+  const jobs=ls.map(l=>String(l.job).trim()), MAXC=4, more=jobs.length-MAXC;
+  return `<span class="tjobs"><span class="tjn">${jobs.length} JOB NUMBERS</span><span class="tchips">${jobs.slice(0,MAXC).map(j=>`<span class="tchip">${h(j)}</span>`).join('')}${more>0?`<span class="tmore">+${more} more · tap to view all</span>`:''}</span></span>`; }
 function tileStatus(sk){
   if(sk.picked) return `<span class="tstat gray">Picked ${clock(sk.picked.at)}</span>`;
   if(hasPicks(sk)) return `<span class="tstat teal">${skidLeft(sk)} of ${totals(sk.lines||[]).cs} left</span>`;
@@ -1740,7 +1746,7 @@ function skidView(){
     actions = `<div class="seg">
         <button class="${sk.type==='REFRIGERATED'?'on':''}" onclick="setType('REFRIGERATED')">Refrigerated</button>
         <button class="${sk.type==='FROZEN'?'on fz':''}" onclick="setType('FROZEN')">Frozen</button></div>
-      <div class="seg three small"><button class="${isFull(sk)?'on':''}" onclick="setKind('full')">Full</button><button class="${sk.kind!=='full'&&!isTodayOrder(sk)?'on':''}" onclick="setKind('mixed')">Mixed</button><button class="${isTodayOrder(sk)?'on today':''}" onclick="setKind('today')">Today's order</button></div>
+      <div class="seg three small"><button class="${isFull(sk)?'on':''}" onclick="setKind('full')">Full</button><button class="${sk.kind!=='full'&&!isTodayOrder(sk)?'on':''}" onclick="setKind('mixed')">Mixed</button><button class="${isTodayOrder(sk)?'on today':''}" onclick="setKind('today')">Today's pick</button></div>
       ${SHOW_WORK?'':'<!--'}<div class="seg two small"><button class="${sk.work==='rebox'?'on tag':''}" aria-pressed="${sk.work==='rebox'}" onclick="setWork('rebox')">Rebox</button><button class="${sk.work==='rework'?'on tag':''}" aria-pressed="${sk.work==='rework'}" onclick="setWork('rework')">Rework</button></div>${SHOW_WORK?'':'-->'}
       ${canAdd?`<button class="btn dashed big" onclick="openLine(null)">${isFull(sk)?'+ Add the job # and cases':'+ Add job / product'}</button>`:''}
       <button class="btn primary big" ${lines.length?'':'disabled'} onclick="needName('check')">Final check &amp; lock</button>
@@ -1933,7 +1939,7 @@ function renderResults(){
       ${x.jobs.map(j=>{ const part=j.left!=null&&j.left<num(j.cases);
         const q = part ? (j.left?`<span class="qty"><b>${j.left}</b> cs left<small>of ${h(j.cases)} cs</small></span>`:`<span class="qty done"><s>${h(j.cases)} cs</s><small>all picked</small></span>`) : `<span class="qty"><b>${h(j.cases)}</b> cs</span>`;
         return `<div class="resjob"><span class="small">Job <b>${h(j.job)}</b> ${h(j.product||'')}</span>${q}</div>`; }).join('')}
-      <div class="resloc ${e.loc?'':'none'}">${e.loc?pin(22)+' '+h(locText(e.loc)):e.kind==='today'?(e.sentAt?"<b>Today's order</b> · went straight to the driver":"<b>Today's order</b> · not sent yet"):`${PIN} No bay yet · <b>goes to the ${goesTo(e.type)}</b>`}</div>
+      <div class="resloc ${e.loc?'':'none'}">${e.loc?pin(22)+' '+h(locText(e.loc)):e.kind==='today'?(e.sentAt?"<b>Today's pick</b> · went straight to the driver":"<b>Today's pick</b> · not sent yet"):`${PIN} No bay yet · <b>goes to the ${goesTo(e.type)}</b>`}</div>
       ${e.picked?'<div class="muted small">Picked '+MONs[new Date(e.picked.at).getMonth()]+' '+new Date(e.picked.at).getDate()+'</div>':''}</button>`; };
   const gone=x=>x.e.picked || x.jobs.every(j=>j.left===0) || (x.e.kind==='today' && x.e.sentAt);
   /* FIFO: stock still in Warehouse is listed oldest first; with one job # the oldest gets "PICK FIRST" */
@@ -1993,7 +1999,7 @@ function modalView(){
   const m = S.modal;
   if(m.type==='new') return sheet(`<h2>New skid · Skid ${nextNum()}</h2><div class="muted">Production date ${h(niceDate(S.date))}</div>
       <div class="lbl">KIND</div>
-      <div class="seg three"><button class="${m.kind==='full'?'on':''}" aria-pressed="${m.kind==='full'}" onclick="S.modal.kind='full';render()">FULL<small>One job #</small></button><button class="${m.kind==='mixed'?'on':''}" aria-pressed="${m.kind==='mixed'}" onclick="S.modal.kind='mixed';render()">MIXED<small>Several job #s</small></button><button class="${m.kind==='today'?'on today':''}" aria-pressed="${m.kind==='today'}" onclick="S.modal.kind='today';render()">TODAY'S ORDER<small>Straight to driver</small></button></div>
+      <div class="seg three"><button class="${m.kind==='full'?'on':''}" aria-pressed="${m.kind==='full'}" onclick="S.modal.kind='full';render()">FULL<small>One job #</small></button><button class="${m.kind==='mixed'?'on':''}" aria-pressed="${m.kind==='mixed'}" onclick="S.modal.kind='mixed';render()">MIXED<small>Several job #s</small></button><button class="${m.kind==='today'?'on today':''}" aria-pressed="${m.kind==='today'}" onclick="S.modal.kind='today';render()">TODAY'S PICK<small>Straight to driver</small></button></div>
       ${m.kind==='today'?`<div class="todaynote">Priority or add-on boxes for today's delivery. Even 1 box is fine. No bay and no sheet needed.</div>`:''}
 ${SHOW_WORK?`      <div class="lbl">REBOX OR REWORK? <span class="muted" style="font-weight:500;letter-spacing:0">only if it is</span></div>
       <div class="seg two"><button class="${m.work==='rebox'?'on tag':''}" aria-pressed="${m.work==='rebox'}" onclick="S.modal.work=S.modal.work==='rebox'?'':'rebox';render()">REBOX${m.work==='rebox'?' ✓':''}</button><button class="${m.work==='rework'?'on tag':''}" aria-pressed="${m.work==='rework'}" onclick="S.modal.work=S.modal.work==='rework'?'':'rework';render()">REWORK${m.work==='rework'?' ✓':''}</button></div>`:''}
@@ -2279,7 +2285,7 @@ async function cancelEdit(){ const sk=curSkid(); if(!confirm(`Cancel editing and
   await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status!=='editing') return false; s.lines=s.prevLines||s.lines; s.type=s.prevType||s.type; if(s.prevKind!==undefined){ s.kind=s.prevKind; s.work=s.prevWork; } delete s.prevKind; delete s.prevWork; s.status='sent'; delete s.prevLines; delete s.prevType; hist(s,'Edit cancelled', `Back to v${s.version}`); }); }
 
 /* ---------- the sheet: drawn once on canvas, used for print AND PDF ---------- */
-function fileName(sk){ return `${sk.date} ${isTodayOrder(sk)?"Today's Order":isFull(sk)?'Full':'Mixed'} Skid ${sk.num} ${workLabel(sk)?workLabel(sk)+' ':''}${sk.type}${(sk.version||1)>1?' UPDATED v'+sk.version:''}.pdf`; }
+function fileName(sk){ return `${sk.date} ${isTodayOrder(sk)?"Today's Pick":isFull(sk)?'Full':'Mixed'} Skid ${sk.num} ${workLabel(sk)?workLabel(sk)+' ':''}${sk.type}${(sk.version||1)>1?' UPDATED v'+sk.version:''}.pdf`; }
 function qrText(sk, mode){
   const t=totals(sk.lines||[]), lines=sk.lines||[];
   const L=[`${kindLabel(sk)} SKID ${sk.code}`, sk.type, `Production date: ${bigDate(sk.date)}`, `Skid ${sk.num} - version ${sk.version||1}${(sk.version||1)>1?' UPDATED':''}`];
@@ -2441,7 +2447,7 @@ function downloadSkid(){
 
 /* ---------- end-of-shift summary (Packaging → Warehouse) ---------- */
 const WORK_ORDER={'':0, rebox:1, rework:2, today:3};
-function workName(w){ return w==='rebox'?'Rebox':w==='rework'?'Rework':w==='today'?"Today's order":'Packaging'; }
+function workName(w){ return w==='rebox'?'Rebox':w==='rework'?'Rework':w==='today'?"Today's pick":'Packaging'; }
 /* Only skids that were checked & locked count. A skid unlocked for editing counts as its last locked version. */
 function shiftData(day){
   const counted=[], notLocked=[];
@@ -2453,10 +2459,10 @@ function shiftData(day){
     counted.push({s:ss, lines, type, cs:totals(lines).cs, editing});
   });
   const tot={all:0, pkg:0, rebox:0, rework:0, today:0, fz:0, rf:0, full:0, mixed:0, todayN:0}, jobs={}, by={};
-  /* each box counts once: today's orders in TODAY'S ORDERS, everything else by its work (Packaging / Rebox / Rework) */
+  /* each box counts once: today's picks in TODAY'S PICKS, everything else by its work (Packaging / Rebox / Rework) */
   counted.forEach(c=>{ const w=c.s.work||''; tot.all+=c.cs; tot[isTodayOrder(c.s)?'today':w==='rebox'?'rebox':w==='rework'?'rework':'pkg']+=c.cs; tot[c.type==='FROZEN'?'fz':'rf']+=c.cs; tot[isTodayOrder(c.s)?'todayN':isFull(c.s)?'full':'mixed']++;
     const who=c.s.checkedBy||'—'; by[who]=by[who]||{skids:0,cs:0}; by[who].skids++; by[who].cs+=c.cs;
-    /* in Cases by job #, a today's order is its own line, so each Work adds up to its box at the top */
+    /* in Cases by job #, a today's pick is its own line, so each Work adds up to its box at the top */
     const jw=SHOW_WORK?(isTodayOrder(c.s)?'today':w):'';
     c.lines.forEach(l=>{ const k=String(l.job).trim()+'|'+jw+'|'+c.type; const j=jobs[k]=jobs[k]||{job:String(l.job).trim(), product:l.product, type:c.type, work:jw, cs:0, skids:[]};
       j.cs+=Math.round(num(l.cases)); if(!j.skids.some(x=>x.num===c.s.num)) j.skids.push({num:c.s.num, full:isFull(c.s), today:isTodayOrder(c.s)}); }); });
@@ -2480,15 +2486,15 @@ function drawSummaryPages(ds, day){
   x.font=`bold 46px ${FONT}`; fitText(x, `${DAYS[dateObj(ds).getDay()].slice(0,3)}, ${bigDate(ds)}`, PADX, y+64, cw);
   y+=78; x.fillRect(PADX,y,cw,4); y+=16;
   // total boxes
-  const boxes=SHOW_WORK?[[d.tot.all,'TOTAL CASES',1],[d.counted.length,'SENT'],[d.tot.pkg,'PACKAGING'],[d.tot.rebox,'REBOX'],[d.tot.rework,'REWORK'],[d.tot.today,"TODAY'S ORDERS",2],[`${d.tot.fz} / ${d.tot.rf}`,'FROZEN / REF']]
-    : [[d.tot.all,'TOTAL CASES',1],[d.counted.length,'SKIDS SENT'],[d.tot.fz,'FROZEN'],[d.tot.rf,'REFRIGERATED'],[d.tot.today,"TODAY'S ORDERS",2]];
+  const boxes=SHOW_WORK?[[d.tot.all,'TOTAL CASES',1],[d.counted.length,'SENT'],[d.tot.pkg,'PACKAGING'],[d.tot.rebox,'REBOX'],[d.tot.rework,'REWORK'],[d.tot.today,"TODAY'S PICKS",2],[`${d.tot.fz} / ${d.tot.rf}`,'FROZEN / REF']]
+    : [[d.tot.all,'TOTAL CASES',1],[d.counted.length,'SKIDS SENT'],[d.tot.fz,'FROZEN'],[d.tot.rf,'REFRIGERATED'],[d.tot.today,"TODAY'S PICKS",2]];
   const nb=boxes.length, bw=(cw-(nb-1)*8)/nb; boxes.forEach((b,k)=>{ const bx=PADX+k*(bw+8);
     if(b[2]){ x.fillStyle=b[2]===2?'#dc2626':'#111'; x.fillRect(bx,y,bw,70); x.fillStyle='#fff'; } else { x.lineWidth=2.5; x.strokeRect(bx+1.25,y+1.25,bw-2.5,67.5); }
     x.textAlign='left'; let fs=32; x.font=`bold ${fs}px ${FONT}`; while(fs>16 && x.measureText(String(b[0])).width>bw-20){ fs-=2; x.font=`bold ${fs}px ${FONT}`; }
     x.fillText(String(b[0]),bx+10,y+38); { let lf=11; x.font=`bold ${lf}px ${FONT}`; while(lf>8 && x.measureText(b[1]).width>bw-14){ lf-=0.5; x.font=`bold ${lf}px ${FONT}`; } fitText(x,b[1],bx+10,y+58,bw-14); } x.fillStyle='#111'; });
   y+=84;
   const nj=new Set(d.jobs.map(j=>j.job)).size;
-  const notes=[`${d.tot.full} full skid${d.tot.full===1?'':'s'}`, `${d.tot.mixed} mixed skid${d.tot.mixed===1?'':'s'}`, `${d.tot.todayN} today's order${d.tot.todayN===1?'':'s'}`, `${nj} job #${nj===1?'':'s'}`];
+  const notes=[`${d.tot.full} full skid${d.tot.full===1?'':'s'}`, `${d.tot.mixed} mixed skid${d.tot.mixed===1?'':'s'}`, `${d.tot.todayN} today's pick${d.tot.todayN===1?'':'s'}`, `${nj} job #${nj===1?'':'s'}`];
   if(SUMMARY_DETAIL && d.updated.length) notes.push(`${d.updated.length} updated`); if(SUMMARY_DETAIL && d.deleted.length) notes.push(`${d.deleted.length} deleted`);
   if(SUMMARY_DETAIL && d.notLocked.length) notes.push(`${d.notLocked.length} not locked yet (not counted)`);
   x.font=`bold 18px ${FONT}`; x.textAlign='left'; fitText(x, notes.join(' · '), PADX, y+8, cw); y+=30;
@@ -2519,8 +2525,8 @@ function drawSummaryPages(ds, day){
   const segW=seg=>seg.reduce((a,[t,b])=>{ x.font=(b?'bold ':'')+`13px ${FONT}`; return a+x.measureText(t).width; },0);
   const RED='#dc2626';
   const onSkid=c=>{ if(isFull(c.s) && c.lines.length) return [[[String(c.lines[0].job).trim(),true],['  '+(c.lines[0].product||''),false]]];
-    if(isTodayOrder(c.s) && c.lines.length===1) return [[["TODAY'S ORDER  ",true,RED],[String(c.lines[0].job).trim(),true],['  '+(c.lines[0].product||''),false]]];
-    const out=[isTodayOrder(c.s)?[[`TODAY'S ORDER · ${c.lines.length} job #s:`,true,RED]]:`MIXED SKID · ${c.lines.length} job #${c.lines.length===1?'':'s'}:`]; let cur=[];
+    if(isTodayOrder(c.s) && c.lines.length===1) return [[["TODAY'S PICK  ",true,RED],[String(c.lines[0].job).trim(),true],['  '+(c.lines[0].product||''),false]]];
+    const out=[isTodayOrder(c.s)?[[`TODAY'S PICK · ${c.lines.length} job #s:`,true,RED]]:`MIXED SKID · ${c.lines.length} job #${c.lines.length===1?'':'s'}:`]; let cur=[];
     c.lines.forEach((l,i)=>{ const it=[[String(l.job).trim(),true],[` (${Math.round(num(l.cases))})`+(i<c.lines.length-1?',':''),false]];
       const tryLine=cur.length?cur.concat([[' ',false]],it):it; if(cur.length && segW(tryLine)>onSkidW){ out.push(cur); cur=it; } else cur=tryLine; });
     if(cur.length) out.push(cur); return out; };
@@ -2541,9 +2547,9 @@ function drawSummaryPages(ds, day){
   if(SUMMARY_SKIDS_SENT) table('SKIDS SENT TO WAREHOUSE', sentCols,
     d.counted.filter(c=>!isTodayOrder(c.s)).map(c=>{ const r=[c.s.num, onSkid(c), workName(c.s.work||''), c.type==='FROZEN'?'Frozen':'Refrig.', c.cs, sentTime(c)];
       if(SUMMARY_BAY) r.push(c.s.picked?'Picked':(c.s.loc?locText(c.s.loc,true):'No bay yet')); r.push(c.s.checkedBy||''); return r; }));
-  /* Today's orders are boxes, not skids: their own red section, one row per job # */
+  /* Today's picks are boxes, not skids: their own red section, one row per job # */
   const todays=d.counted.filter(c=>isTodayOrder(c.s));
-  if(todays.length) table("TODAY'S ORDERS", SHOW_WORK?[['JOB #',.12,'',1],['PRODUCT',.32],['STORAGE',.12],['WORK',.12],['VERIFIED & SENT',.20],['CASES',.12,'r',1]]:[['JOB #',.12,'',1],['PRODUCT',.40],['STORAGE',.12],['VERIFIED & SENT',.24],['CASES',.12,'r',1]],
+  if(todays.length) table("TODAY'S PICKS", SHOW_WORK?[['JOB #',.12,'',1],['PRODUCT',.32],['STORAGE',.12],['WORK',.12],['VERIFIED & SENT',.20],['CASES',.12,'r',1]]:[['JOB #',.12,'',1],['PRODUCT',.40],['STORAGE',.12],['VERIFIED & SENT',.24],['CASES',.12,'r',1]],
     todays.flatMap(c=>c.lines.map(l=>{ const r=[String(l.job).trim(), l.product||'', c.type==='FROZEN'?'Frozen':'Refrig.']; if(SHOW_WORK) r.push(workName(c.s.work||'')); r.push(sentTime(c)+(c.s.checkedBy?' · '+c.s.checkedBy:''), Math.round(num(l.cases))); return r; })), '#dc2626');
   if(SUMMARY_DETAIL){
   table('CHECKED BY', [['NAME',.5,'',1],['SKIDS',.25,'r'],['CASES',.25,'r',1]], d.by.map(([n,v])=>[n, v.skids, v.cs]));
@@ -2570,9 +2576,9 @@ function drawSummaryPages(ds, day){
 function summaryModal(){ const d=shiftData(S.day), t=d.tot;
   const box=(v,l,c)=>`<div class="sbox ${c||''}"><b>${v}</b><span>${l}</span></div>`;
   return sheet(`<h2>End-of-shift summary</h2><div class="muted">${h(niceDate(S.date))} · cases sent from Packaging to Warehouse</div>
-    ${SHOW_WORK?`<div class="sumgrid">${box(t.all,'TOTAL CASES','dark')}${box(d.counted.length,'SKIDS SENT')}${box(t.pkg,'PACKAGING')}${box(t.rebox,'REBOX')}${box(t.rework,'REWORK')}${box(t.today,"TODAY'S ORDERS",'red')}${box(t.fz+' / '+t.rf,'FROZEN / REF')}${box(d.counted.length?t.full+' / '+t.mixed+' / '+t.todayN:'0','FULL / MIXED / TODAY')}</div>`:`<div class="sumgrid">${box(t.all,'TOTAL CASES','dark')}${box(d.counted.length,'SKIDS SENT')}${box(t.today,"TODAY'S ORDERS",'red')}${box(t.fz,'FROZEN')}${box(t.rf,'REFRIGERATED')}${box(d.counted.length?t.full+' / '+t.mixed+' / '+t.todayN:'0','FULL / MIXED / TODAY')}</div>`}
+    ${SHOW_WORK?`<div class="sumgrid">${box(t.all,'TOTAL CASES','dark')}${box(d.counted.length,'SKIDS SENT')}${box(t.pkg,'PACKAGING')}${box(t.rebox,'REBOX')}${box(t.rework,'REWORK')}${box(t.today,"TODAY'S PICKS",'red')}${box(t.fz+' / '+t.rf,'FROZEN / REF')}${box(d.counted.length?t.full+' / '+t.mixed+' / '+t.todayN:'0','FULL / MIXED / TODAY')}</div>`:`<div class="sumgrid">${box(t.all,'TOTAL CASES','dark')}${box(d.counted.length,'SKIDS SENT')}${box(t.today,"TODAY'S PICKS",'red')}${box(t.fz,'FROZEN')}${box(t.rf,'REFRIGERATED')}${box(d.counted.length?t.full+' / '+t.mixed+' / '+t.todayN:'0','FULL / MIXED / TODAY')}</div>`}
     ${d.notLocked.length?`<div class="warn"><b>${d.notLocked.length} skid${d.notLocked.length>1?'s':''} not verified &amp; sent yet</b> (Skid ${d.notLocked.map(s=>s.num).join(', ')}). ${d.notLocked.length>1?'They are':'It is'} not counted until verified &amp; sent.</div>`:''}
-    <div class="muted small">The PDF shows the totals, the cases for every job #, each mixed skid with its jobs, and today's orders.</div>
+    <div class="muted small">The PDF shows the totals, the cases for every job #, each mixed skid with its jobs, and today's picks.</div>
     <div class="row2"><button class="btn teams big" onclick="shareSummary()">Send to Teams</button><button class="btn big" onclick="printSummary()">Print</button></div>
     <button class="btn primary big" onclick="downloadSummary()">Save PDF</button>
     <div class="muted small">File: ${h(summaryFileName(S.date))}</div>
