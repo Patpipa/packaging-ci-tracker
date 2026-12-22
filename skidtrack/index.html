@@ -126,6 +126,14 @@ h2{margin:0 0 8px;font-size:18px}
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 @media (min-width:700px){.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .tile{background:#fff;border:2px solid #e5e7eb;border-radius:14px;padding:12px 8px;display:flex;flex-direction:column;align-items:center;gap:6px;min-height:190px;justify-content:center}
+.tile:not(.newtile){padding:0;justify-content:flex-start;overflow:hidden}
+.tband{align-self:stretch;text-align:center;font-size:16px;font-weight:900;letter-spacing:1.5px;padding:7px 4px}
+.tband.fz{background:#1e3a8a;color:#fff}.tband.rf{background:#fff;color:#111827;border-bottom:3px solid #111827}
+.tbody{display:flex;flex-direction:column;align-items:center;gap:5px;padding:8px 8px 12px;width:100%;box-sizing:border-box}
+.thead{display:flex;justify-content:space-between;align-items:center;width:100%;gap:4px}
+.thead .ktag{font-size:13px;padding:4px 9px;border-radius:6px;white-space:nowrap;letter-spacing:.5px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.thead .ktag.today{font-size:11px;padding:4px 6px;letter-spacing:.3px}
+.thead .tname{font-size:14px;font-weight:800;color:#4b5563;letter-spacing:0;white-space:nowrap;flex-shrink:0}
 .tile.active{border-color:#f59e0b}
 .tname{font-size:18px;font-weight:800;letter-spacing:1px}
 .tbadge{font-size:11px;font-weight:800;letter-spacing:1px;padding:3px 7px;border-radius:6px}
@@ -1447,7 +1455,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.32';
+const APP_VERSION = 'v3.33';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1679,9 +1687,8 @@ function statusChip(sk){
 /* job # on the tile: full skids and one-job orders show the job # and product; mixed show how many jobs */
 function tileJobs(sk){ const ls=sk.lines||[]; if(!ls.length) return '';
   if(ls.length===1) return `<span class="tjob"><b>${h(String(ls[0].job).trim())}</b><span class="tprod">${h(ls[0].product||'')}</span></span>`;
-  /* several jobs: a "N JOB NUMBERS" bar and the first 4 job #s as chips (2 per row); more → "+N more · tap to view all" */
-  const jobs=ls.map(l=>String(l.job).trim()), MAXC=4, more=jobs.length-MAXC;
-  return `<span class="tjobs"><span class="tjn">${jobs.length} JOB NUMBERS</span><span class="tchips">${jobs.slice(0,MAXC).map(j=>`<span class="tchip">${h(j)}</span>`).join('')}${more>0?`<span class="tmore">+${more} more · tap to view all</span>`:''}</span></span>`; }
+  /* several jobs: "11 JOBS" in the same big type as a full skid's job #, "tap to view all" under it */
+  return `<span class="tjob"><b>${ls.length} JOBS</b><span class="tprod">tap to view all</span></span>`; }
 function tileStatus(sk){
   if(sk.picked) return `<span class="tstat gray">Picked ${clock(sk.picked.at)}</span>`;
   if(hasPicks(sk)) return `<span class="tstat teal">${skidLeft(sk)} of ${totals(sk.lines||[]).cs} left</span>`;
@@ -1703,8 +1710,9 @@ function homeView(){
   const checking = skids.filter(s=>!s.sentAt).reduce((a,s)=>a+totals(s.lines||[]).cs,0); /* locked skids only — same number as the end-of-shift summary */
   const stat=(v,l,c)=>`<div class="stat"><span class="sv ${c||''}">${v}</span><span class="sl">${l}</span></div>`;
   const tiles = skids.map(sk=>`<button class="tile ${sk.status!=='sent'?'active':''}" onclick="openSkid('${sk.id}')" aria-label="Skid ${sk.num}, ${kindLabel(sk)} ${workLabel(sk)} ${sk.type}, ${totals(sk.lines||[]).cs} boxes">
-      <span class="tkind">${kindTags(sk)}</span><span class="tname">SKID ${sk.num}</span>${typeBadge(sk.type)}${tileJobs(sk)}
-      <span class="tnum">${totals(sk.lines||[]).cs}</span><span class="tunit">boxes</span>${tileStatus(sk)}${sk.sentAt&&isTodayOrder(sk)?'':sk.sentAt?(sk.loc?`<span class="tbay ${sk.picked?'picked':''}">${PIN} ${h(locText(sk.loc,true))}</span>`:`<span class="tbay none">${PIN} No bay yet</span>`):''}</button>`).join('');
+      <span class="tband ${sk.type==='FROZEN'?'fz':'rf'}">${sk.type}</span>
+      <span class="tbody"><span class="thead">${kindTags(sk)}<span class="tname">Skid ${sk.num}</span></span>${tileJobs(sk)}
+      <span class="tnum">${totals(sk.lines||[]).cs}</span><span class="tunit">boxes</span>${tileStatus(sk)}${sk.sentAt&&isTodayOrder(sk)?'':sk.sentAt?(sk.loc?`<span class="tbay ${sk.picked?'picked':''}">${PIN} ${h(locText(sk.loc,true))}</span>`:`<span class="tbay none">${PIN} No bay yet</span>`):''}</span></button>`).join('');
   return `<header class="top"><div><div class="brand">SkidTrack</div><div class="sub">Skids · Packaging + Warehouse</div></div>
       <button class="btn ghost" onclick="openModal('settings')">Settings</button></header>
     <main class="wrap">

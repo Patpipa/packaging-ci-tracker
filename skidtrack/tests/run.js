@@ -238,8 +238,8 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   ok(f3.kind==='full' && !f3.work && f3.file===`${today} Full Skid ${f3.num} REFRIGERATED.pdf`,'plain full skid: '+f3.file);
   await page.click('text=‹ Skids'); await page.waitForTimeout(150);
   ok(await page.isVisible('.tile:has-text("SKID '+f1.num+'") .tjob >> text=604411'),'full skid tile shows its job #');
-  ok(await page.evaluate(()=>{ const t=[...document.querySelectorAll('.tile')].find(x=>/SKID 1\b/.test(x.querySelector('.tname').textContent)); return t && t.querySelectorAll('.tchip').length===4 && /4 JOB NUMBERS/.test(t.innerText); }),'mixed skid tile shows job # chips');
-  const order=await page.evaluate(()=>[...document.querySelectorAll('.tile:not(.newtile) .tname')].map(e=>e.textContent));
+  ok(await page.evaluate(()=>{ const t=[...document.querySelectorAll('.tile')].find(x=>x.querySelector('.tname') && /Skid 1$/.test(x.querySelector('.tname').textContent.trim())); return t && /4 JOBS/.test(t.innerText) && /tap to view all/.test(t.innerText) && t.querySelector('.tband'); }),'mixed skid tile: storage band, 4 JOBS, tap to view all');
+  const order=await page.evaluate(()=>[...document.querySelectorAll('.tile:not(.newtile) .tname')].map(e=>e.textContent.toUpperCase()));
   const exp=await page.evaluate(()=>[...S.day.skids].filter(s=>s.sentAt).sort((a,b)=>a.sentAt-b.sentAt).map(s=>'SKID '+s.num));
   ok(JSON.stringify(order.slice(0,exp.length))===JSON.stringify(exp),'tiles in the order skids were sent: '+order.join(','));
   ok(await page.isVisible('.tile .ktag.full') && await page.isVisible('.tile .wtag.rebox') && await page.isVisible('.tile .wtag.rework') && await page.isVisible('.tile .ktag:not(.full)'),'tiles show FULL/MIXED and REBOX/REWORK tags');
