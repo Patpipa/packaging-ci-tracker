@@ -89,6 +89,10 @@ h2{margin:0 0 8px;font-size:18px}
 .checknote{background:#fff7ed;border:1px solid #fdba74;color:#7c2d12;border-radius:10px;padding:7px 10px;font-size:14px;text-align:center}
 .tjob{display:flex;flex-direction:column;align-items:center;max-width:100%;line-height:1.2}.tjob b{font-size:19px;font-weight:900;letter-spacing:.5px}
 .tprod{font-size:12px;color:#374151;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.resjob{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0}
+.qty{background:#fde047;color:#111827;border:2px solid #ca8a04;border-radius:10px;padding:4px 10px;white-space:nowrap;text-align:center;font-weight:800;font-size:16px;line-height:1.1}
+.qty b{font-size:26px;font-weight:900}.qty small{display:block;font-size:11px;font-weight:700}
+.qty.done{background:#e5e7eb;border-color:#9ca3af;color:#4b5563}
 .sbox.red{background:#dc2626;border-color:#dc2626;color:#fff}
 .mmbox .btn.mmfz{background:#111827;color:#fff;border-color:#111827;font-weight:900}.mmbox .btn.mmrf{background:#fff;border:3px solid #111827;color:#111827;font-weight:900}
 .line{display:flex;align-items:center;gap:10px;border-top:1px solid #e5e7eb;padding:10px 0}
@@ -1438,7 +1442,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.29';
+const APP_VERSION = 'v3.30';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1919,7 +1923,9 @@ function renderResults(){
   const card=x=>{ const e=x.e, r=rank[x.id]; return `<button class="rescard ${r===1?'fifo1':r?'fifo2':''}" onclick="openFromIndex('${e.date}','${x.id}')">
       ${r===1?`<div class="fifotag first">① PICK FIRST · OLDEST <span>· ${daysOld(e.date)}</span></div>`:r?`<div class="fifotag">${['','①','②','③','④','⑤'][r]||r+'.'} Next · after the older one is used up <span>· ${daysOld(e.date)}</span></div>`:''}
       <div class="row between"><span><span class="resskid">SKID ${e.num}</span> <span class="resdate">${h(niceDate(e.date))}</span></span>${typeBadge(e.type)}</div>
-      ${x.jobs.map(j=>`<div class="small">Job <b>${h(j.job)}</b> ${h(j.product||'')} · ${j.left!=null&&j.left<num(j.cases)?(j.left?`<b>${j.left} left</b> of ${h(j.cases)} cs`:`<s>${h(j.cases)} cs</s> all picked`):`<b>${h(j.cases)} cs</b>`}</div>`).join('')}
+      ${x.jobs.map(j=>{ const part=j.left!=null&&j.left<num(j.cases);
+        const q = part ? (j.left?`<span class="qty"><b>${j.left}</b> cs left<small>of ${h(j.cases)} cs</small></span>`:`<span class="qty done"><s>${h(j.cases)} cs</s><small>all picked</small></span>`) : `<span class="qty"><b>${h(j.cases)}</b> cs</span>`;
+        return `<div class="resjob"><span class="small">Job <b>${h(j.job)}</b> ${h(j.product||'')}</span>${q}</div>`; }).join('')}
       <div class="resloc ${e.loc?'':'none'}">${e.loc?pin(22)+' '+h(locText(e.loc)):e.kind==='today'?(e.sentAt?"<b>Today's order</b> · went straight to the driver":"<b>Today's order</b> · not sent yet"):`${PIN} No bay yet · <b>goes to the ${goesTo(e.type)}</b>`}</div>
       ${e.picked?'<div class="muted small">Picked '+MONs[new Date(e.picked.at).getMonth()]+' '+new Date(e.picked.at).getDate()+'</div>':''}</button>`; };
   const gone=x=>x.e.picked || x.jobs.every(j=>j.left===0) || (x.e.kind==='today' && x.e.sentAt);
