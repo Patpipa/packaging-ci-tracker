@@ -367,6 +367,17 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.click('button:has-text("Add job / product")'); await page.type('#fJob','48213'); await page.waitForTimeout(100);
   ok(await page.inputValue('#fProd')==='Earls Sirloin 6oz','typing the saved code fills the description');
   await page.click('.sheet >> button:text-is("Cancel")'); await page.evaluate(()=>{ S.modal=null; goHome(); }); await page.waitForTimeout(150);
+  // no Wi-Fi: a failed save keeps the job window open with what was typed
+  await page.evaluate(()=>{ S.modal=null; goHome(); }); await page.waitForTimeout(150);
+  await page.click('.newtile'); await page.click('.sheet .seg >> button:has-text("MIXED")'); await page.click('.typebtn.refr'); await page.waitForTimeout(250);
+  await page.click('button:has-text("Add job / product")'); await page.fill('#fJob','603630'); await page.waitForTimeout(80); await page.fill('#fCs','7');
+  await page.evaluate(()=>{ window.__realTx=db.runTransaction; db.runTransaction=async()=>{ throw new Error('offline'); }; });
+  await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(250);
+  ok(await page.evaluate(()=>S.modal && S.modal.type==='line' && S.modal.draft.cases==='7' && curSkid().lines.length===0) && await page.inputValue('#fCs')==='7','failed save keeps the window and the typed cases');
+  await page.evaluate(()=>{ db.runTransaction=window.__realTx; }); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(300);
+  ok(await page.evaluate(()=>!S.modal && curSkid().lines.length===1),'saves once Wi-Fi is back');
+  for(let i=errs.length-1;i>=0;i--) if(/offline/.test(errs[i])) errs.splice(i,1); /* the simulated Wi-Fi drop is expected */
+  await page.evaluate(()=>{ S.modal=null; goHome(); }); await page.waitForTimeout(150);
   // random days: every total must add up
   const rnd=await page.evaluate(()=>{ let bad=[]; for(let r=0;r<300;r++){ const day={skids:[],deleted:[]}; const n=1+Math.floor(Math.random()*12);
       for(let i=1;i<=n;i++){ const kind=['full','mixed','today'][Math.floor(Math.random()*3)], work=['','rebox','rework'][Math.floor(Math.random()*3)], type=Math.random()<.5?'FROZEN':'REFRIGERATED';

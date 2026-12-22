@@ -98,6 +98,9 @@ h2{margin:0 0 8px;font-size:18px}
 .tchips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;width:100%}
 .tchip{background:#eef2ff;border:1.5px solid #a5b4fc;border-radius:7px;padding:3px 0;font-size:13px;font-weight:800;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tmore{grid-column:1 / -1;font-size:11.5px;font-weight:800;color:#1e3a8a;text-align:center}
+.handler.slim{padding:6px 10px;border-width:1.5px;gap:8px;justify-content:flex-start}.handler.slim .hname{font-size:17px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.handler.slim .btn{min-height:38px}
+.searchbox.big{min-height:84px;border-width:3px;font-size:20px;color:#111827;box-shadow:0 2px 8px rgba(15,118,110,.15)}
+.searchbox.big svg{width:30px;height:30px}.searchbox.big b{display:block;font-size:22px}.searchbox.big small{display:block;font-size:14px;color:#4b5563;font-weight:500}
 .sbox.red{background:#dc2626;border-color:#dc2626;color:#fff}
 .mmbox .btn.mmfz{background:#111827;color:#fff;border-color:#111827;font-weight:900}.mmbox .btn.mmrf{background:#fff;border:3px solid #111827;color:#111827;font-weight:900}
 .line{display:flex;align-items:center;gap:10px;border-top:1px solid #e5e7eb;padding:10px 0}
@@ -1455,7 +1458,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.33';
+const APP_VERSION = 'v3.35';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1505,7 +1508,7 @@ function curSkid(){ return S.day.skids.find(s=>s.id===S.skidId)||null; }
 /* Every change goes through one transaction, so two devices can't overwrite each other. */
 async function mutate(fn){
   const ref = dayRef(S.date);
-  let out, saved=null; const ds=S.date;
+  let out, saved=null; const ds=S.date; S.saveFailed=false;
   try{
     await db.runTransaction(async t=>{
       const day = parseDay(await t.get(ref));
@@ -1517,7 +1520,7 @@ async function mutate(fn){
     if(saved && ds===S.date){ S.day = saved; S.loaded = true; }
     if(saved) updateIndex(ds, saved);
     return out;
-  }catch(e){ console.error('save failed', e); toast('Not saved — check Wi-Fi and try again'); return false; }
+  }catch(e){ console.error('save failed', e); S.saveFailed=true; toast('Not saved — check Wi-Fi and try again'); return false; }
 }
 function hist(sk, action, detail, by){ sk.history = sk.history||[]; sk.history.unshift({at:Date.now(), by:by||getName()||'—', action, detail:detail||''}); }
 
@@ -1716,7 +1719,8 @@ function homeView(){
   return `<header class="top"><div><div class="brand">SkidTrack</div><div class="sub">Skids · Packaging + Warehouse</div></div>
       <button class="btn ghost" onclick="openModal('settings')">Settings</button></header>
     <main class="wrap">
-      <button class="searchbox" onclick="openSearch()">${SEARCH_ICON}<span>Find a job # — which skid and bay?</span></button>
+      <div class="handler slim"><span class="lbl" style="margin:0">MATERIAL HANDLER</span><b class="hname">${S.day.handler?h(S.day.handler):'<span class="muted">Not set</span>'}</b>
+        <button class="btn small-btn" onclick="openModal('handler',{who:S.day.handler||''})">${S.day.handler?'Change':'Set'}</button></div>
       <div class="card datebar">
         <div class="row between">
           <button class="btn sq" onclick="changeDate(-1)" aria-label="Previous day">‹</button>
@@ -1725,8 +1729,7 @@ function homeView(){
         </div>
         ${isToday?'':`<button class="btn small-btn" style="margin-top:8px;width:100%" onclick="setDate(todayStr())">Back to today</button>`}
       </div>
-      <div class="handler"><div><div class="lbl" style="margin:0">TODAY'S MATERIAL HANDLER</div><div class="hname">${S.day.handler?h(S.day.handler):'<span class="muted">Not set</span>'}</div><div class="muted small">${S.day.handler?'Filled in when locking · "Not you?" still works':'Set who checks and locks skids today'}</div></div>
-        <button class="btn small-btn" onclick="openModal('handler',{who:S.day.handler||''})">${S.day.handler?'Change':'Set'}</button></div>
+      <button class="searchbox big" onclick="openSearch()">${SEARCH_ICON}<span><b>Find a job #</b><small>which skid it's on and where</small></span></button>
       <div class="stats">${stat(skids.length,'SKIDS')}${stat(sent,'SENT','g')}${stat(inBay,'IN BAY','t')}${stat(picked,'PICKED')}${stat(boxes,'BOXES SENT')}</div>
       ${checking?`<div class="checknote">+ <b>${checking}</b> box${checking===1?'':'es'} still being checked (not counted until verified &amp; sent)</div>`:''}
       <div class="row between"><h2 style="margin:0;letter-spacing:1px;font-size:15px">${isToday?"TODAY'S SKIDS":'SKIDS'}</h2><span class="muted small">${skids.length} so far</span></div>
@@ -2050,7 +2053,7 @@ function allLib(){ if(!S.all) mergeLib(); return S.all; }
 /* once per session: put back into the CI library any SkidTrack code that went missing (add-only, never changes existing products) */
 async function healLibrary(){ if(!S.libLoaded || !S.mineLoaded || !S.user || S.healing) return; S.tried=S.tried||{};
   const missing=allLib().filter(it=>it._skid && !S.tried[it.id]).slice(0,50); if(!missing.length) return;
-  S.healing=true; try{ for(const it of missing){ S.tried[it.id]=1; await addToLibrary(it.id, it.name); } } finally { S.healing=false; } }
+  S.healing=true; try{ for(const it of missing){ S.tried[it.id]=1; await addToLibrary(it.id, it.name, true); } } finally { S.healing=false; } }
 async function rememberProduct(id, name){ return rememberMany([[id,name]]); }
 /* add job # → product pairs to SkidTrack's own list (never changes a code it already has) */
 async function rememberMany(pairs){ pairs=pairs.map(([i,n])=>[String(i||'').trim(), String(n||'').trim()]).filter(([i,n])=>i&&n&&!(S.mine||{})[i]);
@@ -2117,7 +2120,7 @@ function pickProd(i){ const it=allLib()[i]; if(!it) return; const d=S.modal.draf
   d.product=libName(it); d.autoFilled=true; if(it.id) d.job=String(it.id).trim(); S.modal.picked=true;
   $('fProd').value=d.product; $('fJob').value=d.job; $('sugg').innerHTML=''; $('jobSugg').innerHTML=''; refreshLineHints(); $('fCs').focus(); }
 /* Adds a new code to the CI Tracker product library. Only ever ADDS: existing products are never changed or removed. */
-async function addToLibrary(id, name){
+async function addToLibrary(id, name, quiet){
   id=String(id||'').trim(); name=String(name||'').trim(); if(!id||!name) return false;
   const ref=db.collection('tracker').doc('productLibrary'); let added=false;
   try{
@@ -2129,7 +2132,7 @@ async function addToLibrary(id, name){
       lib.push({id, name, category:'', targetPLH:null}); added=true;
       t.set(ref, {data: JSON.stringify(lib), updatedAt: Date.now()});
     });
-  }catch(e){ console.error('add to library failed', e); toast('Saved the skid, but could not add the product to the library'); return false; }
+  }catch(e){ console.error('add to library failed', e); if(!quiet) toast('Saved the skid, but could not add the product to the library'); return false; }
   return added;
 }
 function checkModal(){
@@ -2202,6 +2205,7 @@ function openLine(lineId){
   openModal('line', {lineId, draft: l ? {...l, autoFilled:false} : {id:uid(), job:'', product:'', cases:'', lbs:'', autoFilled:false}, picked: !!l});
 }
 async function saveLine(){
+  const keep=S.modal; /* if the save fails (no Wi-Fi), the window comes back with everything still typed in */
   const d=S.modal.draft, err=$('lineErr');
   d.job=String(d.job||'').trim(); d.product=String(d.product||'').trim();
   const editL = S.modal.lineId ? (curSkid().lines||[]).find(x=>x.id===S.modal.lineId) : null, pk = editL ? Math.round(num(editL.pickedCs||0)) : 0;
@@ -2226,6 +2230,7 @@ async function saveLine(){
   if(prevLine && prevLine.pickedCs) line.pickedCs=prevLine.pickedCs;
   const ok = await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status==='sent') return false; s.lines=s.lines||[];
     const i=s.lines.findIndex(x=>x.id===line.id); if(i>=0) s.lines[i]=line; else s.lines.push(line); });
+  if(ok===false && S.saveFailed){ S.modal=keep; render(); return; }
   render();
   if(ok!==false){ if(isNew) rememberProduct(d.job, d.product);
     if(isNew && await addToLibrary(d.job, d.product)) toast(`Added ${d.job} to the product library`); }
@@ -2254,7 +2259,7 @@ function diffLines(prev, cur, prevType, curType){
 }
 async function lockSkid(){
   const sk=curSkid(), by=(S.modal.by||'').trim(); if(!by) return;
-  rememberChecker(by); S.modal=null; let learnNow=[];
+  const keep=S.modal; rememberChecker(by); S.modal=null; let learnNow=[];
   const res = await mutate(day=>{
     const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status==='sent') return false;
     const now=Date.now(), t=totals(s.lines||[]);
@@ -2275,6 +2280,7 @@ async function lockSkid(){
     s.learned=s.learned||[]; learnNow=[...new Set((s.lines||[]).map(l=>String(l.job||'').trim()).filter(j=>j && !s.learned.includes(j)))]; s.learned.push(...learnNow);
     return 'locked';
   });
+  if(res===false && S.saveFailed){ S.modal=keep; render(); return; }
   render();
   if(res==='locked'){ const c=S.day.skids.find(x=>x.id===sk.id); if(c && learnNow.length) learnStorage({type:c.type, lines:(c.lines||[]).filter(l=>learnNow.includes(String(l.job||'').trim()))}); }
   if(res==='same') toast('No changes — kept the same version');
