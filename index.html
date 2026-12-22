@@ -241,7 +241,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.142 - 2026-12-21 (Lead / Yield rows: green "● On line · V3" status pill, with separate Take off line / Put on line buttons — no more "Off line" label while on line)';
+const APP_VERSION = 'v205.144 - 2026-12-21 (Added missed break: a waiting / changeover overlapping it is cut at the break so minutes aren\'t counted twice; break records filled in on app open)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -1857,7 +1857,8 @@ function computeSideLabour(start, end){
     const log = dayLogFor(d), iv = sideIntervals(d);
     const om = offlineMinutes(d);
     const day = {date:d, crew: crewNowFor(d), crewShort: crewLabel(d,true), crewLong: crewLabel(d,false), rolesOff: OFFLINE_ROLES.filter(r=>!roleIn(d,r)), marelStart: log.marelStart, marelEnd: log.marelEnd, packMin:0, trimMin:0, byMachine:{}, shortMin:0, offMin: OFFLINE_ROLES.reduce((a,r)=>a+om[r].min,0), off: om};
-    iv.forEach(s=>{
+    const brks = crewBreaksOf(d).filter(b=>b.end).map(b=>[toMin(b.start), toMin(b.end)]), wt = new Set(((log||{}).workThrough||[]).map(x=>x.name));
+    iv.forEach(s0=>{ const ov = (s0.names||[]).some(n=>wt.has(n)) ? 0 : brks.reduce((t,[x,y])=>t+Math.max(0, Math.min(s0.b,y)-Math.max(s0.a,x)), 0); const s = ov ? {...s0, act: Math.max(0, s0.act - ov)} : s0; // v205.143: a side job left running over the crew break isn't labour
       const pm = perMachine[s.machine] || (perMachine[s.machine]={packMin:0,trimMin:0,runMin:0});
       pm.packMin += s.act*(s.pack||0); pm.trimMin += s.act*(s.trim||0); pm.runMin += s.min; pm.waitMin = (pm.waitMin||0) + s.waitMin;
       day.packMin += s.act*(s.pack||0); day.trimMin += s.act*(s.trim||0);
@@ -3370,6 +3371,8 @@ function afterFinishHTML(m){
 }
 async function afterFinishGo(w){
   const a = liveAfterFinish; if(!a) return; if(!a.sel.length){ toast('Tap who'); return; }
+  const busy = a.sel.filter(n=>{ const x = whereNowMap()[n]; return x && x!==w && (MACHINES.includes(x) || SIDE_MACHINES.some(sm=>sm.name===x)); }); // v205.143: already started on another run since this panel opened
+  if(busy.length){ a.sel = a.sel.filter(n=>!busy.includes(n)); a.names = a.names.filter(n=>!busy.includes(n)); toast(`${busy.join(', ')} already on ${busy.map(n=>shortM(whereNowMap()[n])).join(', ')} — left there`); if(!a.sel.length){ if(!a.names.length) afterNext(); render(); return; } }
   const ok = await sendNamesTo(a.sel.slice(), w, {at: a.at, otherText: a.otherText});
   if(!ok) return;
   const left = a.names.filter(n=>!a.sel.includes(n));
@@ -4398,6 +4401,7 @@ function ccAccountedHTML(){ // v205.132: one box — left: who's not on a statio
   uniq(short).forEach(m=>watch.push({t:`${shortM(m)} short ${short.filter(x=>x===m).length}`, c:'var(--wait)', on:`goToLiveMachine('${m}')`}));
   MACHINES.forEach(m=>{ const l = Store.liveRuns[m]; if(!l || isStaleLive(l) || l.status==='RUNNING') return; const o = (l.downtimeSegments||[]).slice(-1)[0]; if(!o || o.end || !['WAITING','NO_WORK'].includes(o.status)) return;
     const n = liveNames(l).length; if(!n) return; watch.push({t:`${shortM(m)} ${o.status==='NO_WORK'?'no work':'waiting'} ${fmtShort(Math.max(0, now - toMin(o.start)))} · ${n} crew`, c:'var(--wait)', on:`goToLiveMachine('${m}')`}); });
+  openSideRuns(T).forEach(r=>{ if(!(r.names||[]).length && !sideOpenWait(r)) watch.push({t:`${r.machine} running with no crew`, c:'var(--wait)', on:`goToLiveMachine('${r.machine}')`}); }); // v205.143
   const late = crewRoster().filter(n=>isLateNow(n)); if(late.length) watch.push({t:`${late.length} not in yet: ${late.join(', ')}`, c:'var(--change)', on:`crewSec='setup';render()`});
   const stopHTML = grpStop ? (()=>{ const st = (cpN||brN).start, mins = Math.max(0, now - toMin(st)), c = cpN ? 'var(--planned)' : 'var(--brk)', lab = cpN ? `⏸ ${cpN.reason}` : '☕ Break';
       return `<div style="border:2px solid ${c};border-radius:12px;padding:10px 12px;margin-bottom:10px;"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;"><span style="font-weight:800;font-size:17px;color:${c};">${escapeHtml(lab)}</span><span style="font-weight:800;color:${c};white-space:nowrap;">${fmtShort(mins)}</span></div>
@@ -5568,10 +5572,23 @@ function renderBreakEditView(){
    that was running then (finished runs and runs still going), and pauses side machines / Lead-Yield on line, like Start Break would have. */
 /* v205.140: a missed break added on a finished run shows in History as its own Break record (same as Finish does for a tapped break). Safe to run again. */
 function addedBreakRecords(date){ const d = dayLogFor(date); let n = 0;
+  ((d && d.crewBreaks)||[]).filter(b=>b.added && b.end).forEach(b=>{ n += breakTrimsStops(date, b.start, b.end); });
   ((d && d.crewBreaks)||[]).filter(b=>b.added && b.end).forEach(b=>{
     Store.records.filter(r=>r.date===date && !r.side && r.status==='RUNNING' && r.plh && (r.plh.downtimeSegments||[]).some(x=>x.status==='BREAK' && x.start===b.start && x.end===b.end)).forEach(r=>{
       if(Store.records.some(x=>x.date===date && x.machine===r.machine && x.status==='BREAK' && x.startTime===b.start && x.endTime===b.end)) return;
       Store.records.push({id:uid(), date, machine:r.machine, product:r.product||'', startTime:b.start, endTime:b.end, durationMin:duration(b.start, b.end), status:'BREAK', reasonCategory:'', reason:'Break', classification:'', notes:'', createdAt:Date.now()}); n++; }); });
+  return n; }
+/* v205.144: a stop that overlaps an added break is cut at the break (like pressing Start Break during a wait) — so those minutes aren't counted twice */
+function breakTrimsStops(date, S, E){ const s0 = toMin(S), e0 = toMin(E); let n = 0;
+  const cut = (list, sK, eK)=>{ const out = []; let ch = false; (list||[]).forEach(x=>{ const a = toMin(x[sK]), b = toMin(x[eK]);
+      if(x.status==='BREAK' || x.status==='RUNNING' || !x[sK] || !x[eK] || !(a < e0 && s0 < b)){ out.push(x); return; } ch = true;
+      if(a < s0) out.push({...x, [eK]: S}); if(e0 < b) out.push({...x, [sK]: E, ...(x.id ? {id: uid()} : {})}); }); return {out, ch}; };
+  Store.records.forEach((r,i)=>{ if(r.date!==date || r.side || r.status!=='RUNNING' || !r.plh) return; const c = cut(r.plh.downtimeSegments, 'start', 'end'); if(!c.ch) return;
+    const nr = runRecalc({...r, plh: {...r.plh, downtimeSegments: c.out}}); logChange(date, 'edit', r, nr); Store.records[i] = nr; n++; });
+  const keep = [], add = []; Store.records.forEach(r=>{ if(r.date!==date || r.side || r.status==='RUNNING' || r.status==='BREAK' || !r.startTime || !r.endTime){ keep.push(r); return; }
+    const a = toMin(r.startTime), b = toMin(r.endTime); if(!(a < e0 && s0 < b)){ keep.push(r); return; } n++; logChange(date, 'edit', r, null);
+    if(a < s0) keep.push({...r, endTime:S, durationMin: s0-a}); if(e0 < b) add.push({...r, id: uid(), startTime:E, durationMin: b-e0}); });
+  if(n){ Store.records = keep.concat(add); MACHINES.forEach(m=>applyPaidBreakRule(Store.records.filter(r=>r.date===date && r.machine===m))); }
   return n; }
 async function fixAddedBreakRecords(){ const T = todayStr(), dates = Object.keys(Store.dayLog||{}).filter(dt=>dt>=new Date(Date.parse(T+'T12:00:00')-7*864e5).toISOString().slice(0,10) && ((Store.dayLog[dt].crewBreaks)||[]).some(b=>b.added)); let n = 0;
   dates.forEach(dt=>{ n += addedBreakRecords(dt); }); if(n) await Store.saveRecords(); return n; }
@@ -5597,7 +5614,9 @@ async function addMissedBreak(){ const e = brkEdit || {}, date = e.date || today
       if(!rangesOverlap(a, b, s0, e0)){ segs.push(sg); return; } hit = true;
       if(a < s0) segs.push({...sg, end: S}); if(e0 < b || !sg.end) segs.push({...sg, start: E}); });
     if(!hit) return;
-    l.segments = segs.filter(sg=>!sg.end || duration(sg.start, sg.end) > 0); (l.downtimeSegments = l.downtimeSegments || []).push({start:S, end:E, status:'BREAK', reason:'Break', breakAll:id});
+    l.segments = segs.filter(sg=>!sg.end || duration(sg.start, sg.end) > 0);
+    { const o2 = []; (l.downtimeSegments||[]).forEach(x=>{ const a = toMin(x.start), b = x.end ? toMin(x.end) : toMin(nowHHMM()); if(x.status==='BREAK' || !(a < e0 && s0 < b)){ o2.push(x); return; } if(a < s0) o2.push({...x, end:S}); if(e0 < b || !x.end) o2.push({...x, start:E}); }); l.downtimeSegments = o2; } // v205.144
+    (l.downtimeSegments = l.downtimeSegments || []).push({start:S, end:E, status:'BREAK', reason:'Break', breakAll:id});
     l.downtimeSegments.sort((x,y)=>toMin(x.start)-toMin(y.start)); liveCh = true; changed.push(m); });
   // side machines and Lead / Yield on line: paused over the break
   const split = (arr, mk)=>{ const add = []; (arr||[]).forEach(x=>{ if(!x.start || toMin(x.start) >= s0 || (x.end && toMin(x.end) <= e0)) return;
@@ -7169,6 +7188,7 @@ function renderTimelineRows(r){
   return `<div style="background:var(--panel2);border-radius:8px;padding:10px 12px;margin-top:8px;">${segRows}${dtRows}</div>`;
 }
 let _fixedBrk = false;
+setTimeout(function _fb(){ if(!Store || !Store.records || !Store.records.length){ setTimeout(_fb, 3000); return; } if(_fixedBrk) return; _fixedBrk = true; fixAddedBreakRecords().then(n=>{ if(n) render(); }).catch(()=>{}); }, 4000); // v205.144
 function renderHistory(){ if(!_fixedBrk){ _fixedBrk = true; fixAddedBreakRecords().then(n=>{ if(n){ toast(`☕ ${n} added break record${n===1?'':'s'} now in History`); render(); } }).catch(()=>{}); }
   let recs = Store.records.slice().sort((a,b)=>b.createdAt-a.createdAt);
   if(histFilters.date) recs = recs.filter(r=>r.date===histFilters.date);
@@ -7503,9 +7523,11 @@ function reportCheck(T){
   /* v205.64 (audit, Nov 18 export): rules from the data audit */
   { const lineRecs = recs.filter(r=>!r.side && r.startTime && r.endTime); const seen = new Set(); // a machine in two states at the same time = counted twice
     MACHINES.forEach(m=>{ const rs = lineRecs.filter(r=>r.machine===m); for(let i=0;i<rs.length;i++) for(let j=i+1;j<rs.length;j++){ if(rs[i].status==='RUNNING' && rs[j].status==='RUNNING') continue; // run vs run checked above
-      if(busySpans(rs[i]).some(([a,b])=>busySpans(rs[j]).some(([c,d])=>rangesOverlap(a,b,c,d)))){ const k = [rs[i].id, rs[j].id].sort().join('|'); if(seen.has(k)) continue; seen.add(k);
+      if(busySpans(rs[i]).filter(([a,b])=>b>a).some(([a,b])=>busySpans(rs[j]).filter(([c,d])=>d>c).some(([c,d])=>rangesOverlap(a,b,c,d)))){ const k = [rs[i].id, rs[j].id].sort().join('|'); // v205.143: 0-minute markers left out if(seen.has(k)) continue; seen.add(k);
         add('red', `${shortM(m)}: ${(statusInfo(rs[i].status)||{label:rs[i].status}).label} ${fmtTime12(rs[i].startTime)}–${fmtTime12(rs[i].endTime)} overlaps ${(statusInfo(rs[j].status)||{label:rs[j].status}).label} ${fmtTime12(rs[j].startTime)}–${fmtTime12(rs[j].endTime)} — time counted twice`, 'overlap', 'fix one in History');
         { const run = [rs[i],rs[j]].find(r=>r.status==='RUNNING' && r.plh && Array.isArray(r.plh.segments)), st = [rs[i],rs[j]].find(r=>r.status!=='RUNNING'); if(run && st && runsCutBy(st, st.id).some(x=>x.id===run.id)) items[items.length-1].fix = st.id; } } } }); }
+  try{ const sidePieces = {}; sideIntervals(T).forEach(x=>{ if(!(x.names||[]).length && x.act>=3) (sidePieces[x.machine] = sidePieces[x.machine] || []).push(`${fmtTime12(hhmm(x.a))}–${fmtTime12(hhmm(x.b))}`); });
+    Object.entries(sidePieces).forEach(([m, l])=>add('red', `${m} ran with no crew on it (${l.join(', ')}) — no labour counted, its PLH comes out too high`, 'no crew', 'add who was on it (Add a missed move / side crew)')); }catch(e){} // v205.143
   recs.filter(r=>r.status==='WAITING' && plannedLike(r.reason)).forEach(r=>add('red', `${r.machine} ${fmtTime12(r.startTime)}: "${r.reason}" is a planned stop saved as Waiting — counts as packaging delay`, 'Waiting', 'edit to Planned Stop in History'));
   runs.forEach(r=>{ const p = r.plh, lab = `${r.machine} ${fmtTime12(r.startTime)}`;
     if(p.grossPLH!=null && (p.grossPLH<20 || p.grossPLH>2000)) add('yellow', `${lab}: unusual PLH ${Math.round(p.grossPLH)} (${Math.round(p.weightLbs)} lbs over ${fmtDur(Math.round(p.grossLaborHours*60))} labour) — confirm the weight and times`, Math.round(p.grossPLH), '20–2,000');
@@ -8938,6 +8960,9 @@ async function saveMissMove(){ const s = missMove; if(!s) return; const T = toda
       ((d&&d.offline)||[]).forEach(o=>{ if(o.role===ps.name && !o.end){ o.end = toMin(ps.at||nowHHMM()) >= toMin(o.start) ? (ps.at||nowHHMM()) : o.start; ch = true; } });
       if(ch) await Store.saveDayLog(); }
     return r; }; }
+/* v205.143: a machine that starts again closes its leftover "what is the crew doing now?" panel */
+{ const _cs3 = confirmStartRun; confirmStartRun = async function(){ const m = liveSetup && liveSetup.machine; const r = await _cs3(); if(m && !liveSetup && Store.liveRuns[m]){ const on = liveNames(Store.liveRuns[m]); const trim = a=>{ if(!a) return a; a.names = a.names.filter(n=>!on.includes(n)); a.sel = (a.sel||[]).filter(n=>!on.includes(n)); return a.names.length ? a : null; };
+      if(liveAfterFinish){ liveAfterFinish = trim(liveAfterFinish); if(!liveAfterFinish && typeof afterNext==='function') afterNext(); } Object.keys(afterStash||{}).forEach(k=>{ if(!trim(afterStash[k])) delete afterStash[k]; }); render(); } return r; }; }
 /* v205.97: AUTOMATIC BOX SWAPS — "ran out of Plain #3 from 1:30 → using Buckhead #3" until Back in stock (or end of day).
    Every product whose usual box is the one that ran out is counted in the other box for that window — no number to type.
    A run that was going when the box ran out is split: boxes packed so far (typed when you tap Ran out) or the number typed at Finish = exact;

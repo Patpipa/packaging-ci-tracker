@@ -8,7 +8,7 @@ const { chromium } = require('playwright'); const fs=require('fs'); const path=r
     H.at('08:00'); await H.start('Variovac 1',['Mandy','Harpreet']); await H.start('Variovac 2',['Stanley','Winston']);
     openSideSetup('Fajita'); sideSetup.names=['Sandeep']; syncPickCounts('side', sideSetup); sideSetup.product='x'; await confirmSide();
     placeSetup={name:'Mohamad', w:'Runner / Floater', at:'08:00'}; await savePlace(); placeSetup=null;
-    H.at('11:00'); await H.fin('Variovac 2', 800, 30);
+    H.at('09:55'); await H.down('Variovac 2','WAITING','Waiting for product'); H.at('10:28'); await H.resume('Variovac 2'); H.at('11:00'); await H.fin('Variovac 2', 800, 30);
     H.at('13:23'); openBreakEdit(); render(); ok('ui', /Add a missed break/i.test(document.body.innerText));
     brkEdit.ns='10:00'; brkEdit.ne='10:30'; await addMissedBreak(); await H.sync();
     ok('crewBrk', crewBreaksOf(T).some(b=>b.start==='10:00' && b.end==='10:30'));
@@ -24,6 +24,8 @@ const { chromium } = require('playwright'); const fs=require('fs'); const path=r
     ok('mohBrk', o.moh.some(x=>x[0]===600 && x[1]===630 && /break/i.test(x[2])), o.moh);
     ok('sanBrk', o.san.some(x=>x[0]===600 && x[1]===630 && /break/i.test(x[2])), o.san);
     Router.go('crew'); crewSec='history'; render(); o.ch = document.getElementById('main').innerText; ok('crewHist', /10:00[^\n]*\n?[^\n]*Break until 10:30/i.test(o.ch) && /☕ Breaks[\s\S]*10:00/.test(o.ch), o.ch.slice(0,600));
+    o.v2stops = Store.records.filter(r=>r.date===T && r.machine==='Variovac 2' && r.status!=='RUNNING').map(r=>[r.status,r.startTime,r.endTime]);
+    ok('waitTrimmed', o.v2stops.some(x=>x[0]==='WAITING' && x[1]==='09:55' && x[2]==='10:00') && !o.v2stops.some(x=>x[0]==='WAITING' && x[2]==='10:28'), o.v2stops);
     o.brkRec = Store.records.filter(r=>r.date===T && r.status==='BREAK').map(r=>[r.machine,r.startTime,r.endTime]);
     ok('brkRecord', o.brkRec.some(x=>x[0]==='Variovac 2' && x[1]==='10:00' && x[2]==='10:30') && o.brkRec.length===1, o.brkRec);
     // an earlier added break without its record (v205.139) gets filled in when History opens
