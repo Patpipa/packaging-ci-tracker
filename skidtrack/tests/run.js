@@ -358,6 +358,19 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   ok(/whole number/.test(await page.innerText('#lineErr')) && await page.evaluate(()=>curSkid().lines.length===0),'0.4 cases refused');
   await page.fill('#fCs','2.6'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(250);
   ok(await page.evaluate(()=>curSkid().lines[0].cases==='3'),'2.6 cases saved as 3');
+  // typo guard + removing a wrong code after fixing it
+  { const msgs=[]; const h=d=>msgs.push(d.message()); page.on('dialog',h);
+    await page.click('button:has-text("Add job / product")'); await page.fill('#fJob','6655601'); await page.fill('#fProd','BEEF TENDERLOIN TEST'); await page.fill('#fCs','5'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(500);
+    ok(msgs.some(m=>/7 digits/.test(m)),'7-digit new job # asks to double-check');
+    ok(await page.evaluate(()=>!!S.mine['6655601'] && JSON.parse(window.__fbstore.productLibrary.data).some(x=>x.id==='6655601')),'typo code saved when OK pressed');
+    const lid=await page.evaluate(()=>curSkid().lines.find(l=>l.job==='6655601').id);
+    await page.evaluate(id=>openLine(id), lid); await page.waitForTimeout(150);
+    await page.fill('#fJob','665560'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(700);
+    ok(msgs.some(m=>/Remove the old job # 6655601/.test(m)),'fixing it offers to remove the wrong code');
+    ok(await page.evaluate(()=>curSkid().lines.some(l=>l.job==='665560') && !curSkid().lines.some(l=>l.job==='6655601')),'line now has the right job #');
+    ok(await page.evaluate(()=>!S.mine['6655601'] && !JSON.parse(window.__fbstore.skidProducts.data)['6655601'] && !JSON.parse(window.__fbstore.productLibrary.data).some(x=>x.id==='6655601')),'wrong code gone from SkidTrack list and CI library');
+    ok(await page.evaluate(()=>JSON.parse(window.__fbstore.productLibrary.data).some(x=>x.id==='603630')),'CI products untouched');
+    page.off('dialog',h); }
   await page.evaluate(()=>{ S.modal=null; goHome(); }); await page.waitForTimeout(150);
   // a new code is never forgotten, even if the CI Tracker saves an older library over it
   ok(await page.evaluate(()=>!!(S.mine||{})['48213']),'new code also kept in SkidTrack\'s own list');

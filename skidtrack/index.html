@@ -1458,7 +1458,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.36';
+const APP_VERSION = 'v3.37';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -2067,6 +2067,22 @@ async function rememberMany(pairs){ pairs=pairs.map(([i,n])=>[String(i||'').trim
 function learnFromDay(){ if(!S.libLoaded || !S.mineLoaded || !S.day) return; const seen={};
   const miss=[]; (S.day.skids||[]).forEach(sk=>(sk.lines||[]).forEach(l=>{ const id=String(l.job||'').trim(); if(id && l.product && !seen[id] && !libById(id)){ seen[id]=1; miss.push([id,l.product]); } }));
   if(miss.length) rememberMany(miss).then(()=>healLibrary()); }
+/* is a job # still on any skid (today, or any day in the 45-day index)? */
+function codeInUse(id){ id=String(id||'').trim(); const onLine=sk=>(sk.lines||sk.jobs||[]).some(l=>String(l.job||'').trim()===id);
+  if((S.day.skids||[]).some(onLine)) return true;
+  return Object.values(S.index||{}).some(e=>e && e.date!==S.date && onLine(e)); }
+/* take a wrong code out: from SkidTrack's own list, and from the CI library only if SkidTrack added it there
+   (no category, no PLH target set) — anything set up in the CI Tracker is never touched */
+async function forgetCode(id){ id=String(id||'').trim(); if(!id) return; S.tried=S.tried||{}; S.tried[id]=1; let ciRemoved=false;
+  try{ const ref=db.collection('tracker').doc('skidProducts');
+    await db.runTransaction(async t=>{ const snap=await t.get(ref); if(!snap.exists||!snap.data().data) return; const m=JSON.parse(snap.data().data)||{}; if(m[id]===undefined) return; delete m[id]; t.set(ref,{data:JSON.stringify(m), updatedAt:Date.now()}); });
+    const ref2=db.collection('tracker').doc('productLibrary');
+    await db.runTransaction(async t=>{ const snap=await t.get(ref2); if(!snap.exists||!snap.data().data) return; const lib=JSON.parse(snap.data().data); if(!Array.isArray(lib)) return;
+      const keep=lib.filter(it=>!(String(it.id||'').trim()===id && !it.category && (it.targetPLH===null||it.targetPLH===undefined||it.targetPLH==='')));
+      if(keep.length!==lib.length){ ciRemoved=true; t.set(ref2,{data:JSON.stringify(keep), updatedAt:Date.now()}); } });
+    const m=Object.assign({}, S.mine||{}); delete m[id]; S.mine=m; if(ciRemoved && Array.isArray(S.lib)) S.lib=S.lib.filter(it=>String(it.id||'').trim()!==id); mergeLib();
+    toast(`Removed ${id} from the job # list`); render();
+  }catch(e){ console.error('forget code failed', e); toast('Could not remove the old job # — check Wi-Fi'); } }
 function libById(id){ id=String(id||'').trim(); return id ? allLib().find(it=>String(it.id||'').trim()===id) : null; }
 function searchLib(q, byId){ q=String(q||'').trim().toLowerCase(); if(q.length<(byId?3:2)) return [];
   return allLib().filter(it=> byId ? String(it.id||'').toLowerCase().startsWith(q) : (String(it.id||'').toLowerCase().includes(q)||libName(it).toLowerCase().includes(q))).slice(0,6); }
@@ -2213,6 +2229,8 @@ async function saveLine(){
   const editL = S.modal.lineId ? (curSkid().lines||[]).find(x=>x.id===S.modal.lineId) : null, pk = editL ? Math.round(num(editL.pickedCs||0)) : 0;
   const bad = (pk && Math.round(num(d.cases))<pk) ? `Warehouse already picked ${pk} cs of this job — the total can't be less than ${pk}` : !d.job ? 'Enter the job #' : !d.product ? 'Enter the product' : !(Math.round(num(d.cases))>=1) ? 'Enter the number of cases (a whole number, 1 or more)' : Math.round(num(d.cases))>9999 ? 'That is more than 9,999 cases — check the number' : (String(d.lbs).trim()!=='' && !(num(d.lbs)>=0)) ? 'Lbs must be a number' : '';
   if(bad){ err.textContent=bad; err.style.display='block'; return; }
+  /* typo guard: a job # not in the library that isn't 6 digits is almost always a typo (e.g. 6655601) */
+  if(!libById(d.job) && !/^\d{6}$/.test(d.job) && !confirm(`Check the job #: ${d.job}\n\nIt has ${d.job.replace(/\D/g,'').length===d.job.length?d.job.length+' digits':'letters or symbols in it'} — job #s are usually 6 digits, and it's not in the library yet.\n\nOK = save it anyway\nCancel = go back and fix it`)) return;
   d.cases = String(Math.round(num(d.cases))); d.lbs = lbsFmt(d.lbs);
   const sk=curSkid(), lineId=S.modal.lineId;
   if(isFull(sk) && !lineId && (sk.lines||[]).length && String(sk.lines[0].job).trim()!==d.job){ err.textContent='A full skid has one job #. Change it to Mixed to add another job.'; err.style.display='block'; return; }
@@ -2234,6 +2252,9 @@ async function saveLine(){
     const i=s.lines.findIndex(x=>x.id===line.id); if(i>=0) s.lines[i]=line; else s.lines.push(line); });
   if(ok===false && S.saveFailed){ S.modal=keep; render(); return; }
   render();
+  /* job # changed (typo fixed)? offer to drop the wrong code from the job # list so it stops showing up */
+  if(ok!==false && prevLine && String(prevLine.job).trim()!==d.job){ const old=String(prevLine.job).trim();
+    if((S.mine||{})[old] && !codeInUse(old) && confirm(`Remove the old job # ${old} from the job # list?\n\nIt isn't on any skid now. Choose OK if ${old} was a typo, so it stops coming up when you type.`)) await forgetCode(old); }
   if(ok!==false){ if(isNew) rememberProduct(d.job, d.product);
     if(isNew && await addToLibrary(d.job, d.product)) toast(`Added ${d.job} to the product library`); }
 }
