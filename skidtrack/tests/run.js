@@ -358,6 +358,26 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   ok(/whole number/.test(await page.innerText('#lineErr')) && await page.evaluate(()=>curSkid().lines.length===0),'0.4 cases refused');
   await page.fill('#fCs','2.6'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(250);
   ok(await page.evaluate(()=>curSkid().lines[0].cases==='3'),'2.6 cases saved as 3');
+  // RETURN line: boxes from an earlier day, on the skid but not in today's totals
+  { const before=await page.evaluate(()=>shiftData(S.day).tot.all);
+    await page.click('button:has-text("Add job / product")'); await page.fill('#fJob','601755'); await page.fill('#fProd','BEEF DICED RET TEST'); await page.fill('#fCs','4');
+    await page.check('#fRet'); await page.waitForTimeout(150);
+    ok(await page.isVisible('#fRetD') && await page.inputValue('#fCs')==='4' && await page.inputValue('#fJob')==='601755','return box shows date, keeps typed values');
+    const yd=await page.evaluate(()=>addDays(S.date,-1)); ok(await page.inputValue('#fRetD')===yd,'return date defaults to the day before');
+    await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(400);
+    ok(await page.evaluate(()=>curSkid().lines.some(l=>l.job==='601755'&&l.ret===addDays(S.date,-1))),'return line saved with its date');
+    ok(await page.isVisible('.rettag'),'RETURN tag shows on the skid');
+    await page.click('button:has-text("Add job / product")'); await page.fill('#fJob','601755'); await page.fill('#fProd','BEEF DICED RET TEST'); await page.fill('#fCs','3'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(400);
+    ok(await page.evaluate(()=>curSkid().lines.filter(l=>l.job==='601755').length===2),'same job # as a return and as today\'s stays two lines');
+    const sk=await page.evaluate(()=>curSkid().id);
+    await page.evaluate(id=>{ const s=S.day.skids.find(x=>x.id===id); s.status='sent'; s.sentAt=Date.now(); s.lockedAt=Date.now(); }, sk);
+    const d=await page.evaluate(()=>{ const d=shiftData(S.day); return {all:d.tot.all, ret:d.tot.ret, n:d.returns.length, jobs:d.jobs.filter(j=>j.job==='601755').reduce((a,j)=>a+j.cs,0)}; });
+    const skCs=await page.evaluate(id=>totals(S.day.skids.find(x=>x.id===id).lines.filter(l=>!l.ret)).cs, sk);
+    ok(d.ret===4 && d.n===1 && d.jobs===3,'return in RETURNS (4 cs), only today\'s 3 cs in Cases by job #: '+JSON.stringify(d));
+    ok(d.all===before+skCs,'boxes sent leaves out the return cases');
+    const pg=await page.evaluate(()=>{ const p=drawSummaryPages(S.date, S.day); window.__retPng=(p[p.length-1].canvas||p[p.length-1]).toDataURL('image/png'); return p.length; }); ok(pg>=1,'report draws with a RETURNS section');
+    if(process.env.RETSHOT){ require('fs').writeFileSync('/tmp/ret_report.png', Buffer.from((await page.evaluate(()=>window.__retPng)).split(',')[1],'base64')); await page.evaluate(id=>openSkid(id), sk); await page.waitForTimeout(200); await page.screenshot({path:'/tmp/ret_skid.png'}); }
+    await page.evaluate(id=>{ const s=S.day.skids.find(x=>x.id===id); s.lines=s.lines.filter(l=>l.job!=='601755'); s.status='open'; delete s.sentAt; delete s.lockedAt; render(); }, sk); }
   // typo guard + removing a wrong code after fixing it
   { const msgs=[]; const h=d=>msgs.push(d.message()); page.on('dialog',h);
     await page.click('button:has-text("Add job / product")'); await page.fill('#fJob','6655601'); await page.fill('#fProd','BEEF TENDERLOIN TEST'); await page.fill('#fCs','5'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(500);

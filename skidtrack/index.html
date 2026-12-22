@@ -101,6 +101,9 @@ h2{margin:0 0 8px;font-size:18px}
 .handler.slim{padding:6px 10px;border-width:1.5px;gap:8px;justify-content:flex-start}.handler.slim .hname{font-size:17px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.handler.slim .btn{min-height:38px}
 .searchbox.big{min-height:84px;border-width:3px;font-size:20px;color:#111827;box-shadow:0 2px 8px rgba(15,118,110,.15)}
 .searchbox.big svg{width:30px;height:30px}.searchbox.big b{display:block;font-size:22px}.searchbox.big small{display:block;font-size:14px;color:#4b5563;font-weight:500}
+.rettag{display:inline-block;background:#fef3c7;color:#92400e;border:1.5px solid #f59e0b;font-size:11px;font-weight:900;letter-spacing:.5px;padding:1px 6px;border-radius:5px}
+.retbox{border:2px dashed #d1d5db;border-radius:12px;padding:10px 12px;margin:10px 0}.retbox.on{border:2px solid #f59e0b;background:#fffbeb}
+.retchk{display:flex;gap:10px;align-items:flex-start;cursor:pointer}.retchk input{width:24px;height:24px;flex-shrink:0;margin-top:2px}.retchk small{display:block;color:#6b7280;font-size:13px;font-weight:500}
 .sbox.red{background:#dc2626;border-color:#dc2626;color:#fff}
 .mmbox .btn.mmfz{background:#111827;color:#fff;border-color:#111827;font-weight:900}.mmbox .btn.mmrf{background:#fff;border:3px solid #111827;color:#111827;font-weight:900}
 .line{display:flex;align-items:center;gap:10px;border-top:1px solid #e5e7eb;padding:10px 0}
@@ -1458,7 +1461,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.37';
+const APP_VERSION = 'v3.38';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1491,6 +1494,9 @@ function lbsFmt(v){ return num(v).toFixed(1); }
 function totals(lines){ return lines.reduce((a,l)=>({cs:a.cs+num(l.cases), lb:a.lb+num(l.lbs)}),{cs:0,lb:0}); }
 function skidCode(ds,n){ return 'MS-'+ds.slice(2,4)+ds.slice(5,7)+ds.slice(8,10)+'-'+pad2(n); }
 function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('show'),2600); }
+/* a RETURN line: boxes from an earlier day's production going back to Warehouse — on the skid, but not in today's totals */
+function isRet(l){ return !!(l && l.ret); }
+function retTag(l){ return isRet(l) ? `RETURN · made ${shortDate(l.ret)}` : ''; }
 function lineLabel(l){ return (l.job?l.job+' ':'')+(l.product||''); }
 function getName(){ try{ return localStorage.getItem('skid_name')||''; }catch(e){ return ''; } }
 function setName(n){ try{ localStorage.setItem('skid_name',n); }catch(e){} }
@@ -1689,9 +1695,9 @@ function statusChip(sk){
 }
 /* job # on the tile: full skids and one-job orders show the job # and product; mixed show how many jobs */
 function tileJobs(sk){ const ls=sk.lines||[]; if(!ls.length) return '';
-  if(ls.length===1) return `<span class="tjob"><b>${h(String(ls[0].job).trim())}</b><span class="tprod">${h(ls[0].product||'')}</span></span>`;
+  if(ls.length===1) return `<span class="tjob"><b>${h(String(ls[0].job).trim())}</b><span class="tprod">${isRet(ls[0])?'<span class="rettag">RETURN</span> ':''}${h(ls[0].product||'')}</span></span>`;
   /* several jobs: "11 JOBS" in the same big type as a full skid's job #, "tap to view all" under it */
-  return `<span class="tjob"><b>${ls.length} JOBS</b><span class="tprod">tap to view all</span></span>`; }
+  return `<span class="tjob"><b>${ls.length} JOBS</b><span class="tprod">${ls.some(isRet)?`<span class="rettag">${ls.filter(isRet).length} RETURN</span> · `:''}tap to view all</span></span>`; }
 function tileStatus(sk){
   if(sk.picked) return `<span class="tstat gray">Picked ${clock(sk.picked.at)}</span>`;
   if(hasPicks(sk)) return `<span class="tstat teal">${skidLeft(sk)} of ${totals(sk.lines||[]).cs} left</span>`;
@@ -1712,7 +1718,7 @@ function homeView(){
   /* cases taken off skids by Warehouse — counts part-picks too (a skid with 50 of 100 left adds 50) */
   const csPicked = skids.reduce((a,s)=>a+(s.lines||[]).reduce((b,l)=>b+Math.round(num(l.pickedCs||0)),0),0);
   const boxes = shiftData(S.day).tot.all;
-  const checking = skids.filter(s=>!s.sentAt).reduce((a,s)=>a+totals(s.lines||[]).cs,0); /* locked skids only — same number as the end-of-shift summary */
+  const checking = skids.filter(s=>!s.sentAt).reduce((a,s)=>a+totals((s.lines||[]).filter(l=>!isRet(l))).cs,0); /* locked skids only — same number as the end-of-shift summary */
   const stat=(v,l,c)=>`<div class="stat"><span class="sv ${c||''}">${v}</span><span class="sl">${l}</span></div>`;
   const tiles = skids.map(sk=>`<button class="tile ${sk.status!=='sent'?'active':''}" onclick="openSkid('${sk.id}')" aria-label="Skid ${sk.num}, ${kindLabel(sk)} ${workLabel(sk)} ${sk.type}, ${totals(sk.lines||[]).cs} boxes">
       <span class="tband ${sk.type==='FROZEN'?'fz':'rf'}">${sk.type}</span>
@@ -1748,7 +1754,7 @@ function skidView(){
   const sk = curSkid(), lines = sk.lines||[], t = totals(lines);
   const editable = sk.status!=='sent';
   const rows = lines.map((l,i)=>{ const mm=mismatch(l.job, sk.type); return `<div class="line ${mm?'mm':''}">
-      <div class="lmain"><div class="ljob">Job ${h(l.job||'—')} ${storeBadge(l.job)}</div><div class="lprod ${num(l.pickedCs)>0&&!csLeft(l)?'struck':''}">${h(l.product||'')}</div>${addsNote(l)}${num(l.pickedCs)>0?`<div class="picknote">${csLeft(l)?h(l.pickedCs)+' picked':'All picked'}</div>`:''}${mm?`<div class="mmwarn">⚠ Usually ${mm} — this is a ${sk.type} skid</div>`:''}</div>
+      <div class="lmain"><div class="ljob">Job ${h(l.job||'—')} ${storeBadge(l.job)}</div><div class="lprod ${num(l.pickedCs)>0&&!csLeft(l)?'struck':''}">${isRet(l)?`<span class="rettag">${retTag(l)}</span> `:''}${h(l.product||'')}</div>${addsNote(l)}${num(l.pickedCs)>0?`<div class="picknote">${csLeft(l)?h(l.pickedCs)+' picked':'All picked'}</div>`:''}${mm?`<div class="mmwarn">⚠ Usually ${mm} — this is a ${sk.type} skid</div>`:''}</div>
       <div class="lnum">${num(l.pickedCs)>0?`<div class="${csLeft(l)?'':'muted'}"><b class="leftnum">${csLeft(l)}</b> left</div><div class="muted small">of ${h(l.cases)} cs</div>`:`<div><b>${h(l.cases)}</b> cs</div>${num(l.lbs)>0?`<div class="muted small">${lbsFmt(l.lbs)} lb</div>`:''}`}</div>
       ${editable?`<button class="btn ghost small-btn" onclick="openLine('${l.id}')" aria-label="Edit line ${i+1}">Edit</button>`:''}
     </div>`; }).join('');
@@ -2100,6 +2106,8 @@ function lineModal(){
       <div><label class="lbl" for="fLb">Lbs (optional)</label><input class="inp" id="fLb" name="skid-lbs" inputmode="decimal" ${NOFILL} value="${h(l.lbs)}" oninput="S.modal.draft.lbs=this.value"></div></div>`
       :`<label class="lbl" for="fCs">${m.lineId?'Cases · total for this job on the skid':'Cases'}</label><input class="inp cs" id="fCs" name="skid-cases" inputmode="numeric" ${NOFILL} value="${h(l.cases)}" oninput="S.modal.draft.cases=this.value">`}
     ${m.lineId?editCasesHint():''}
+    <div class="retbox ${l.ret?'on':''}"><label class="retchk"><input type="checkbox" id="fRet" ${l.ret?'checked':''} onchange="toggleRet(this.checked)"> <span><b>Not today's production — return to Warehouse</b><small>Boxes from an earlier day. Shown on the skid, but not counted in today's boxes sent.</small></span></label>
+      ${l.ret?`<label class="lbl" for="fRetD">Production date of these boxes</label><input class="inp" type="date" id="fRetD" max="${addDays(S.date,-1)}" value="${h(l.ret)}" onchange="S.modal.draft.ret=this.value||S.modal.draft.ret">`:''}</div>
     ${!m.lineId&&isFull(curSkid())&&recentFull().length?`<div class="row wrapr"><span class="muted small">Same as last:</span>${recentFull().map((r,k)=>`<button class="chipbtn" onclick="fillLast(${k})">${h(r.job)} · ${h(r.cases)} cs</button>`).join('')}</div>`:''}
     <div id="lineErr" class="err" style="display:none"></div>
     <button class="btn primary big" onclick="saveLine()">Save</button>
@@ -2107,6 +2115,8 @@ function lineModal(){
     <button class="btn" onclick="closeModal()">Cancel</button>`);
 }
 /* Editing a line changes its TOTAL, so say what it was (and what Warehouse already picked). */
+function toggleRet(on){ const d=S.modal.draft; ['job','product','cases','lbs'].forEach(k=>{ const el=$({job:'fJob',product:'fProd',cases:'fCs',lbs:'fLb'}[k]); if(el) d[k]=el.value; });
+  d.ret = on ? (d.ret||addDays(S.date,-1)) : ''; render(); }
 function editCasesHint(){ const sk=curSkid(), l=(sk.lines||[]).find(x=>x.id===S.modal.lineId); if(!l) return '';
   const was=Math.round(num(l.cases)), pk=Math.round(num(l.pickedCs||0));
   return `<div class="hintbox">Now <b>${was} cs</b>${pk?` · <b>${pk} already picked</b> by Warehouse`:''}. Type the <b>new total</b>: to add 5 more, type <b>${was+5}</b>.${pk?` It can't go below ${pk}.`:''}</div>`; }
@@ -2229,13 +2239,15 @@ async function saveLine(){
   const editL = S.modal.lineId ? (curSkid().lines||[]).find(x=>x.id===S.modal.lineId) : null, pk = editL ? Math.round(num(editL.pickedCs||0)) : 0;
   const bad = (pk && Math.round(num(d.cases))<pk) ? `Warehouse already picked ${pk} cs of this job — the total can't be less than ${pk}` : !d.job ? 'Enter the job #' : !d.product ? 'Enter the product' : !(Math.round(num(d.cases))>=1) ? 'Enter the number of cases (a whole number, 1 or more)' : Math.round(num(d.cases))>9999 ? 'That is more than 9,999 cases — check the number' : (String(d.lbs).trim()!=='' && !(num(d.lbs)>=0)) ? 'Lbs must be a number' : '';
   if(bad){ err.textContent=bad; err.style.display='block'; return; }
+  if(d.ret && !(/^\d{4}-\d{2}-\d{2}$/.test(d.ret) && d.ret<S.date)){ err.textContent="A return's production date must be before "+shortDate(S.date); err.style.display='block'; return; }
+  if(!d.ret) delete d.ret;
   /* typo guard: a job # not in the library that isn't 6 digits is almost always a typo (e.g. 6655601) */
   if(!libById(d.job) && !/^\d{6}$/.test(d.job) && !confirm(`Check the job #: ${d.job}\n\nIt has ${d.job.replace(/\D/g,'').length===d.job.length?d.job.length+' digits':'letters or symbols in it'} — job #s are usually 6 digits, and it's not in the library yet.\n\nOK = save it anyway\nCancel = go back and fix it`)) return;
   d.cases = String(Math.round(num(d.cases))); d.lbs = lbsFmt(d.lbs);
   const sk=curSkid(), lineId=S.modal.lineId;
   if(isFull(sk) && !lineId && (sk.lines||[]).length && String(sk.lines[0].job).trim()!==d.job){ err.textContent='A full skid has one job #. Change it to Mixed to add another job.'; err.style.display='block'; return; }
   /* Same job # already on this skid? Add to that line (one line on the sheet) and remember what was added, when, and by whom. */
-  const same = !lineId && (sk.lines||[]).find(x=>String(x.job).trim()===d.job);
+  const same = !lineId && (sk.lines||[]).find(x=>String(x.job).trim()===d.job && (x.ret||'')===(d.ret||''));
   if(same){
     if(!confirm(`${d.job} is already on this skid (${same.cases} cs).\n\nAdd ${d.cases} more to it? It will show as one line: ${Math.round(num(same.cases))+Math.round(num(d.cases))} cs.`)) return;
     S.modal=null; const add={cs:Math.round(num(d.cases)), lbs:num(d.lbs), at:Date.now(), by:getName()||'—'};
@@ -2245,7 +2257,7 @@ async function saveLine(){
   }
   S.modal=null; const isNew=!libById(d.job);
   const prevLine=lineId?(sk.lines||[]).find(x=>x.id===lineId):null;
-  const line={id:d.id, job:d.job, product:d.product, cases:d.cases, lbs:d.lbs};
+  const line={id:d.id, job:d.job, product:d.product, cases:d.cases, lbs:d.lbs}; if(d.ret) line.ret=d.ret;
   if(prevLine && prevLine.adds && prevLine.adds.length){ const addSum=prevLine.adds.reduce((a,x)=>a+x.cs,0); if(Math.round(num(d.cases))-addSum>0 && prevLine.job===d.job) line.adds=prevLine.adds; }
   if(prevLine && prevLine.pickedCs) line.pickedCs=prevLine.pickedCs;
   const ok = await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status==='sent') return false; s.lines=s.lines||[];
@@ -2402,7 +2414,8 @@ function drawSheetPages(sk){
     let ry=y+headRow;
     rowsHere.forEach(l=>{ x.fillStyle='#999'; x.fillRect(PADX,ry,cw,1); x.fillStyle='#111'; const by=ry+27;
       x.font=`bold 19px ${FONT}`; fitText(x,l.job||'',colX[0]+12,by,colX[1]-colX[0]-16);
-      x.font=`18px ${FONT}`; fitText(x,l.product||'',colX[1]+8,by,colX[2]-colX[1]-12);
+      x.font=`18px ${FONT}`; if(isRet(l)){ x.font=`bold 15px ${FONT}`; const tg=retTag(l)+'  '; x.fillStyle='#b45309'; x.fillText(tg,colX[1]+8,by); const tw=x.measureText(tg).width; x.fillStyle='#111'; x.font=`18px ${FONT}`; fitText(x,l.product||'',colX[1]+8+tw,by,colX[2]-colX[1]-12-tw); }
+      else fitText(x,l.product||'',colX[1]+8,by,colX[2]-colX[1]-12);
       x.textAlign='right'; if(!showLb) x.font=`bold 22px ${FONT}`; x.fillText(String(l.cases),colX[3]-12,by); if(showLb) x.fillText(lbsFmt(l.lbs),colX[4]-12,by); ry+=rowH; });
     if(last){ x.fillRect(PADX,ry,cw,2.5); const by=ry+29; x.font=`bold 19px ${FONT}`; x.textAlign='left'; x.fillText('TOTAL',colX[0]+12,by); x.fillText(`${lines.length} job${lines.length===1?'':'s'}`,colX[1]+8,by);
       x.textAlign='right'; x.font=`bold ${showLb?21:26}px ${FONT}`; x.fillText(String(t.cs),colX[3]-12,by); if(showLb) x.fillText(lbsFmt(t.lb),colX[4]-12,by); ry+=totRow; }
@@ -2487,24 +2500,26 @@ const WORK_ORDER={'':0, rebox:1, rework:2, today:3};
 function workName(w){ return w==='rebox'?'Rebox':w==='rework'?'Rework':w==='today'?"Today's pick":'Packaging'; }
 /* Only skids that were checked & locked count. A skid unlocked for editing counts as its last locked version. */
 function shiftData(day){
-  const counted=[], notLocked=[];
+  const counted=[], notLocked=[], returns=[];
   [...(day.skids||[])].sort((a,b)=>a.num-b.num).forEach(s=>{
     if(!s.sentAt){ notLocked.push(s); return; }
-    const editing=s.status==='editing', lines=editing?(s.prevLines||s.lines||[]):(s.lines||[]), type=editing?(s.prevType||s.type):s.type;
+    const editing=s.status==='editing', allL=editing?(s.prevLines||s.lines||[]):(s.lines||[]), type=editing?(s.prevType||s.type):s.type;
+    const lines=allL.filter(l=>!isRet(l)); allL.filter(isRet).forEach(l=>returns.push({num:s.num, job:String(l.job).trim(), product:l.product||'', type, cs:Math.round(num(l.cases)), made:l.ret, time:s.lockedAt||s.sentAt, by:s.checkedBy||''}));
     /* while it is being edited, the summary keeps showing the version that was sent */
     const ss = editing && s.prevKind!==undefined ? Object.assign({}, s, {kind:s.prevKind, work:s.prevWork}) : s;
     counted.push({s:ss, lines, type, cs:totals(lines).cs, editing});
   });
   const tot={all:0, pkg:0, rebox:0, rework:0, today:0, fz:0, rf:0, full:0, mixed:0, todayN:0}, jobs={}, by={};
   /* each box counts once: today's picks in TODAY'S PICKS, everything else by its work (Packaging / Rebox / Rework) */
-  counted.forEach(c=>{ const w=c.s.work||''; tot.all+=c.cs; tot[isTodayOrder(c.s)?'today':w==='rebox'?'rebox':w==='rework'?'rework':'pkg']+=c.cs; tot[c.type==='FROZEN'?'fz':'rf']+=c.cs; tot[isTodayOrder(c.s)?'todayN':isFull(c.s)?'full':'mixed']++;
+  counted.forEach(c=>{ const w=c.s.work||''; tot.all+=c.cs; tot[isTodayOrder(c.s)?'today':w==='rebox'?'rebox':w==='rework'?'rework':'pkg']+=c.cs; tot[c.type==='FROZEN'?'fz':'rf']+=c.cs; if(c.lines.length) tot[isTodayOrder(c.s)?'todayN':isFull(c.s)?'full':'mixed']++;
     const who=c.s.checkedBy||'—'; by[who]=by[who]||{skids:0,cs:0}; by[who].skids++; by[who].cs+=c.cs;
     /* in Cases by job #, a today's pick is its own line, so each Work adds up to its box at the top */
     const jw=SHOW_WORK?(isTodayOrder(c.s)?'today':w):'';
     c.lines.forEach(l=>{ const k=String(l.job).trim()+'|'+jw+'|'+c.type; const j=jobs[k]=jobs[k]||{job:String(l.job).trim(), product:l.product, type:c.type, work:jw, cs:0, skids:[]};
       j.cs+=Math.round(num(l.cases)); if(!j.skids.some(x=>x.num===c.s.num)) j.skids.push({num:c.s.num, full:isFull(c.s), today:isTodayOrder(c.s)}); }); });
   const jl=Object.values(jobs).sort((a,b)=>(WORK_ORDER[a.work]-WORK_ORDER[b.work]) || a.job.localeCompare(b.job, undefined, {numeric:true}));
-  return {counted, notLocked, tot, jobs:jl, by:Object.entries(by).sort((a,b)=>b[1].cs-a[1].cs), deleted:day.deleted||[], updated:counted.filter(c=>(c.s.version||1)>1)};
+  tot.ret=returns.reduce((a,r)=>a+r.cs,0);
+  return {counted, notLocked, returns, tot, jobs:jl, by:Object.entries(by).sort((a,b)=>b[1].cs-a[1].cs), deleted:day.deleted||[], updated:counted.filter(c=>(c.s.version||1)>1)};
 }
 /* Extra sections (checked by, not locked yet, changes, sign-off) are kept for later. Set to true to put them back on the PDF. */
 const SUMMARY_DETAIL=false;
@@ -2571,12 +2586,12 @@ function drawSummaryPages(ds, day){
     : [['SKID',.06,'',1],['ON THE SKID',.34],['WORK',.11],['STORAGE',.09],['CASES',.08,'r',1],['VERIFIED & SENT',.15],['CHECKED BY',.17]];
   const sentTime=c=>clock(c.s.lockedAt||c.s.sentAt)+((c.s.version||1)>1?` · v${c.s.version}`:'')+(c.editing?' · editing':'');
   /* Full skids: one row per skid, so every skid has its number on the report */
-  const fulls=d.counted.filter(c=>isFull(c.s));
+  const fulls=d.counted.filter(c=>isFull(c.s) && c.lines.length);
   if(fulls.length) table('FULL SKIDS', SHOW_WORK?[['SKID',.08,'',1],['JOB #',.12,'',1],['PRODUCT',.40],['STORAGE',.12],['WORK',.16],['CASES',.12,'r',1]]:[['SKID',.08,'',1],['JOB #',.14,'',1],['PRODUCT',.52],['STORAGE',.14],['CASES',.12,'r',1]],
     fulls.map(c=>{ const l=c.lines[0]||{}; const r=['#'+c.s.num, String(l.job||'').trim(), (l.product||'')+(c.lines.length>1?` (+${c.lines.length-1} more)`:''), c.type==='FROZEN'?'Frozen':'Refrig.']; if(SHOW_WORK) r.push(workName(c.s.work||'')); r.push(c.cs); return r; }));
   /* Mixed skids: one small table per skid, same layout as Cases by job # (wider Work column for "Mixed skid · Rebox") */
   const MIXCOLS=[['JOB #',.12,'',1],['PRODUCT',.42],['STORAGE',.12],['WORK',.22],['CASES',.12,'r',1]];
-  const mixed=d.counted.filter(c=>!isTodayOrder(c.s) && !isFull(c.s));
+  const mixed=d.counted.filter(c=>!isTodayOrder(c.s) && !isFull(c.s) && c.lines.length);
   if(mixed.length){ if(y+60>BOTTOM) newPage(); x.textAlign='left'; x.font=`bold 16px ${FONT}`; x.fillText('MIXED SKIDS', PADX, y+16); y+=28;
     mixed.forEach(c=>table(`Mixed skid #${c.s.num}  ·  ${c.cs} cases`, MIXCOLS,
       c.lines.map(l=>[String(l.job).trim(), l.product||'', c.type==='FROZEN'?'Frozen':'Refrig.', 'Mixed skid'+(SHOW_WORK&&c.s.work?' · '+workName(c.s.work):''), Math.round(num(l.cases))]), null, true)); }
@@ -2588,6 +2603,9 @@ function drawSummaryPages(ds, day){
   const todays=d.counted.filter(c=>isTodayOrder(c.s));
   if(todays.length) table("TODAY'S PICKS", SHOW_WORK?[['JOB #',.12,'',1],['PRODUCT',.32],['STORAGE',.12],['WORK',.12],['VERIFIED & SENT',.20],['CASES',.12,'r',1]]:[['JOB #',.12,'',1],['PRODUCT',.40],['STORAGE',.12],['VERIFIED & SENT',.24],['CASES',.12,'r',1]],
     todays.flatMap(c=>c.lines.map(l=>{ const r=[String(l.job).trim(), l.product||'', c.type==='FROZEN'?'Frozen':'Refrig.']; if(SHOW_WORK) r.push(workName(c.s.work||'')); r.push(sentTime(c)+(c.s.checkedBy?' · '+c.s.checkedBy:''), Math.round(num(l.cases))); return r; })), '#dc2626');
+  /* Returns: earlier days' boxes sent back to Warehouse — on record, but NOT in today's totals */
+  if(d.returns.length) table(`RETURNS · ${d.tot.ret} cases · not today's production, not in the totals above`, [['SKID',.08,'',1],['JOB #',.12,'',1],['PRODUCT',.40],['STORAGE',.12],['MADE',.14],['CASES',.14,'r',1]],
+    d.returns.map(r=>['#'+r.num, r.job, r.product, r.type==='FROZEN'?'Frozen':'Refrig.', shortDate(r.made), r.cs]), '#b45309');
   if(SUMMARY_DETAIL){
   table('CHECKED BY', [['NAME',.5,'',1],['SKIDS',.25,'r'],['CASES',.25,'r',1]], d.by.map(([n,v])=>[n, v.skids, v.cs]));
   if(d.notLocked.length) table('NOT LOCKED YET — NOT COUNTED', [['SKID',.1,'',1],['KIND',.15],['STORAGE',.15],['CASES SO FAR',.2,'r'],['STATUS',.4]],
