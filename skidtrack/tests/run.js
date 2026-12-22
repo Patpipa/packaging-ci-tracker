@@ -148,7 +148,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.click('text=‹ Skids'); await page.waitForTimeout(150);
   ok(await page.locator('.tile:not(.newtile)').count()===2,'two skid tiles');
   const stats=await page.innerText('.stats'); console.log(stats.replace(/\n/g,' '));
-  ok(/2\s*SKIDS/.test(stats) && /2\s*SENT/.test(stats) && /1\s*IN BAY/.test(stats) && /0\s*PICKED/.test(stats),'summary row counts');
+  ok(/2\s*SKIDS/.test(stats) && /2\s*SENT/.test(stats) && /1\s*IN BAY/.test(stats) && /0\s*CS PICKED/.test(stats),'summary row counts');
   ok(await page.isVisible('.tile >> text=UPDATED') || await page.isVisible('.tile >> text=Updated v2'),'tile shows updated status');
   await page.screenshot({path:out+'/5-home.png',fullPage:true});
   // delete rule: new skid 3, delete it; can't delete sent
@@ -342,6 +342,9 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   await page.click('#fifoGo'); await page.waitForTimeout(150);
   ok(await page.evaluate(()=>S.modal.type==='pick' && S.modal.fifo && /Long-distance/.test(S.modal.fifo.reason)),'reason chosen → pick list opens');
   await page.click('.sheet >> button:has-text("All")'); await page.click('.sheet >> button:has-text("Save pick")'); await page.waitForTimeout(300);
+  await page.click('text=‹ Skids'); await page.waitForTimeout(150);
+  ok(await page.evaluate(()=>{ const exp=S.day.skids.reduce((a,s)=>a+(s.lines||[]).reduce((b,l)=>b+Math.round(num(l.pickedCs||0)),0),0); return exp>0 && new RegExp('\\b'+exp+'\\s*CS PICKED').test(document.querySelector('.stats').innerText); }),'home CS PICKED counts part-picks too');
+  await page.evaluate(()=>openSkid('fifoB')); await page.waitForTimeout(200);
   ok(await page.evaluate(()=>{ const s=curSkid(); return s.picks[0].fifo && s.history.some(e=>/FIFO skipped/.test(e.action) && /Skid 90/.test(e.detail)); }),'FIFO skip saved in history with the older skid');
   await page.click('text=‹ Skids'); await page.waitForTimeout(150);
   await page.evaluate(()=>openSkid('fifoA')); await page.waitForTimeout(200);

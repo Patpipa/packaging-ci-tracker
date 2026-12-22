@@ -1458,7 +1458,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.35';
+const APP_VERSION = 'v3.36';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1709,6 +1709,8 @@ function homeView(){
   /* sent skids in the order they were sent (first sent first); skids still being checked come after them */
   const skids = [...S.day.skids].sort((a,b)=>{ if(!!a.sentAt!==!!b.sentAt) return a.sentAt?-1:1; if(a.sentAt) return (a.sentAt-b.sentAt)||(a.num-b.num); return a.num-b.num; });
   const sent = skids.filter(s=>s.sentAt).length, inBay = skids.filter(s=>s.loc && !s.picked && !isTodayOrder(s)).length, picked = skids.filter(s=>s.picked).length;
+  /* cases taken off skids by Warehouse — counts part-picks too (a skid with 50 of 100 left adds 50) */
+  const csPicked = skids.reduce((a,s)=>a+(s.lines||[]).reduce((b,l)=>b+Math.round(num(l.pickedCs||0)),0),0);
   const boxes = shiftData(S.day).tot.all;
   const checking = skids.filter(s=>!s.sentAt).reduce((a,s)=>a+totals(s.lines||[]).cs,0); /* locked skids only — same number as the end-of-shift summary */
   const stat=(v,l,c)=>`<div class="stat"><span class="sv ${c||''}">${v}</span><span class="sl">${l}</span></div>`;
@@ -1730,7 +1732,7 @@ function homeView(){
         ${isToday?'':`<button class="btn small-btn" style="margin-top:8px;width:100%" onclick="setDate(todayStr())">Back to today</button>`}
       </div>
       <button class="searchbox big" onclick="openSearch()">${SEARCH_ICON}<span><b>Find a job #</b><small>which skid it's on and where</small></span></button>
-      <div class="stats">${stat(skids.length,'SKIDS')}${stat(sent,'SENT','g')}${stat(inBay,'IN BAY','t')}${stat(picked,'PICKED')}${stat(boxes,'BOXES SENT')}</div>
+      <div class="stats">${stat(skids.length,'SKIDS')}${stat(sent,'SENT','g')}${stat(inBay,'IN BAY','t')}${stat(csPicked,'CS PICKED')}${stat(boxes,'BOXES SENT')}</div>
       ${checking?`<div class="checknote">+ <b>${checking}</b> box${checking===1?'':'es'} still being checked (not counted until verified &amp; sent)</div>`:''}
       <div class="row between"><h2 style="margin:0;letter-spacing:1px;font-size:15px">${isToday?"TODAY'S SKIDS":'SKIDS'}</h2><span class="muted small">${skids.length} so far</span></div>
       ${!S.loaded?'<div class="muted center pad">Loading…</div>':`<div class="tiles">${tiles}<button class="tile newtile" onclick="openModal('new',{kind:lastKind(),work:''})"><span class="plus">+</span><span class="tname">New skid</span></button></div>`}
