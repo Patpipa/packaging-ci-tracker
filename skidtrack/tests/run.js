@@ -237,6 +237,10 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   const f3=await fullSkid('603630','30',{});
   ok(f3.kind==='full' && !f3.work && f3.file===`${today} Full Skid ${f3.num} REFRIGERATED.pdf`,'plain full skid: '+f3.file);
   await page.click('text=‹ Skids'); await page.waitForTimeout(150);
+  ok(await page.isVisible('.tile:has-text("SKID '+f1.num+'") .tjob >> text=604411'),'full skid tile shows its job #');
+  const order=await page.evaluate(()=>[...document.querySelectorAll('.tile:not(.newtile) .tname')].map(e=>e.textContent));
+  const exp=await page.evaluate(()=>[...S.day.skids].filter(s=>s.sentAt).sort((a,b)=>a.sentAt-b.sentAt).map(s=>'SKID '+s.num));
+  ok(JSON.stringify(order.slice(0,exp.length))===JSON.stringify(exp),'tiles in the order skids were sent: '+order.join(','));
   ok(await page.isVisible('.tile .ktag.full') && await page.isVisible('.tile .wtag.rebox') && await page.isVisible('.tile .wtag.rework') && await page.isVisible('.tile .ktag:not(.full)'),'tiles show FULL/MIXED and REBOX/REWORK tags');
   // freezer / cooler suggestion
   await page.evaluate(async()=>{ await saveSettings(d=>{ d.areas.push('Freezer 1'); }); });

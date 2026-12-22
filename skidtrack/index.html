@@ -87,6 +87,8 @@ h2{margin:0 0 8px;font-size:18px}
 .wipebox{background:#fef2f2;border:2px solid #dc2626;border-radius:12px;padding:10px 12px;font-size:15px;color:#7f1d1d}
 .kbtoggle{align-self:flex-end;margin:6px 0 4px}
 .checknote{background:#fff7ed;border:1px solid #fdba74;color:#7c2d12;border-radius:10px;padding:7px 10px;font-size:14px;text-align:center}
+.tjob{display:flex;flex-direction:column;align-items:center;max-width:100%;line-height:1.2}.tjob b{font-size:19px;font-weight:900;letter-spacing:.5px}
+.tprod{font-size:12px;color:#374151;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
 .sbox.red{background:#dc2626;border-color:#dc2626;color:#fff}
 .mmbox .btn.mmfz{background:#111827;color:#fff;border-color:#111827;font-weight:900}.mmbox .btn.mmrf{background:#fff;border:3px solid #111827;color:#111827;font-weight:900}
 .line{display:flex;align-items:center;gap:10px;border-top:1px solid #e5e7eb;padding:10px 0}
@@ -1436,7 +1438,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.28';
+const APP_VERSION = 'v3.29';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1658,6 +1660,11 @@ function statusChip(sk){
   if((sk.version||1)>1) return `<span class="chip amber">UPDATED · v${sk.version}</span>`;
   return `<span class="chip green">VERIFIED &amp; SENT</span>`;
 }
+/* job # on the tile: full skids and one-job orders show the job # and product; mixed show how many jobs */
+function tileJobs(sk){ const ls=sk.lines||[]; if(!ls.length) return '';
+  if(ls.length===1) return `<span class="tjob"><b>${h(String(ls[0].job).trim())}</b><span class="tprod">${h(ls[0].product||'')}</span></span>`;
+  const jobs=ls.map(l=>String(l.job).trim());
+  return `<span class="tjob"><b>${ls.length} job #s</b><span class="tprod">${h(jobs.slice(0,3).join(', '))}${jobs.length>3?'…':''}</span></span>`; }
 function tileStatus(sk){
   if(sk.picked) return `<span class="tstat gray">Picked ${clock(sk.picked.at)}</span>`;
   if(hasPicks(sk)) return `<span class="tstat teal">${skidLeft(sk)} of ${totals(sk.lines||[]).cs} left</span>`;
@@ -1672,13 +1679,14 @@ const PIN='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="c
 const SEARCH_ICON='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4b5563" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>';
 function homeView(){
   const isToday = S.date===todayStr();
-  const skids = [...S.day.skids].sort((a,b)=>a.num-b.num);
+  /* sent skids in the order they were sent (first sent first); skids still being checked come after them */
+  const skids = [...S.day.skids].sort((a,b)=>{ if(!!a.sentAt!==!!b.sentAt) return a.sentAt?-1:1; if(a.sentAt) return (a.sentAt-b.sentAt)||(a.num-b.num); return a.num-b.num; });
   const sent = skids.filter(s=>s.sentAt).length, inBay = skids.filter(s=>s.loc && !s.picked && !isTodayOrder(s)).length, picked = skids.filter(s=>s.picked).length;
   const boxes = shiftData(S.day).tot.all;
   const checking = skids.filter(s=>!s.sentAt).reduce((a,s)=>a+totals(s.lines||[]).cs,0); /* locked skids only — same number as the end-of-shift summary */
   const stat=(v,l,c)=>`<div class="stat"><span class="sv ${c||''}">${v}</span><span class="sl">${l}</span></div>`;
   const tiles = skids.map(sk=>`<button class="tile ${sk.status!=='sent'?'active':''}" onclick="openSkid('${sk.id}')" aria-label="Skid ${sk.num}, ${kindLabel(sk)} ${workLabel(sk)} ${sk.type}, ${totals(sk.lines||[]).cs} boxes">
-      <span class="tkind">${kindTags(sk)}</span><span class="tname">SKID ${sk.num}</span>${typeBadge(sk.type)}
+      <span class="tkind">${kindTags(sk)}</span><span class="tname">SKID ${sk.num}</span>${typeBadge(sk.type)}${tileJobs(sk)}
       <span class="tnum">${totals(sk.lines||[]).cs}</span><span class="tunit">boxes</span>${tileStatus(sk)}${sk.sentAt&&isTodayOrder(sk)?'':sk.sentAt?(sk.loc?`<span class="tbay ${sk.picked?'picked':''}">${PIN} ${h(locText(sk.loc,true))}</span>`:`<span class="tbay none">${PIN} No bay yet</span>`):''}</button>`).join('');
   return `<header class="top"><div><div class="brand">SkidTrack</div><div class="sub">Skids · Packaging + Warehouse</div></div>
       <button class="btn ghost" onclick="openModal('settings')">Settings</button></header>
