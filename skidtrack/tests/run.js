@@ -10,7 +10,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   const srv=require('http').createServer((q,res)=>{ const p=require('path').join(root, decodeURIComponent(q.url.split('?')[0])); if(!p.startsWith(root)||!fs.existsSync(p)||fs.statSync(p).isDirectory()){ res.statusCode=404; return res.end(); } res.setHeader('Content-Type', p.endsWith('.html')?'text/html':'application/octet-stream'); res.end(q.method==='HEAD'?undefined:fs.readFileSync(p)); });
   await new Promise(r=>srv.listen(0,'127.0.0.1',r)); const base='http://127.0.0.1:'+srv.address().port;
   await page.route('**/*', r=>{ const u=r.request().url(); if(u.includes('firebase-app-compat')) return r.fulfill({body:fs.readFileSync(__dirname+'/fakefb.js','utf8'),contentType:'application/javascript'}); if(u.startsWith(base)) return r.continue(); return r.fulfill({body:'',contentType:'application/javascript'}); });
-  await page.addInitScript(()=>{ window.SKID_SHOW_WORK=true; }); /* the full suite also checks the hidden Rebox/Rework path */
+  await page.addInitScript(()=>{ window.SKID_SHOW_WORK=true; window.__noSentPopup=true; }); /* the full suite also checks the hidden Rebox/Rework path */
   await page.goto(base+'/index.html'); await page.waitForTimeout(300);
   ok(await page.isVisible('#nameInp'),'asks for name first time');
   await page.fill('#nameInp','Walter'); await page.click('text=Save'); await page.waitForTimeout(600);
@@ -457,6 +457,25 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   ok(w.n===0 && w.w && w.w.by==='Walter' && w.w.skids===nBefore && w.idx===0 && w.sum===0,'day cleared, search index cleared, note kept: '+JSON.stringify(w));
   ok(await page.isVisible('text=All records cleared'),'home shows who cleared the day');
   ok(errs.length===0,'no page errors '+errs.join(' | '));
+  // Teams update popup after Final check & lock, and the report image
+  { await page.evaluate(()=>{ window.__noSentPopup=false; S.modal=null; goHome(); }); await page.waitForTimeout(200);
+    await page.click('.newtile'); await page.waitForTimeout(150); await page.click('.seg.kind4 button:has-text("MIXED")'); await page.click('.typebtn.frozen'); await page.waitForTimeout(300);
+    for(const [j,p,c] of [['604595','BEEF FAJITA TEAMS',22],['601755','BEEF DICED TEAMS',18]]){ await page.click('button:has-text("Add job / product")'); await page.fill('#fJob',j); await page.fill('#fProd',p); await page.fill('#fCs',String(c)); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(300); }
+    await page.click('button.retadd').catch(()=>{});
+    if(await page.isVisible('.sheet')) await page.click('.sheet >> button:text-is("Cancel")').catch(()=>{});
+    await page.click('button:has-text("Final check & lock")'); await page.waitForTimeout(200);
+    await page.evaluate(()=>{ document.querySelectorAll('.sheet input[type=checkbox]').forEach(b=>{ if(!b.checked) b.click(); }); });
+    const who=await page.$('#whoInp'); if(who){ await page.fill('#whoInp','Walter'); }
+    await page.evaluate(()=>{ S.modal.by=S.modal.by||'Walter'; }); await page.evaluate(()=>lockSkid()); await page.waitForTimeout(400);
+    ok(await page.evaluate(()=>S.modal&&S.modal.type==='sentnow'),'after lock: "Send update to Teams?" popup');
+    ok(await page.isVisible('.sheet >> button:has-text("Send update to Teams")') && await page.isVisible('.sheet >> button:has-text("Print skid sheet")'),'popup has Teams + Print');
+    const msg=await page.evaluate(()=>skidMsg(curSkid())); ok(/^Skid \d+ · Mixed · Frozen · 40 cs sent \d+:\d\d [ap]m$/.test(msg),'message line: '+msg);
+    const sz=await page.evaluate(()=>{ const c=drawSkidReport(curSkid()); return [c.width,c.height]; }); ok(sz[0]===900 && sz[1]>600,'report image drawn '+sz);
+    const f=await page.evaluate(()=>{ const f=skidReportFile(curSkid()); return [f.type,f.size>5000,f.name]; }); ok(f[0]==='image/png' && f[1] && / report\.png$/.test(f[2]),'report file is a PNG: '+f[2]);
+    if(process.env.RETSHOT) require('fs').writeFileSync('/tmp/teams_report.png', Buffer.from((await page.evaluate(()=>drawSkidReport(curSkid()).toDataURL('image/png'))).split(',')[1],'base64'));
+    await page.click('.sheet >> button:text-is("Not now")'); await page.waitForTimeout(150);
+    ok(await page.evaluate(()=>!S.modal),'"Not now" closes it');
+    await page.evaluate(()=>{ window.__noSentPopup=true; }); }
   // PARTIAL skid: works like Full, labelled Partial
   { await page.evaluate(()=>{ S.modal=null; goHome(); }); await page.waitForTimeout(200);
     await page.click('.newtile'); await page.waitForTimeout(150);

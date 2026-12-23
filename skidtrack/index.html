@@ -1464,7 +1464,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.40';
+const APP_VERSION = 'v3.41';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -2025,6 +2025,12 @@ function openModal(type, extra){ S.modal = Object.assign({type}, extra||{}); if(
 function closeModal(){ S.modal=null; render(); }
 function modalView(){
   const m = S.modal;
+  if(m.type==='sentnow'){ const s2=S.day.skids.find(x=>x.id===m.skidId); if(!s2){ S.modal=null; return ''; }
+    return sheet(`<h2 style="color:#14532d">✓ Skid ${s2.num} ${isTodayOrder(s2)?'verified & sent to the driver':(s2.version||1)>1?`updated (v${s2.version}) & sent`:'verified & sent'}</h2>
+      <div class="muted">${h(skidMsg(s2))}</div><div style="font-weight:700;margin:6px 0 2px">Let Warehouse know on Teams?</div>
+      <button class="btn teams big" onclick="shareSkid('${s2.id}')">Send update to Teams</button>
+      ${isTodayOrder(s2)?'':`<button class="btn big" onclick="S.modal=null;render();printSkid()">Print skid sheet</button>`}
+      <button class="btn" onclick="S.modal=null;render()">Not now</button>`); }
   if(m.type==='new') return sheet(`<h2>New skid · Skid ${nextNum()}</h2><div class="muted">Production date ${h(niceDate(S.date))}</div>
       <div class="lbl">KIND</div>
       <div class="seg kind4"><button class="${m.kind==='full'?'on':''}" aria-pressed="${m.kind==='full'}" onclick="S.modal.kind='full';render()">FULL<small>One job #</small></button><button class="${m.kind==='partial'?'on partial':''}" aria-pressed="${m.kind==='partial'}" onclick="S.modal.kind='partial';render()">PARTIAL<small>One job # · part pallet</small></button><button class="${m.kind==='mixed'?'on':''}" aria-pressed="${m.kind==='mixed'}" onclick="S.modal.kind='mixed';render()">MIXED<small>Several job #s</small></button><button class="${m.kind==='today'?'on today':''}" aria-pressed="${m.kind==='today'}" onclick="S.modal.kind='today';render()">TODAY'S PICK<small>Straight to driver</small></button></div>
@@ -2330,7 +2336,7 @@ async function lockSkid(){
   render();
   if(res==='locked'){ const c=S.day.skids.find(x=>x.id===sk.id); if(c && learnNow.length) learnStorage({type:c.type, lines:(c.lines||[]).filter(l=>learnNow.includes(String(l.job||'').trim()))}); }
   if(res==='same') toast('No changes — kept the same version');
-  else if(res==='locked') toast(isTodayOrder(curSkid())?'Verified & sent to the driver':'Locked. Now print it or send it to Teams.');
+  else if(res==='locked'){ if(window.__noSentPopup) toast('Locked'); else { S.modal={type:'sentnow', skidId:sk.id}; render(); } }
 }
 /* After an edit, "picked" must match the cases actually left on the skid. */
 function fixPicked(s, by){ if(!hasPicks(s) && !s.picked) return;
@@ -2493,13 +2499,53 @@ async function printSkid(){
   hist_local(sk,'Printed'); window.print();
 }
 function hist_local(sk, action){ mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s) return false; hist(s, action, `v${s.version||1}`); }); }
-async function shareSkid(){
-  const sk=curSkid(); if(!sk||sk.status!=='sent') return;
-  const {blob}=getPdf(sk); const file=new File([blob], fileName(sk), {type:'application/pdf'});
+/* ---- Teams update: one skid as a small report image (end-of-shift style) + a one-line message ---- */
+function skidMsg(sk){ const t=totals(sk.lines||[]); const k=isTodayOrder(sk)?"Today's Pick":kindName(kindKey(sk));
+  return `Skid ${sk.num} · ${k} · ${sk.type==='FROZEN'?'Frozen':'Refrigerated'} · ${t.cs} cs ${isTodayOrder(sk)?'to the driver':'sent'} ${clock(sk.lockedAt||sk.sentAt||Date.now())}${(sk.version||1)>1?` · UPDATED v${sk.version}`:''}`; }
+function skidReportFileName(sk){ return fileName(sk).replace(/\.pdf$/,'')+' report.png'; }
+function drawSkidReport(sk){
+  const W=900, P=36, lines=sk.lines||[], ret=lines.filter(isRet), t=totals(lines), upd=(sk.version||1)>1, fz=sk.type==='FROZEN';
+  const rowH=l=>isRet(l)?86:62; const H=P+70+(upd?58:0)+150+56+lines.reduce((a,l)=>a+rowH(l),0)+70+(ret.length?40:0)+90+50;
+  const c=document.createElement('canvas'); c.width=W; c.height=H; const x=c.getContext('2d');
+  x.fillStyle='#fff'; x.fillRect(0,0,W,H); x.strokeStyle='#d1d5db'; x.lineWidth=2; x.strokeRect(1,1,W-2,H-2);
+  x.textBaseline='middle';
+  // storage band
+  x.fillStyle=fz?'#1e3a8a':'#111827'; x.fillRect(0,0,W,70); x.fillStyle='#fff'; x.font=`900 40px ${FONT}`; x.textAlign='center'; x.fillText(fz?'FROZEN':'REFRIGERATED',W/2,37); x.textAlign='left';
+  let y=70;
+  if(upd){ x.fillStyle='#fef3c7'; x.fillRect(0,y,W,58); x.fillStyle='#92400e'; x.font=`900 28px ${FONT}`; x.textAlign='center'; x.fillText(`UPDATED v${sk.version} — replaces the earlier report`,W/2,y+30); x.textAlign='left'; y+=58; }
+  y+=34; x.fillStyle='#4b5563'; x.font=`800 22px ${FONT}`; x.fillText(isTodayOrder(sk)?"TODAY'S PICK · STRAIGHT TO THE DRIVER":'SKID SENT TO WAREHOUSE',P,y);
+  y+=48; x.fillStyle='#111827'; x.font=`900 56px ${FONT}`; const nm=`Skid ${sk.num}`; x.fillText(nm,P,y); let tx=P+x.measureText(nm).width+18;
+  const kl=kindLabel(sk); x.font=`900 24px ${FONT}`; const kw=x.measureText(kl).width+24;
+  if(isPartial(sk)){ x.fillStyle='#fff7ed'; x.fillRect(tx,y-20,kw,40); x.setLineDash([7,5]); x.strokeStyle='#f97316'; x.lineWidth=3; x.strokeRect(tx,y-20,kw,40); x.setLineDash([]); x.fillStyle='#c2410c'; }
+  else { x.fillStyle=isTodayOrder(sk)?'#dc2626':isFull(sk)?'#f97316':'#e5e7eb'; x.fillRect(tx,y-20,kw,40); x.fillStyle=isTodayOrder(sk)||isFull(sk)?'#fff':'#111827'; }
+  x.fillText(kl,tx+12,y+1);
+  y+=44; x.fillStyle='#374151'; x.font=`24px ${FONT}`; x.fillText(`${niceDate(sk.date||S.date)} · ID ${sk.code||''}`,P,y);
+  // table head
+  y+=46; const cJ=P, cP=P+150, cC=W-P; x.fillStyle='#111827'; x.font=`800 20px ${FONT}`; x.fillText('JOB #',cJ,y); x.fillText('PRODUCT',cP,y); x.textAlign='right'; x.fillText('CASES',cC,y); x.textAlign='left';
+  y+=20; x.fillRect(P,y,W-2*P,4); y+=4;
+  lines.forEach(l=>{ const h=rowH(l); const my=y+h/2;
+    x.fillStyle='#111827'; x.font=`800 28px ${FONT}`; x.fillText(String(l.job||'').trim(),cJ,isRet(l)?my+12:my);
+    if(isRet(l)){ x.font=`900 18px ${FONT}`; const tg=retTag(l); const tw=x.measureText(tg).width+16; x.fillStyle='#fef3c7'; x.fillRect(cP,my-34,tw,28); x.strokeStyle='#f59e0b'; x.lineWidth=2; x.strokeRect(cP,my-34,tw,28); x.fillStyle='#92400e'; x.fillText(tg,cP+8,my-19); }
+    x.fillStyle='#111827'; x.font=`24px ${FONT}`; fitText(x,l.product||'',cP,isRet(l)?my+14:my,cC-cP-110);
+    x.font=`900 32px ${FONT}`; x.textAlign='right'; x.fillText(String(Math.round(num(l.cases))),cC,isRet(l)?my+12:my); x.textAlign='left';
+    y+=h; x.fillStyle='#e5e7eb'; x.fillRect(P,y-2,W-2*P,2); });
+  y+=40; x.fillStyle='#111827'; x.font=`900 32px ${FONT}`; x.fillText(`TOTAL · ${lines.length} job${lines.length===1?'':'s'}`,P,y); x.textAlign='right'; x.fillText(String(t.cs),cC,y); x.textAlign='left';
+  if(ret.length){ y+=40; x.fillStyle='#92400e'; x.font=`22px ${FONT}`; const rc=totals(ret).cs; x.fillText(`incl. ${rc} return case${rc===1?'':'s'} (not today's production)`,P,y); }
+  y+=30; x.fillStyle='#dcfce7'; x.fillRect(P,y,W-2*P,64); x.fillStyle='#14532d'; x.font=`800 28px ${FONT}`;
+  x.fillText(`${isTodayOrder(sk)?'Verified & sent to the driver':'Verified & sent'} ${clock(sk.lockedAt||sk.sentAt||Date.now())}${sk.checkedBy?' by '+sk.checkedBy:''}`,P+18,y+33);
+  y+=64+30; x.fillStyle='#9ca3af'; x.font=`18px ${FONT}`; x.fillText('SkidTrack · Packaging',P,y);
+  const Hf=Math.min(H,Math.ceil(y+26)); const c2=document.createElement('canvas'); c2.width=W; c2.height=Hf; const x2=c2.getContext('2d'); x2.drawImage(c,0,0);
+  x2.strokeStyle='#d1d5db'; x2.lineWidth=2; x2.strokeRect(1,1,W-2,Hf-2); return c2; }
+function skidReportFile(sk){ const url=drawSkidReport(sk).toDataURL('image/png'); const bin=atob(url.split(',')[1]); const a=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) a[i]=bin.charCodeAt(i);
+  return new File([a], skidReportFileName(sk), {type:'image/png'}); }
+async function shareSkid(id){
+  const sk=id?S.day.skids.find(x=>x.id===id):curSkid(); if(!sk||sk.status!=='sent') return;
+  if(S.modal && S.modal.type==='sentnow') { S.modal=null; render(); }
+  const file=skidReportFile(sk), text=skidMsg(sk);
   if(navigator.canShare && navigator.canShare({files:[file]})){
-    try{ await navigator.share({files:[file], title:fileName(sk).replace(/\.pdf$/,'')}); hist_local(sk,'Shared (Teams / other app)'); }
-    catch(e){ if(e && e.name!=='AbortError') toast('Could not open sharing — use Save PDF'); }
-  } else { downloadSkid(); toast('Sharing not available here — PDF saved instead'); }
+    try{ await navigator.share({files:[file], text, title:text}); hist_local(sk,'Update sent (Teams / other app)'); }
+    catch(e){ if(e && e.name!=='AbortError') toast('Could not open sharing — try again'); }
+  } else { const u=URL.createObjectURL(file); const a=document.createElement('a'); a.href=u; a.download=file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),60000); toast('Sharing not available here — report image saved instead'); }
 }
 function downloadSkid(){
   const sk=curSkid(); if(!sk) return; const {blob}=getPdf(sk); const url=URL.createObjectURL(blob);
