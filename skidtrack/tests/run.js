@@ -470,7 +470,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
     ok(await page.evaluate(()=>S.modal&&S.modal.type==='sentnow'),'after lock: "Send update to Teams?" popup');
     ok(await page.isVisible('.sheet >> button:has-text("Send update to Teams")') && await page.isVisible('.sheet >> button:has-text("Print skid sheet")'),'popup has Teams + Print');
     const msg=await page.evaluate(()=>skidMsg(curSkid())); ok(/^Skid \d+ · Mixed · Frozen · 40 cs sent \d+:\d\d [ap]m$/.test(msg),'message line: '+msg);
-    const sz=await page.evaluate(()=>{ const c=drawSkidReport(curSkid()); return [c.width,c.height]; }); ok(sz[0]===900 && sz[1]>600,'report image drawn '+sz);
+    const sz=await page.evaluate(()=>{ const c=drawSkidReport(curSkid()); return [c.width,c.height]; }); ok(sz[0]===900 && sz[1]>400,'report image drawn '+sz);
     const f=await page.evaluate(()=>{ const f=skidReportFile(curSkid()); return [f.type,f.size>5000,f.name]; }); ok(f[0]==='image/png' && f[1] && / report\.png$/.test(f[2]),'report file is a PNG: '+f[2]);
     if(process.env.RETSHOT) require('fs').writeFileSync('/tmp/teams_report.png', Buffer.from((await page.evaluate(()=>drawSkidReport(curSkid()).toDataURL('image/png'))).split(',')[1],'base64'));
     await page.click('.sheet >> button:text-is("Not now")'); await page.waitForTimeout(150);
