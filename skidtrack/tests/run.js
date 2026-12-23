@@ -304,7 +304,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   ok(after.all===before.all+2 && after.today===2 && after.pkg===before.pkg && after.todayN===1,'today\'s pick counts once, in TODAY\'S PICKS');
   // edit: change kind while editing, cancel → restored; summary meanwhile shows the sent version
   await page.click('text=Unlock to edit'); await page.fill('#whoInp','Walter'); await page.click('#whoGo'); await page.waitForTimeout(200);
-  await page.click('.seg.three >> button:has-text("Full")'); await page.waitForTimeout(200);
+  await page.click('.seg.kind4 >> button:text-is("Full")'); await page.waitForTimeout(200);
   ok(await page.evaluate(()=>curSkid().kind==='full' && shiftData(S.day).tot.today===2),'while editing, the summary still counts the sent version');
   await page.click('button:has-text("Cancel edit")'); await page.waitForTimeout(250);
   ok(await page.evaluate(()=>curSkid().kind==='today' && curSkid().prevKind===undefined),'cancel edit also undoes the kind change');
@@ -457,9 +457,30 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   ok(w.n===0 && w.w && w.w.by==='Walter' && w.w.skids===nBefore && w.idx===0 && w.sum===0,'day cleared, search index cleared, note kept: '+JSON.stringify(w));
   ok(await page.isVisible('text=All records cleared'),'home shows who cleared the day');
   ok(errs.length===0,'no page errors '+errs.join(' | '));
+  // PARTIAL skid: works like Full, labelled Partial
+  { await page.evaluate(()=>{ S.modal=null; goHome(); }); await page.waitForTimeout(200);
+    await page.click('.newtile'); await page.waitForTimeout(150);
+    ok(await page.isVisible('.seg.kind4 button:has-text("PARTIAL")'),'new skid offers PARTIAL');
+    await page.click('.seg.kind4 button:has-text("PARTIAL")'); await page.click('.typebtn.refr'); await page.waitForTimeout(300);
+    ok(await page.evaluate(()=>isFull(curSkid()) && isPartial(curSkid())),'partial skid is a full skid marked partial');
+    if(!(await page.isVisible('#fJob'))){ await page.click('button:has-text("Add the job # and cases")'); await page.waitForTimeout(150); }
+    await page.fill('#fJob','665507'); await page.fill('#fProd','STEAK SIRLOIN PART TEST'); await page.fill('#fCs','8'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(400);
+    ok(await page.isVisible('button.retadd'),'partial skid can carry return boxes too');
+    ok(/Partial Skid \d+ REFRIGERATED/.test(await page.evaluate(()=>fileName(curSkid()))),'file name says Partial Skid');
+    await page.click('.seg.kind4.small button:text-is("Full")'); await page.waitForTimeout(300);
+    ok(await page.evaluate(()=>isFull(curSkid()) && !isPartial(curSkid())),'can switch Partial → Full');
+    await page.click('.seg.kind4.small button:text-is("Partial")'); await page.waitForTimeout(300);
+    ok(await page.evaluate(()=>isPartial(curSkid())),'can switch Full → Partial');
+    const pid=await page.evaluate(()=>{ const s=curSkid(); s.status='sent'; s.sentAt=Date.now(); s.lockedAt=Date.now(); return s.id; });
+    ok(await page.evaluate(id=>{ const c=shiftData(S.day).counted.find(c=>c.s.id===id); return c && c.cs===8; }, pid),'partial counts like full (8 cs)');
+    ok(await page.evaluate(()=>{ drawSummaryPages(S.date,S.day); return true; }),'report draws with FULL & PARTIAL table');
+    await page.evaluate(()=>{ S.modal=null; goHome(); }); await page.waitForTimeout(200);
+    ok(await page.evaluate(()=>[...document.querySelectorAll('.tile')].some(t=>/PARTIAL/.test(t.innerText)&&/665507/.test(t.innerText))),'tile shows PARTIAL');
+    await page.click('.newtile'); await page.waitForTimeout(150);
+    ok(await page.evaluate(()=>S.modal.kind==='partial'),'new skid remembers Partial as last kind'); await page.click('.sheet >> button:text-is("Cancel")'); }
   // FULL skid + a few return boxes from yesterday on the same pallet
   { await page.evaluate(()=>{ S.modal=null; goHome(); }); await page.waitForTimeout(200);
-    await page.click('.newtile'); await page.waitForTimeout(150); await page.click('.seg.three button:has-text("FULL")'); await page.click('.typebtn.frozen'); await page.waitForTimeout(300);
+    await page.click('.newtile'); await page.waitForTimeout(150); await page.click('.seg.kind4 button:has-text("FULL")'); await page.click('.typebtn.frozen'); await page.waitForTimeout(300);
     if(!(await page.isVisible('#fJob'))){ await page.click('button:has-text("Add the job # and cases")'); await page.waitForTimeout(150); }
     await page.fill('#fJob','601755'); await page.fill('#fProd','BEEF DICED FULL TEST'); await page.fill('#fCs','40'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(400);
     ok(await page.isVisible('button.retadd'),'full skid offers "Add return boxes"');

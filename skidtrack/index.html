@@ -72,6 +72,8 @@ h2{margin:0 0 8px;font-size:18px}
 .sbox.dark{background:#111827;color:#fff}
 .goes{border-radius:10px;padding:10px 12px;font-size:16px;font-weight:700}.goes.fz{background:#1e3a8a;color:#fff}.goes.rf{background:#fff;border:3px solid #111827}
 .chipbtn.fit{border:2px solid #0f766e}
+.seg.kind4{grid-template-columns:repeat(2,minmax(0,1fr))}.seg.kind4.small{grid-template-columns:repeat(4,minmax(0,1fr))}.seg.kind4.small button{font-size:14px;padding-left:2px;padding-right:2px}
+.seg button.on.partial{background:#fff7ed;color:#c2410c;box-shadow:inset 0 0 0 2px #f97316}.ktag.partial{background:#fff7ed!important;color:#c2410c!important;border:2px dashed #f97316}
 .seg.three{grid-template-columns:repeat(3,minmax(0,1fr))}.seg.small button{font-size:15px;min-height:46px}
 .seg button.on.today{background:#dc2626;color:#fff}
 .ktag.today{background:#dc2626;color:#fff}
@@ -1462,7 +1464,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.39';
+const APP_VERSION = 'v3.40';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1640,14 +1642,17 @@ function addsNote(l){ if(!l.adds||!l.adds.length) return ''; const base=Math.rou
 function isFull(sk){ return sk && sk.kind==='full'; }
 /* Today's pick: priority / add-on boxes that go straight to the driver — no bay, no sheet. */
 function isTodayOrder(sk){ return sk && sk.kind==='today'; }
-function kindLabel(sk){ return isTodayOrder(sk)?"TODAY'S PICK":isFull(sk)?'FULL':'MIXED'; }
-function kindName(k){ return k==='today'?"Today's pick":k==='full'?'Full':'Mixed'; }
+/* PARTIAL = a full skid (one job # of today) that isn't a full pallet; works exactly like Full */
+function isPartial(sk){ return !!(sk && isFull(sk) && sk.partial); }
+function kindLabel(sk){ return isTodayOrder(sk)?"TODAY'S PICK":isPartial(sk)?'PARTIAL':isFull(sk)?'FULL':'MIXED'; }
+function kindName(k){ return k==='today'?"Today's pick":k==='partial'?'Partial':k==='full'?'Full':'Mixed'; }
+function kindKey(sk){ return isTodayOrder(sk)?'today':isPartial(sk)?'partial':isFull(sk)?'full':'mixed'; }
 /* Rebox / Rework tags are switched off: those boxes go through the scale like any product, so they count as normal.
    Old tags stay saved. Set window.SKID_SHOW_WORK=true (or SHOW_WORK=true) to bring them back. */
 let SHOW_WORK = !!window.SKID_SHOW_WORK;
 function workLabel(sk){ if(!SHOW_WORK) return ''; return sk.work==='rebox'?'REBOX':sk.work==='rework'?'REWORK':''; }
-function kindTags(sk){ return `<span class="ktag ${isTodayOrder(sk)?'today':isFull(sk)?'full':''}">${kindLabel(sk)}</span>${workLabel(sk)?`<span class="wtag ${sk.work}">${workLabel(sk)}</span>`:''}`; }
-function lastKind(){ try{ return localStorage.getItem('skid_kind')==='full'?'full':'mixed'; }catch(e){ return 'mixed'; } } /* Today's pick is never pre-selected */
+function kindTags(sk){ return `<span class="ktag ${isTodayOrder(sk)?'today':isPartial(sk)?'partial':isFull(sk)?'full':''}">${kindLabel(sk)}</span>${workLabel(sk)?`<span class="wtag ${sk.work}">${workLabel(sk)}</span>`:''}`; }
+function lastKind(){ try{ const k=localStorage.getItem('skid_kind'); return k==='full'||k==='partial'?k:'mixed'; }catch(e){ return 'mixed'; } } /* Today's pick is never pre-selected */
 /* A number on a sheet that went to Warehouse is never used again, even if that skid was deleted. */
 function maxNum(day){ return Math.max(0, ...(day.skids||[]).map(s=>s.num), ...(day.deleted||[]).filter(d=>d.sent).map(d=>d.num)); }
 function nextNum(){ return maxNum(S.day)+1; }
@@ -1769,7 +1774,7 @@ function skidView(){
     actions = `<div class="seg">
         <button class="${sk.type==='REFRIGERATED'?'on':''}" onclick="setType('REFRIGERATED')">Refrigerated</button>
         <button class="${sk.type==='FROZEN'?'on fz':''}" onclick="setType('FROZEN')">Frozen</button></div>
-      <div class="seg three small"><button class="${isFull(sk)?'on':''}" onclick="setKind('full')">Full</button><button class="${sk.kind!=='full'&&!isTodayOrder(sk)?'on':''}" onclick="setKind('mixed')">Mixed</button><button class="${isTodayOrder(sk)?'on today':''}" onclick="setKind('today')">Today's pick</button></div>
+      <div class="seg kind4 small"><button class="${isFull(sk)&&!isPartial(sk)?'on':''}" onclick="setKind('full')">Full</button><button class="${isPartial(sk)?'on partial':''}" onclick="setKind('partial')">Partial</button><button class="${sk.kind!=='full'&&!isTodayOrder(sk)?'on':''}" onclick="setKind('mixed')">Mixed</button><button class="${isTodayOrder(sk)?'on today':''}" onclick="setKind('today')">Today's pick</button></div>
       ${SHOW_WORK?'':'<!--'}<div class="seg two small"><button class="${sk.work==='rebox'?'on tag':''}" aria-pressed="${sk.work==='rebox'}" onclick="setWork('rebox')">Rebox</button><button class="${sk.work==='rework'?'on tag':''}" aria-pressed="${sk.work==='rework'}" onclick="setWork('rework')">Rework</button></div>${SHOW_WORK?'':'-->'}
       ${canAdd?`<button class="btn dashed big" onclick="openLine(null)">${isFull(sk)?'+ Add the job # and cases':'+ Add job / product'}</button>`:''}${canAddRet?`<button class="btn dashed retadd" onclick="openLine(null,true)">+ Add return boxes <small>from an earlier day · any job #</small></button>`:''}
       <button class="btn primary big" ${lines.length?'':'disabled'} onclick="needName('check')">Final check &amp; lock</button>
@@ -2022,7 +2027,7 @@ function modalView(){
   const m = S.modal;
   if(m.type==='new') return sheet(`<h2>New skid · Skid ${nextNum()}</h2><div class="muted">Production date ${h(niceDate(S.date))}</div>
       <div class="lbl">KIND</div>
-      <div class="seg three"><button class="${m.kind==='full'?'on':''}" aria-pressed="${m.kind==='full'}" onclick="S.modal.kind='full';render()">FULL<small>One job #</small></button><button class="${m.kind==='mixed'?'on':''}" aria-pressed="${m.kind==='mixed'}" onclick="S.modal.kind='mixed';render()">MIXED<small>Several job #s</small></button><button class="${m.kind==='today'?'on today':''}" aria-pressed="${m.kind==='today'}" onclick="S.modal.kind='today';render()">TODAY'S PICK<small>Straight to driver</small></button></div>
+      <div class="seg kind4"><button class="${m.kind==='full'?'on':''}" aria-pressed="${m.kind==='full'}" onclick="S.modal.kind='full';render()">FULL<small>One job #</small></button><button class="${m.kind==='partial'?'on partial':''}" aria-pressed="${m.kind==='partial'}" onclick="S.modal.kind='partial';render()">PARTIAL<small>One job # · part pallet</small></button><button class="${m.kind==='mixed'?'on':''}" aria-pressed="${m.kind==='mixed'}" onclick="S.modal.kind='mixed';render()">MIXED<small>Several job #s</small></button><button class="${m.kind==='today'?'on today':''}" aria-pressed="${m.kind==='today'}" onclick="S.modal.kind='today';render()">TODAY'S PICK<small>Straight to driver</small></button></div>
       ${m.kind==='today'?`<div class="todaynote">Priority or add-on boxes for today's delivery. Even 1 box is fine. No bay and no sheet needed.</div>`:''}
 ${SHOW_WORK?`      <div class="lbl">REBOX OR REWORK? <span class="muted" style="font-weight:500;letter-spacing:0">only if it is</span></div>
       <div class="seg two"><button class="${m.work==='rebox'?'on tag':''}" aria-pressed="${m.work==='rebox'}" onclick="S.modal.work=S.modal.work==='rebox'?'':'rebox';render()">REBOX${m.work==='rebox'?' ✓':''}</button><button class="${m.work==='rework'?'on tag':''}" aria-pressed="${m.work==='rework'}" onclick="S.modal.work=S.modal.work==='rework'?'':'rework';render()">REWORK${m.work==='rework'?' ✓':''}</button></div>`:''}
@@ -2194,21 +2199,21 @@ function saveName(){ const v=$('nameInp').value.trim(); if(!v){ toast('Type your
 async function signOut(){ if(!confirm('Sign out of SkidTrack on this device?')) return; await firebase.auth().signOut(); location.reload(); }
 
 async function newSkid(type){
-  const id = uid(); const kind = S.modal&&(S.modal.kind==='full'||S.modal.kind==='today')?S.modal.kind:'mixed', work = S.modal&&S.modal.work||''; S.modal=null;
-  try{ if(kind!=='today') localStorage.setItem('skid_kind',kind); }catch(e){}
+  const id = uid(); const pick=S.modal&&S.modal.kind; const partial = pick==='partial'; const kind = (pick==='full'||partial)?'full':pick==='today'?'today':'mixed', work = S.modal&&S.modal.work||''; S.modal=null;
+  try{ if(kind!=='today') localStorage.setItem('skid_kind',partial?'partial':kind); }catch(e){}
   const ok = await mutate(day=>{
     const n = maxNum(day)+1;
-    const sk = {id, num:n, code:skidCode(S.date,n), date:S.date, type, kind, work, lines:[], status:'open', version:0, createdAt:Date.now(), history:[]};
-    hist(sk,'Skid started', [kindName(kind), work==='rebox'?'Rebox':work==='rework'?'Rework':'', type].filter(Boolean).join(' · '));
+    const sk = {id, num:n, code:skidCode(S.date,n), date:S.date, type, kind, partial, work, lines:[], status:'open', version:0, createdAt:Date.now(), history:[]};
+    hist(sk,'Skid started', [kindName(partial?'partial':kind), work==='rebox'?'Rebox':work==='rework'?'Rework':'', type].filter(Boolean).join(' · '));
     day.skids.push(sk);
   });
   if(ok!==false){ S.skidId=id; S.view='skid'; render(); if(kind!=='mixed') openLine(null); }
 }
 async function setWork(work){ const sk=curSkid(); if(!sk||sk.status==='sent') return; work=sk.work===work?'':work;
   await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status==='sent') return false; s.work=work; hist(s,'Tag changed', work?work.toUpperCase():'Normal packaging'); }); }
-async function setKind(kind){ const sk=curSkid(); if(!sk||sk.status==='sent'||sk.kind===kind) return;
-  if(kind==='full' && new Set(mainLines(sk).map(l=>String(l.job).trim())).size>1){ toast('A full skid has one job #. Remove the other jobs first.'); return; }
-  await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status==='sent') return false; s.kind=kind; hist(s,'Changed to '+kindName(kind),''); }); }
+async function setKind(kind){ const sk=curSkid(); if(!sk||sk.status==='sent'||kindKey(sk)===kind) return;
+  if((kind==='full'||kind==='partial') && new Set(mainLines(sk).map(l=>String(l.job).trim())).size>1){ toast('A full skid has one job #. Remove the other jobs first.'); return; }
+  await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status==='sent') return false; s.kind=(kind==='partial')?'full':kind; s.partial=(kind==='partial'); hist(s,'Changed to '+kindName(kind),''); }); }
 function handlerModal(){ const m=S.modal, names=recentPickers();
   return sheet(`<h2>Today's material handler</h2><div class="muted">${h(niceDate(S.date))}. This name fills in at the final check, so they don't type it every time. Anyone else can still tap "Not you?".</div>
     <label class="lbl" for="hInp">NAME</label><input class="inp" id="hInp" value="${h(m.who)}" autocomplete="off" autocorrect="off" spellcheck="false" oninput="S.modal.who=this.value" autofocus>
@@ -2340,7 +2345,7 @@ async function cancelEdit(){ const sk=curSkid(); if(!confirm(`Cancel editing and
   await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status!=='editing') return false; s.lines=s.prevLines||s.lines; s.type=s.prevType||s.type; if(s.prevKind!==undefined){ s.kind=s.prevKind; s.work=s.prevWork; } delete s.prevKind; delete s.prevWork; s.status='sent'; delete s.prevLines; delete s.prevType; hist(s,'Edit cancelled', `Back to v${s.version}`); }); }
 
 /* ---------- the sheet: drawn once on canvas, used for print AND PDF ---------- */
-function fileName(sk){ return `${sk.date} ${isTodayOrder(sk)?"Today's Pick":isFull(sk)?'Full':'Mixed'} Skid ${sk.num} ${workLabel(sk)?workLabel(sk)+' ':''}${sk.type}${(sk.version||1)>1?' UPDATED v'+sk.version:''}.pdf`; }
+function fileName(sk){ return `${sk.date} ${isTodayOrder(sk)?"Today's Pick":isPartial(sk)?'Partial':isFull(sk)?'Full':'Mixed'} Skid ${sk.num} ${workLabel(sk)?workLabel(sk)+' ':''}${sk.type}${(sk.version||1)>1?' UPDATED v'+sk.version:''}.pdf`; }
 function qrText(sk, mode){
   const t=totals(sk.lines||[]), lines=sk.lines||[];
   const L=[`${kindLabel(sk)} SKID ${sk.code}`, sk.type, `Production date: ${bigDate(sk.date)}`, `Skid ${sk.num} - version ${sk.version||1}${(sk.version||1)>1?' UPDATED':''}`];
@@ -2593,8 +2598,8 @@ function drawSummaryPages(ds, day){
   const sentTime=c=>clock(c.s.lockedAt||c.s.sentAt)+((c.s.version||1)>1?` · v${c.s.version}`:'')+(c.editing?' · editing':'');
   /* Full skids: one row per skid, so every skid has its number on the report */
   const fulls=d.counted.filter(c=>isFull(c.s) && c.lines.length);
-  if(fulls.length) table('FULL SKIDS', SHOW_WORK?[['SKID',.08,'',1],['JOB #',.12,'',1],['PRODUCT',.40],['STORAGE',.12],['WORK',.16],['CASES',.12,'r',1]]:[['SKID',.08,'',1],['JOB #',.14,'',1],['PRODUCT',.52],['STORAGE',.14],['CASES',.12,'r',1]],
-    fulls.map(c=>{ const l=c.lines[0]||{}; const r=['#'+c.s.num, String(l.job||'').trim(), (l.product||'')+(c.lines.length>1?` (+${c.lines.length-1} more)`:''), c.type==='FROZEN'?'Frozen':'Refrig.']; if(SHOW_WORK) r.push(workName(c.s.work||'')); r.push(c.cs); return r; }));
+  if(fulls.length) table(fulls.some(c=>isPartial(c.s))?'FULL & PARTIAL SKIDS':'FULL SKIDS', SHOW_WORK?[['SKID',.08,'',1],['JOB #',.11,'',1],['PRODUCT',.33],['KIND',.10],['STORAGE',.10],['WORK',.16],['CASES',.12,'r',1]]:[['SKID',.08,'',1],['JOB #',.13,'',1],['PRODUCT',.43],['KIND',.12],['STORAGE',.12],['CASES',.12,'r',1]],
+    fulls.map(c=>{ const l=c.lines[0]||{}; const r=['#'+c.s.num, String(l.job||'').trim(), (l.product||'')+(c.lines.length>1?` (+${c.lines.length-1} more)`:''), isPartial(c.s)?'Partial':'Full', c.type==='FROZEN'?'Frozen':'Refrig.']; if(SHOW_WORK) r.push(workName(c.s.work||'')); r.push(c.cs); return r; }));
   /* Mixed skids: one small table per skid, same layout as Cases by job # (wider Work column for "Mixed skid · Rebox") */
   const MIXCOLS=[['JOB #',.12,'',1],['PRODUCT',.42],['STORAGE',.12],['WORK',.22],['CASES',.12,'r',1]];
   const mixed=d.counted.filter(c=>!isTodayOrder(c.s) && !isFull(c.s) && c.lines.length);
