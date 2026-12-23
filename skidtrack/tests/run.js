@@ -457,5 +457,24 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   ok(w.n===0 && w.w && w.w.by==='Walter' && w.w.skids===nBefore && w.idx===0 && w.sum===0,'day cleared, search index cleared, note kept: '+JSON.stringify(w));
   ok(await page.isVisible('text=All records cleared'),'home shows who cleared the day');
   ok(errs.length===0,'no page errors '+errs.join(' | '));
+  // FULL skid + a few return boxes from yesterday on the same pallet
+  { await page.evaluate(()=>{ S.modal=null; goHome(); }); await page.waitForTimeout(200);
+    await page.click('.newtile'); await page.waitForTimeout(150); await page.click('.seg.three button:has-text("FULL")'); await page.click('.typebtn.frozen'); await page.waitForTimeout(300);
+    if(!(await page.isVisible('#fJob'))){ await page.click('button:has-text("Add the job # and cases")'); await page.waitForTimeout(150); }
+    await page.fill('#fJob','601755'); await page.fill('#fProd','BEEF DICED FULL TEST'); await page.fill('#fCs','40'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(400);
+    ok(await page.isVisible('button.retadd'),'full skid offers "Add return boxes"');
+    await page.click('button.retadd'); await page.waitForTimeout(150);
+    ok(await page.isChecked('#fRet'),'return box already ticked');
+    await page.fill('#fJob','604595'); await page.fill('#fProd','BEEF FAJITA RET TEST'); await page.fill('#fCs','3'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(400);
+    ok(await page.evaluate(()=>curSkid().lines.length===2 && curSkid().lines.some(l=>l.job==='604595'&&l.ret)),'full skid holds a different job # as a return');
+    await page.click('button.retadd'); await page.waitForTimeout(150); await page.uncheck('#fRet'); await page.waitForTimeout(150);
+    await page.fill('#fJob','604411'); await page.fill('#fProd','X'); await page.fill('#fCs','2'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(300);
+    ok(await page.isVisible('#lineErr') && /Not today's production/.test(await page.innerText('#lineErr')),'a second job # of today is still refused on a full skid');
+    await page.click('.sheet >> button:text-is("Cancel")'); await page.waitForTimeout(150);
+    const sid=await page.evaluate(()=>{ const s=curSkid(); s.status='sent'; s.sentAt=Date.now(); s.lockedAt=Date.now(); return s.id; });
+    const r=await page.evaluate(id=>{ const d=shiftData(S.day); const c=d.counted.find(c=>c.s.id===id); return {cs:c.cs, ret:d.returns.filter(x=>x.job==='604595').reduce((a,x)=>a+x.cs,0)}; }, sid);
+    ok(r.cs===40 && r.ret===3,'full skid counts 40 for today, 3 go to RETURNS: '+JSON.stringify(r));
+    await page.evaluate(()=>{ S.modal=null; goHome(); }); await page.waitForTimeout(200);
+    ok(await page.evaluate(()=>[...document.querySelectorAll('.tile')].some(t=>/601755/.test(t.innerText)&&/1 RETURN/.test(t.innerText))),'full tile shows its job # + "1 RETURN"'); }
   console.log(fails.length?'FAILED '+fails.length:'ALL PASS'); srv.close(); await b.close(); process.exit(fails.length?1:0);
 })();

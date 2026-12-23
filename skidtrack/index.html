@@ -101,6 +101,7 @@ h2{margin:0 0 8px;font-size:18px}
 .handler.slim{padding:6px 10px;border-width:1.5px;gap:8px;justify-content:flex-start}.handler.slim .hname{font-size:17px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.handler.slim .btn{min-height:38px}
 .searchbox.big{min-height:84px;border-width:3px;font-size:20px;color:#111827;box-shadow:0 2px 8px rgba(15,118,110,.15)}
 .searchbox.big svg{width:30px;height:30px}.searchbox.big b{display:block;font-size:22px}.searchbox.big small{display:block;font-size:14px;color:#4b5563;font-weight:500}
+.btn.retadd{border-color:#f59e0b;color:#92400e;background:#fffbeb}.btn.retadd small{display:block;font-size:12px;font-weight:500}
 .rettag{display:inline-block;background:#fef3c7;color:#92400e;border:1.5px solid #f59e0b;font-size:11px;font-weight:900;letter-spacing:.5px;padding:1px 6px;border-radius:5px}
 .retbox{border:2px dashed #d1d5db;border-radius:12px;padding:10px 12px;margin:10px 0}.retbox.on{border:2px solid #f59e0b;background:#fffbeb}
 .retchk{display:flex;gap:10px;align-items:flex-start;cursor:pointer}.retchk input{width:24px;height:24px;flex-shrink:0;margin-top:2px}.retchk small{display:block;color:#6b7280;font-size:13px;font-weight:500}
@@ -1461,7 +1462,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.38';
+const APP_VERSION = 'v3.39';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1496,6 +1497,7 @@ function skidCode(ds,n){ return 'MS-'+ds.slice(2,4)+ds.slice(5,7)+ds.slice(8,10)
 function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('show'),2600); }
 /* a RETURN line: boxes from an earlier day's production going back to Warehouse — on the skid, but not in today's totals */
 function isRet(l){ return !!(l && l.ret); }
+function mainLines(sk){ return (sk&&sk.lines||[]).filter(l=>!isRet(l)); }
 function retTag(l){ return isRet(l) ? `RETURN · made ${shortDate(l.ret)}` : ''; }
 function lineLabel(l){ return (l.job?l.job+' ':'')+(l.product||''); }
 function getName(){ try{ return localStorage.getItem('skid_name')||''; }catch(e){ return ''; } }
@@ -1695,6 +1697,8 @@ function statusChip(sk){
 }
 /* job # on the tile: full skids and one-job orders show the job # and product; mixed show how many jobs */
 function tileJobs(sk){ const ls=sk.lines||[]; if(!ls.length) return '';
+  const ml=mainLines(sk), nr=ls.length-ml.length;
+  if(isFull(sk) && ml.length && nr) return `<span class="tjob"><b>${h(String(ml[0].job).trim())}</b><span class="tprod">${h(ml[0].product||'')} <span class="rettag">+ ${nr} RETURN</span></span></span>`;
   if(ls.length===1) return `<span class="tjob"><b>${h(String(ls[0].job).trim())}</b><span class="tprod">${isRet(ls[0])?'<span class="rettag">RETURN</span> ':''}${h(ls[0].product||'')}</span></span>`;
   /* several jobs: "11 JOBS" in the same big type as a full skid's job #, "tap to view all" under it */
   return `<span class="tjob"><b>${ls.length} JOBS</b><span class="tprod">${ls.some(isRet)?`<span class="rettag">${ls.filter(isRet).length} RETURN</span> · `:''}tap to view all</span></span>`; }
@@ -1759,7 +1763,7 @@ function skidView(){
       ${editable?`<button class="btn ghost small-btn" onclick="openLine('${l.id}')" aria-label="Edit line ${i+1}">Edit</button>`:''}
     </div>`; }).join('');
   const banner = `<div class="banner ${sk.type==='FROZEN'?'frozen':'refr'}">${sk.type}</div><div class="tagrow">${kindTags(sk)}<span class="muted small">${isTodayOrder(sk)?'Straight to the driver · no bay, no sheet':isFull(sk)?'One job # on this skid':'Several job #s on this skid'}</span></div>`;
-  const canAdd = !isFull(sk) || !lines.length;
+  const canAdd = !isFull(sk) || !mainLines(sk).length; const canAddRet = isFull(sk) && mainLines(sk).length>0;
   let actions = '';
   if(editable){
     actions = `<div class="seg">
@@ -1767,7 +1771,7 @@ function skidView(){
         <button class="${sk.type==='FROZEN'?'on fz':''}" onclick="setType('FROZEN')">Frozen</button></div>
       <div class="seg three small"><button class="${isFull(sk)?'on':''}" onclick="setKind('full')">Full</button><button class="${sk.kind!=='full'&&!isTodayOrder(sk)?'on':''}" onclick="setKind('mixed')">Mixed</button><button class="${isTodayOrder(sk)?'on today':''}" onclick="setKind('today')">Today's pick</button></div>
       ${SHOW_WORK?'':'<!--'}<div class="seg two small"><button class="${sk.work==='rebox'?'on tag':''}" aria-pressed="${sk.work==='rebox'}" onclick="setWork('rebox')">Rebox</button><button class="${sk.work==='rework'?'on tag':''}" aria-pressed="${sk.work==='rework'}" onclick="setWork('rework')">Rework</button></div>${SHOW_WORK?'':'-->'}
-      ${canAdd?`<button class="btn dashed big" onclick="openLine(null)">${isFull(sk)?'+ Add the job # and cases':'+ Add job / product'}</button>`:''}
+      ${canAdd?`<button class="btn dashed big" onclick="openLine(null)">${isFull(sk)?'+ Add the job # and cases':'+ Add job / product'}</button>`:''}${canAddRet?`<button class="btn dashed retadd" onclick="openLine(null,true)">+ Add return boxes <small>from an earlier day · any job #</small></button>`:''}
       <button class="btn primary big" ${lines.length?'':'disabled'} onclick="needName('check')">Final check &amp; lock</button>
       ${sk.status==='editing'?`<button class="btn big" onclick="cancelEdit()">Cancel edit (keep v${sk.version||1})</button>`:''}
       <button class="btn danger" onclick="needName('delete')">Delete this skid</button>`;
@@ -2121,7 +2125,7 @@ function editCasesHint(){ const sk=curSkid(), l=(sk.lines||[]).find(x=>x.id===S.
   const was=Math.round(num(l.cases)), pk=Math.round(num(l.pickedCs||0));
   return `<div class="hintbox">Now <b>${was} cs</b>${pk?` · <b>${pk} already picked</b> by Warehouse`:''}. Type the <b>new total</b>: to add 5 more, type <b>${was+5}</b>.${pk?` It can't go below ${pk}.`:''}</div>`; }
 function recentFull(){ const cur=curSkid(); const seen={}, out=[];
-  [...S.day.skids].filter(s=>isFull(s)&&(!cur||s.id!==cur.id)&&(s.lines||[]).length).sort((a,b)=>b.num-a.num).forEach(s=>{ const l=s.lines[0], k=l.job+'|'+l.cases; if(!seen[k]&&out.length<3){ seen[k]=1; out.push({job:l.job, product:l.product, cases:String(Math.round(num(l.cases)))}); } });
+  [...S.day.skids].filter(s=>isFull(s)&&(!cur||s.id!==cur.id)&&mainLines(s).length).sort((a,b)=>b.num-a.num).forEach(s=>{ const l=mainLines(s)[0], k=l.job+'|'+l.cases; if(!seen[k]&&out.length<3){ seen[k]=1; out.push({job:l.job, product:l.product, cases:String(Math.round(num(l.cases)))}); } });
   return out; }
 function fillLast(k){ const r=recentFull()[k]; if(!r) return; const d=S.modal.draft; d.job=r.job; d.product=r.product; d.cases=r.cases; d.autoFilled=!!libById(r.job); S.modal.picked=true;
   $('fJob').value=d.job; $('fProd').value=d.product; $('fCs').value=d.cases; $('sugg').innerHTML=''; $('jobSugg').innerHTML=''; refreshLineHints(); }
@@ -2203,7 +2207,7 @@ async function newSkid(type){
 async function setWork(work){ const sk=curSkid(); if(!sk||sk.status==='sent') return; work=sk.work===work?'':work;
   await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status==='sent') return false; s.work=work; hist(s,'Tag changed', work?work.toUpperCase():'Normal packaging'); }); }
 async function setKind(kind){ const sk=curSkid(); if(!sk||sk.status==='sent'||sk.kind===kind) return;
-  if(kind==='full' && (sk.lines||[]).length>1){ toast('A full skid has one job #. Remove the other jobs first.'); return; }
+  if(kind==='full' && new Set(mainLines(sk).map(l=>String(l.job).trim())).size>1){ toast('A full skid has one job #. Remove the other jobs first.'); return; }
   await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status==='sent') return false; s.kind=kind; hist(s,'Changed to '+kindName(kind),''); }); }
 function handlerModal(){ const m=S.modal, names=recentPickers();
   return sheet(`<h2>Today's material handler</h2><div class="muted">${h(niceDate(S.date))}. This name fills in at the final check, so they don't type it every time. Anyone else can still tap "Not you?".</div>
@@ -2228,9 +2232,9 @@ async function fixSkidType(type){ const sk=curSkid(); if(!sk||!S.modal) return;
   const ok=await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status==='sent') return false; hist(s,'Changed to '+type, 'was '+s.type+' · from the storage warning'); s.type=type; });
   if(ok!==false){ render(); toast(`Skid ${sk.num} is now ${type}`); } }
 function keepSkidType(){ if(!S.modal) return; S.modal.typeOk=String(S.modal.draft.job||'').trim(); refreshLineHints(); }
-function openLine(lineId){
+function openLine(lineId, asReturn){
   const sk=curSkid(); const l = lineId ? (sk.lines||[]).find(x=>x.id===lineId) : null;
-  openModal('line', {lineId, draft: l ? {...l, autoFilled:false} : {id:uid(), job:'', product:'', cases:'', lbs:'', autoFilled:false}, picked: !!l});
+  openModal('line', {lineId, draft: l ? {...l, autoFilled:false} : {id:uid(), job:'', product:'', cases:'', lbs:'', autoFilled:false, ret: asReturn?addDays(S.date,-1):''}, picked: !!l});
 }
 async function saveLine(){
   const keep=S.modal; /* if the save fails (no Wi-Fi), the window comes back with everything still typed in */
@@ -2245,7 +2249,9 @@ async function saveLine(){
   if(!libById(d.job) && !/^\d{6}$/.test(d.job) && !confirm(`Check the job #: ${d.job}\n\nIt has ${d.job.replace(/\D/g,'').length===d.job.length?d.job.length+' digits':'letters or symbols in it'} — job #s are usually 6 digits, and it's not in the library yet.\n\nOK = save it anyway\nCancel = go back and fix it`)) return;
   d.cases = String(Math.round(num(d.cases))); d.lbs = lbsFmt(d.lbs);
   const sk=curSkid(), lineId=S.modal.lineId;
-  if(isFull(sk) && !lineId && (sk.lines||[]).length && String(sk.lines[0].job).trim()!==d.job){ err.textContent='A full skid has one job #. Change it to Mixed to add another job.'; err.style.display='block'; return; }
+  /* a full skid has ONE job # of today's production; return boxes (earlier days) can ride along with any job # */
+  const others=mainLines(sk).filter(x=>x.id!==lineId);
+  if(isFull(sk) && !d.ret && others.length && String(others[0].job).trim()!==d.job){ err.textContent=`A full skid has one job # of today's production. If these are boxes from an earlier day, tick "Not today's production" below. Otherwise change the skid to Mixed.`; err.style.display='block'; return; }
   /* Same job # already on this skid? Add to that line (one line on the sheet) and remember what was added, when, and by whom. */
   const same = !lineId && (sk.lines||[]).find(x=>String(x.job).trim()===d.job && (x.ret||'')===(d.ret||''));
   if(same){
