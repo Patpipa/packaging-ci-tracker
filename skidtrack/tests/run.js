@@ -468,7 +468,15 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
     await page.fill('#fJob','604595'); await page.fill('#fProd','BEEF FAJITA RET TEST'); await page.fill('#fCs','3'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(400);
     ok(await page.evaluate(()=>curSkid().lines.length===2 && curSkid().lines.some(l=>l.job==='604595'&&l.ret)),'full skid holds a different job # as a return');
     await page.click('button.retadd'); await page.waitForTimeout(150);
-    await page.fill('#fJob','601755'); await page.fill('#fProd','BEEF DICED FULL TEST'); await page.fill('#fCs','5'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(400);
+    await page.fill('#fJob','601755'); await page.fill('#fProd','BEEF DICED FULL TEST'); await page.fill('#fCs','5');
+    const d3=await page.evaluate(()=>addDays(S.date,-3)); await page.fill('#fRetD', d3); await page.dispatchEvent('#fRetD','change');
+    await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(400);
+    ok(await page.evaluate(d3=>curSkid().lines.some(l=>l.job==='601755'&&l.ret===d3), d3),'return date can be changed (3 days back)');
+    const sl=await page.evaluate(()=>curSkid().lines.find(l=>l.job==='601755'&&l.ret).id); await page.evaluate(id=>openLine(id), sl); await page.waitForTimeout(150);
+    await page.fill('#fRetD', await page.evaluate(()=>S.date)); await page.dispatchEvent('#fRetD','change'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(300);
+    ok(/must be before/.test(await page.innerText('#lineErr')),'return date of today is refused');
+    await page.fill('#fRetD', await page.evaluate(()=>addDays(S.date,-7))); await page.dispatchEvent('#fRetD','change'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(300);
+    ok(await page.evaluate(()=>curSkid().lines.some(l=>l.job==='601755'&&l.ret===addDays(S.date,-7))),'return date can be edited later (a week back)');
     ok(await page.evaluate(()=>{ const ls=curSkid().lines.filter(l=>l.job==='601755'); return ls.length===2 && ls.some(l=>!l.ret&&l.cases==='40') && ls.some(l=>l.ret&&l.cases==='5'); }),'same job # as return on a full skid: own line, today\'s 40 not changed');
     await page.click('button.retadd'); await page.waitForTimeout(150); await page.uncheck('#fRet'); await page.waitForTimeout(150);
     await page.fill('#fJob','604411'); await page.fill('#fProd','X'); await page.fill('#fCs','2'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(300);
