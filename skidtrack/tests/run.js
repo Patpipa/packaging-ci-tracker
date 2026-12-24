@@ -457,6 +457,15 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
   ok(w.n===0 && w.w && w.w.by==='Walter' && w.w.skids===nBefore && w.idx===0 && w.sum===0,'day cleared, search index cleared, note kept: '+JSON.stringify(w));
   ok(await page.isVisible('text=All records cleared'),'home shows who cleared the day');
   ok(errs.length===0,'no page errors '+errs.join(' | '));
+  // FIFO: return boxes on today's skid are older stock → pick first
+  { const r=await page.evaluate(()=>{ const keep=S.index; const T=S.date;
+      S.index={ ra:{date:T,num:5,type:'FROZEN',kind:'mixed',sentAt:1,jobs:[{job:'999001',product:'FIFO RET',cases:'4',left:4,ret:addDays(T,-3)}]},
+                rb:{date:addDays(T,-1),num:2,type:'FROZEN',kind:'full',sentAt:1,jobs:[{job:'999001',product:'FIFO RET',cases:'10',left:10}]} };
+      S.view='search'; S.search='999001'; render(); renderResults(); const first=document.querySelector('.rescard.fifo1'); const txt=first?first.innerText:'';
+      const old=olderStock({id:'rb',date:addDays(T,-1),num:2,lines:[{id:'x',job:'999001',cases:'10'}]});
+      S.index=keep; S.view='home'; S.search=''; render(); return {txt, old:old.map(o=>o.id)}; });
+    ok(/SKID 5/.test(r.txt) && /RETURN/.test(r.txt),'FIFO: return boxes (made 3 days ago) are PICK FIRST');
+    ok(r.old.includes('ra'),'FIFO warning knows the return boxes are older'); }
   // Teams update popup after Final check & lock, and the report image
   { await page.evaluate(()=>{ window.__noSentPopup=false; S.modal=null; goHome(); }); await page.waitForTimeout(200);
     await page.click('.newtile'); await page.waitForTimeout(150); await page.click('.seg.kind4 button:has-text("MIXED")'); await page.click('.typebtn.frozen'); await page.waitForTimeout(300);
@@ -490,9 +499,26 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
     ok(await page.evaluate(()=>isFull(curSkid()) && !isPartial(curSkid())),'can switch Partial → Full');
     await page.click('.seg.kind4.small button:text-is("Partial")'); await page.waitForTimeout(300);
     ok(await page.evaluate(()=>isPartial(curSkid())),'can switch Full → Partial');
-    const pid=await page.evaluate(()=>{ const s=curSkid(); s.status='sent'; s.sentAt=Date.now(); s.lockedAt=Date.now(); return s.id; });
+    const pid=await page.evaluate(async()=>{ const s=curSkid(); S.modal={type:'check',by:'Walter'}; await lockSkid(); return s.id; }); await page.waitForTimeout(300);
     ok(await page.evaluate(id=>{ const c=shiftData(S.day).counted.find(c=>c.s.id===id); return c && c.cs===8; }, pid),'partial counts like full (8 cs)');
     ok(await page.evaluate(()=>{ drawSummaryPages(S.date,S.day); return true; }),'report draws with FULL & PARTIAL table');
+    // edit tracking: Partial ↔ Full and return toggles must make a new version; cancel restores Partial
+    await page.evaluate(id=>openSkid(id), pid); await page.waitForTimeout(150);
+    await page.evaluate(async()=>{ await unlockSkid('Walter'); }); await page.waitForTimeout(200);
+    await page.evaluate(async()=>{ await setKind('full'); }); await page.waitForTimeout(200);
+    ok(await page.evaluate(id=>{ const c=shiftData(S.day).counted.find(c=>c.s.id===id); return c && isPartial(c.s); }, pid),'while editing, report still shows the sent kind (Partial)');
+    await page.evaluate(async()=>{ await cancelEdit(); }).catch(async()=>{ await page.click('button:has-text("Cancel edit")'); }); await page.waitForTimeout(250);
+    ok(await page.evaluate(()=>isPartial(curSkid()) && curSkid().status==='sent'),'cancel edit puts Partial back');
+    await page.evaluate(async()=>{ await unlockSkid('Walter'); await setKind('full'); S.modal={type:'check',by:'Walter'}; await lockSkid(); }); await page.waitForTimeout(300);
+    ok(await page.evaluate(()=>curSkid().version===2 && !isPartial(curSkid()) && /Partial → Full/.test(JSON.stringify(curSkid().history||curSkid().hist||[]))),'Partial → Full is a real change (v2)');
+    const l0=await page.evaluate(()=>curSkid().lines[0].id);
+    await page.evaluate(async(id)=>{ await unlockSkid('Walter'); }, l0); await page.waitForTimeout(150);
+    await page.evaluate(id=>openLine(id), l0); await page.waitForTimeout(150); await page.check('#fRet'); await page.waitForTimeout(150); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(300);
+    await page.evaluate(async()=>{ S.modal={type:'check',by:'Walter'}; await lockSkid(); }); await page.waitForTimeout(300);
+    ok(await page.evaluate(()=>curSkid().version===3 && /marked RETURN/.test(JSON.stringify(curSkid().history||curSkid().hist||[]))),'marking a line as return makes v3');
+    await page.evaluate(async()=>{ await unlockSkid('Walter'); const l=curSkid().lines[0]; S.modal={type:'line',lineId:l.id,draft:{...l,ret:''}}; await saveLine(); await setKind('partial'); S.modal={type:'check',by:'Walter'}; await lockSkid(); }); await page.waitForTimeout(300);
+    ok(await page.evaluate(()=>curSkid().version===4 && isPartial(curSkid()) && !curSkid().lines[0].ret),'back to Partial, not a return (v4)');
+
     await page.evaluate(()=>{ S.modal=null; goHome(); }); await page.waitForTimeout(200);
     ok(await page.evaluate(()=>[...document.querySelectorAll('.tile')].some(t=>/PARTIAL/.test(t.innerText)&&/665507/.test(t.innerText))),'tile shows PARTIAL');
     await page.click('.newtile'); await page.waitForTimeout(150);

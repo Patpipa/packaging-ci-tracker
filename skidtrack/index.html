@@ -1464,7 +1464,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.41';
+const APP_VERSION = 'v3.42';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1497,11 +1497,12 @@ function lbsFmt(v){ return num(v).toFixed(1); }
 function totals(lines){ return lines.reduce((a,l)=>({cs:a.cs+num(l.cases), lb:a.lb+num(l.lbs)}),{cs:0,lb:0}); }
 function skidCode(ds,n){ return 'MS-'+ds.slice(2,4)+ds.slice(5,7)+ds.slice(8,10)+'-'+pad2(n); }
 function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('show'),2600); }
+function lineLabel(l){ return (l&&l.ret?'RETURN ':'')+lineLabel0(l); }
 /* a RETURN line: boxes from an earlier day's production going back to Warehouse — on the skid, but not in today's totals */
 function isRet(l){ return !!(l && l.ret); }
 function mainLines(sk){ return (sk&&sk.lines||[]).filter(l=>!isRet(l)); }
 function retTag(l){ return isRet(l) ? `RETURN · made ${shortDate(l.ret)}` : ''; }
-function lineLabel(l){ return (l.job?l.job+' ':'')+(l.product||''); }
+function lineLabel0(l){ return (l.job?l.job+' ':'')+(l.product||''); }
 function getName(){ try{ return localStorage.getItem('skid_name')||''; }catch(e){ return ''; } }
 function setName(n){ try{ localStorage.setItem('skid_name',n); }catch(e){} }
 function recentCheckers(){ try{ return JSON.parse(localStorage.getItem('skid_checkers')||'[]'); }catch(e){ return []; } }
@@ -1622,7 +1623,7 @@ async function learnStorage(sk){
 
 /* ---------- search index: one small list of every skid (last 45 days) so a job # can be found on any day ---------- */
 function idxEntry(sk){ return {date:sk.date, num:sk.num, code:sk.code, type:sk.type, kind:sk.kind||'mixed', work:sk.work||'', status:sk.status, sentAt:sk.sentAt||null,
-  jobs:(sk.lines||[]).map(l=>({job:l.job, product:l.product, cases:l.cases, left:csLeft(l)})), loc:sk.loc||null, picked:sk.picked||null}; }
+  jobs:(sk.lines||[]).map(l=>{ const j={job:l.job, product:l.product, cases:l.cases, left:csLeft(l)}; if(l.ret) j.ret=l.ret; return j; }), loc:sk.loc||null, picked:sk.picked||null}; }
 async function updateIndex(ds, day){
   const ref=db.collection('tracker').doc('skidIndex'); const cutoff=addDays(todayStr(),-45);
   try{ await db.runTransaction(async t=>{ const snap=await t.get(ref); let m={}; if(snap.exists && snap.data().data) m=JSON.parse(snap.data().data);
@@ -1850,10 +1851,11 @@ function pickerGo(){ const who=String(S.modal.who||'').trim(); if(who.length<2){
   openPickList(who, null); }
 function openPickList(who, fifo){ const sk=curSkid(); const q={}; (sk.lines||[]).forEach(l=>q[l.id]=0); openModal('pick',{q, order:'', who, fifo}); }
 /* FIFO: older skids (earlier date, or same date and lower number) still holding cases of a job on this skid */
-function olderStock(sk){ const mine=ageKey(sk.date,sk.num), out=[];
-  (sk.lines||[]).filter(l=>csLeft(l)>0).forEach(l=>{ const job=String(l.job).trim();
-    Object.entries(S.index).forEach(([id,e])=>{ if(id===sk.id || e.kind==='today' || !e.sentAt || e.picked) return; if(!(ageKey(e.date,e.num)<mine)) return;
-      (e.jobs||[]).forEach(j=>{ if(String(j.job).trim()===job && num(j.left)>0) out.push({id, job, product:j.product, date:e.date, num:e.num, left:Math.round(num(j.left)), loc:e.loc}); }); }); });
+function olderStock(sk){ const out=[];
+  (sk.lines||[]).filter(l=>csLeft(l)>0).forEach(l=>{ const job=String(l.job).trim(); const mine=ageKey(l.ret&&l.ret<sk.date?l.ret:sk.date, sk.num);
+    Object.entries(S.index).forEach(([id,e])=>{ if(id===sk.id || e.kind==='today' || !e.sentAt || e.picked) return;
+      (e.jobs||[]).forEach(j=>{ if(String(j.job).trim()!==job || !(num(j.left)>0)) return; const d=j.ret&&j.ret<e.date?j.ret:e.date;
+        if(ageKey(d,e.num)<mine) out.push({id, job, product:j.product, date:d, num:e.num, left:Math.round(num(j.left)), loc:e.loc}); }); }); });
   return out.sort((a,b)=>ageKey(a.date,a.num).localeCompare(ageKey(b.date,b.num))); }
 const FIFO_REASONS=[['far','Long-distance delivery (e.g. Alberta) · freshest date'],['blocked','Old skid blocked in'],['customer','Customer wants newest date'],['other','Other']];
 function fifoModal(){ const m=S.modal, sk=curSkid(), o=m.older;
@@ -1959,19 +1961,20 @@ function renderResults(){
   const hits=[]; Object.entries(S.index).forEach(([id,e])=>{ const jobs=(e.jobs||[]).filter(j=>String(j.job||'').toLowerCase().includes(q)||String(j.product||'').toLowerCase().includes(q)); if(jobs.length) hits.push({id,e,jobs}); });
   if(!hits.length){ box.innerHTML='<div class="empty">No skid found with that job # in the last 45 days.</div>'; return; }
   hits.sort((a,b)=>ageKey(b.e.date,b.e.num).localeCompare(ageKey(a.e.date,a.e.num)));
-  const daysOld=d=>{ const n=Math.round((dateObj(todayStr())-dateObj(d))/864e5); return n<=0?'today':n===1?'1 day old':n+' days old'; };
-  let rank={};
+  const daysOld0=d=>{ const n=Math.round((dateObj(todayStr())-dateObj(d))/864e5); return n<=0?'today':n===1?'1 day old':n+' days old'; };
+  const daysOld=daysOld0; let rank={};
+  const madeOf=x=>{ const rd=x.jobs.map(j=>j.ret).filter(Boolean).sort()[0]; return rd&&rd<x.e.date?rd:x.e.date; };
   const card=x=>{ const e=x.e, r=rank[x.id]; return `<button class="rescard ${r===1?'fifo1':r?'fifo2':''}" onclick="openFromIndex('${e.date}','${x.id}')">
-      ${r===1?`<div class="fifotag first">① PICK FIRST · OLDEST <span>· ${daysOld(e.date)}</span></div>`:r?`<div class="fifotag">${['','①','②','③','④','⑤'][r]||r+'.'} Next · after the older one is used up <span>· ${daysOld(e.date)}</span></div>`:''}
+      ${r===1?`<div class="fifotag first">① PICK FIRST · OLDEST <span>· ${daysOld(madeOf(x))}</span></div>`:r?`<div class="fifotag">${['','①','②','③','④','⑤'][r]||r+'.'} Next · after the older one is used up <span>· ${daysOld(madeOf(x))}</span></div>`:''}
       <div class="row between"><span><span class="resskid">SKID ${e.num}</span> <span class="resdate">${h(niceDate(e.date))}</span></span>${typeBadge(e.type)}</div>
       ${x.jobs.map(j=>{ const part=j.left!=null&&j.left<num(j.cases);
         const q = part ? (j.left?`<span class="qty"><b>${j.left}</b> cs left<small>of ${h(j.cases)} cs</small></span>`:`<span class="qty done"><s>${h(j.cases)} cs</s><small>all picked</small></span>`) : `<span class="qty"><b>${h(j.cases)}</b> cs</span>`;
-        return `<div class="resjob"><span class="small">Job <b>${h(j.job)}</b> ${h(j.product||'')}</span>${q}</div>`; }).join('')}
+        return `<div class="resjob"><span class="small">${j.ret?`<span class="rettag">RETURN · made ${shortDate(j.ret)}</span> `:''}Job <b>${h(j.job)}</b> ${h(j.product||'')}</span>${q}</div>`; }).join('')}
       <div class="resloc ${e.loc?'':'none'}">${e.loc?pin(22)+' '+h(locText(e.loc)):e.kind==='today'?(e.sentAt?"<b>Today's pick</b> · went straight to the driver":"<b>Today's pick</b> · not sent yet"):`${PIN} No bay yet · <b>goes to the ${goesTo(e.type)}</b>`}</div>
       ${e.picked?'<div class="muted small">Picked '+MONs[new Date(e.picked.at).getMonth()]+' '+new Date(e.picked.at).getDate()+'</div>':''}</button>`; };
   const gone=x=>x.e.picked || x.jobs.every(j=>j.left===0) || (x.e.kind==='today' && x.e.sentAt);
   /* FIFO: stock still in Warehouse is listed oldest first; with one job # the oldest gets "PICK FIRST" */
-  const age=x=>ageKey(x.e.date,x.e.num), oldest=(a,b)=>age(a).localeCompare(age(b));
+  const age=x=>{ const rd=x.jobs.map(j=>j.ret).filter(Boolean).sort()[0]; return ageKey(rd&&rd<x.e.date?rd:x.e.date, x.e.num); }, oldest=(a,b)=>age(a).localeCompare(age(b));
   const inWh=hits.filter(x=>!gone(x)).sort(oldest), oneJob=new Set(inWh.flatMap(x=>x.jobs.map(j=>String(j.job).trim()))).size===1;
   if(inWh.length>1 && oneJob) inWh.forEach((x,i)=>rank[x.id]=i+1);
   const inBay=inWh.filter(x=>x.e.loc), noBay=inWh.filter(x=>!x.e.loc), picked=hits.filter(gone);
@@ -2304,7 +2307,7 @@ function diffLines(prev, cur, prevType, curType){
   const out=[]; const pm={}; (prev||[]).forEach(l=>pm[l.id]=l);
   if(prevType && prevType!==curType) out.push(`Type ${prevType} → ${curType}`);
   (cur||[]).forEach(l=>{ const p=pm[l.id]; if(!p) out.push(`Added ${lineLabel(l)} (${l.cases} cs${lbPart(l.lbs)})`);
-    else { const ch=[]; if(p.job!==l.job) ch.push(`job ${p.job}→${l.job}`); if(p.product!==l.product) ch.push(`product → ${l.product}`); if(String(p.cases)!==String(l.cases)) ch.push(`${p.cases}→${l.cases} cs`); if(lbsFmt(p.lbs)!==lbsFmt(l.lbs) && (num(p.lbs)>0||num(l.lbs)>0)) ch.push(`${lbsFmt(p.lbs)}→${lbsFmt(l.lbs)} lb`); if(ch.length) out.push(`Changed ${lineLabel(p)}: ${ch.join(', ')}`); }
+    else { const ch=[]; if(p.job!==l.job) ch.push(`job ${p.job}→${l.job}`); if((p.ret||'')!==(l.ret||'')) ch.push(l.ret?(p.ret?`return made ${shortDate(p.ret)}→${shortDate(l.ret)}`:`marked RETURN (made ${shortDate(l.ret)})`):'no longer a return'); if(p.product!==l.product) ch.push(`product → ${l.product}`); if(String(p.cases)!==String(l.cases)) ch.push(`${p.cases}→${l.cases} cs`); if(lbsFmt(p.lbs)!==lbsFmt(l.lbs) && (num(p.lbs)>0||num(l.lbs)>0)) ch.push(`${lbsFmt(p.lbs)}→${lbsFmt(l.lbs)} lb`); if(ch.length) out.push(`Changed ${lineLabel(p)}: ${ch.join(', ')}`); }
     delete pm[l.id]; });
   Object.values(pm).forEach(l=>out.push(`Removed ${lineLabel(l)} (${l.cases} cs)`));
   return out;
@@ -2317,16 +2320,16 @@ async function lockSkid(){
     const now=Date.now(), t=totals(s.lines||[]);
     if(s.status==='editing'){
       const changes = diffLines(s.prevLines, s.lines, s.prevType, s.type);
-      if(s.prevKind!==undefined && s.prevKind!==(s.kind||'mixed')) changes.unshift(`${kindName(s.prevKind)} → ${kindName(s.kind||'mixed')}`);
+      if(s.prevKind!==undefined){ const pk=(s.prevKind==='full'&&s.prevPartial)?'partial':s.prevKind, ck=kindKey(s); if(pk!==ck) changes.unshift(`${kindName(pk)} → ${kindName(ck)}`); }
       if(s.prevWork!==undefined && s.prevWork!==(s.work||'')) changes.unshift(`${workName(s.prevWork)} → ${workName(s.work||'')}`);
-      if(!changes.length){ s.status='sent'; delete s.prevLines; delete s.prevType; delete s.prevKind; delete s.prevWork; hist(s,'Re-locked — no changes', `Still v${s.version}`, by); fixPicked(s, by); return 'same'; }
+      if(!changes.length){ s.status='sent'; delete s.prevLines; delete s.prevType; delete s.prevKind; delete s.prevPartial; delete s.prevWork; hist(s,'Re-locked — no changes', `Still v${s.version}`, by); fixPicked(s, by); return 'same'; }
       s.version=(s.version||1)+1; s.updatedAt=now;
       hist(s, `Checked, updated & locked (v${s.version})`, changes.join('; '), by);
     } else {
       s.version=1; s.sentAt=now;
       hist(s, 'Checked, sent & locked (v1)', `${(s.lines||[]).length} job${(s.lines||[]).length===1?'':'s'} · ${t.cs} cs${t.lb>0?' · '+lbsFmt(t.lb)+' lb':''}`, by);
     }
-    s.status='sent'; s.lockedAt=now; s.checkedBy=by; delete s.prevLines; delete s.prevType; delete s.prevKind; delete s.prevWork;
+    s.status='sent'; s.lockedAt=now; s.checkedBy=by; delete s.prevLines; delete s.prevType; delete s.prevKind; delete s.prevPartial; delete s.prevWork;
     fixPicked(s, by);
     /* each job # is learned once per skid (an update only teaches the jobs it added) */
     s.learned=s.learned||[]; learnNow=[...new Set((s.lines||[]).map(l=>String(l.job||'').trim()).filter(j=>j && !s.learned.includes(j)))]; s.learned.push(...learnNow);
@@ -2346,9 +2349,9 @@ function fixPicked(s, by){ if(!hasPicks(s) && !s.picked) return;
 async function unlockSkid(who){ const sk=curSkid();
   if(hasPicks(sk) && !confirm(`Warehouse has already picked from Skid ${sk.num}${sk.picked?' (fully picked)':''}.\n\nOnly unlock it if the count needs correcting. Continue?`)) return;
   if(!confirm(`Unlock Skid ${sk.num} to make changes?\n\nWhen you lock it again it becomes version ${(sk.version||1)+1}, marked UPDATED. You'll need to reprint it and resend it to Warehouse.`)) return;
-  await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status!=='sent') return false; s.status='editing'; s.prevLines=JSON.parse(JSON.stringify(s.lines||[])); s.prevKind=s.kind||'mixed'; s.prevWork=s.work||''; s.prevType=s.type; hist(s,'Unlocked to edit','',who); }); }
+  await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status!=='sent') return false; s.status='editing'; s.prevLines=JSON.parse(JSON.stringify(s.lines||[])); s.prevKind=s.kind||'mixed'; s.prevPartial=!!s.partial; s.prevWork=s.work||''; s.prevType=s.type; hist(s,'Unlocked to edit','',who); }); }
 async function cancelEdit(){ const sk=curSkid(); if(!confirm(`Cancel editing and put Skid ${sk.num} back to version ${sk.version||1}? Any changes you made are undone.`)) return;
-  await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status!=='editing') return false; s.lines=s.prevLines||s.lines; s.type=s.prevType||s.type; if(s.prevKind!==undefined){ s.kind=s.prevKind; s.work=s.prevWork; } delete s.prevKind; delete s.prevWork; s.status='sent'; delete s.prevLines; delete s.prevType; hist(s,'Edit cancelled', `Back to v${s.version}`); }); }
+  await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status!=='editing') return false; s.lines=s.prevLines||s.lines; s.type=s.prevType||s.type; if(s.prevKind!==undefined){ s.kind=s.prevKind; s.work=s.prevWork; if(s.prevPartial!==undefined) s.partial=s.prevPartial; } delete s.prevKind; delete s.prevPartial; delete s.prevWork; s.status='sent'; delete s.prevLines; delete s.prevType; hist(s,'Edit cancelled', `Back to v${s.version}`); }); }
 
 /* ---------- the sheet: drawn once on canvas, used for print AND PDF ---------- */
 function fileName(sk){ return `${sk.date} ${isTodayOrder(sk)?"Today's Pick":isPartial(sk)?'Partial':isFull(sk)?'Full':'Mixed'} Skid ${sk.num} ${workLabel(sk)?workLabel(sk)+' ':''}${sk.type}${(sk.version||1)>1?' UPDATED v'+sk.version:''}.pdf`; }
@@ -2563,7 +2566,7 @@ function shiftData(day){
     const editing=s.status==='editing', allL=editing?(s.prevLines||s.lines||[]):(s.lines||[]), type=editing?(s.prevType||s.type):s.type;
     const lines=allL.filter(l=>!isRet(l)); allL.filter(isRet).forEach(l=>returns.push({num:s.num, job:String(l.job).trim(), product:l.product||'', type, cs:Math.round(num(l.cases)), made:l.ret, time:s.lockedAt||s.sentAt, by:s.checkedBy||''}));
     /* while it is being edited, the summary keeps showing the version that was sent */
-    const ss = editing && s.prevKind!==undefined ? Object.assign({}, s, {kind:s.prevKind, work:s.prevWork}) : s;
+    const ss = editing && s.prevKind!==undefined ? Object.assign({}, s, {kind:s.prevKind, work:s.prevWork, partial:!!s.prevPartial}) : s;
     counted.push({s:ss, lines, type, cs:totals(lines).cs, editing});
   });
   const tot={all:0, pkg:0, rebox:0, rework:0, today:0, fz:0, rf:0, full:0, mixed:0, todayN:0}, jobs={}, by={};
