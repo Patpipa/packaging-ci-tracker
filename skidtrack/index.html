@@ -1464,7 +1464,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.44';
+const APP_VERSION = 'v3.45';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1699,7 +1699,7 @@ function loginView(){
 }
 
 function statusChip(sk){
-  if(sk.status==='open') return `<span class="chip gray">CHECKING…</span>`;
+  if(sk.status==='open') return `<span class="chip gray">IN PROGRESS</span>`;
   if(sk.status==='editing') return `<span class="chip amber">EDITING · v${(sk.version||1)+1}</span>`;
   if((sk.version||1)>1) return `<span class="chip amber">UPDATED · v${sk.version}</span>`;
   return `<span class="chip green">VERIFIED &amp; SENT</span>`;
@@ -1714,7 +1714,7 @@ function tileJobs(sk){ const ls=sk.lines||[]; if(!ls.length) return '';
 function tileStatus(sk){
   if(sk.picked) return `<span class="tstat gray">Picked ${clock(sk.picked.at)}</span>`;
   if(hasPicks(sk)) return `<span class="tstat teal">${skidLeft(sk)} of ${totals(sk.lines||[]).cs} left</span>`;
-  if(sk.status==='open') return `<span class="tstat gray">Checking…</span>`;
+  if(sk.status==='open') return `<span class="tstat gray">In progress</span>`;
   if(sk.status==='editing') return `<span class="tstat amber">Editing now</span>`;
   if((sk.version||1)>1) return `<span class="tstat amber">Updated v${sk.version} · ${clock(sk.updatedAt)}</span>`;
   return `<span class="tstat green">Sent ${clock(sk.sentAt)}</span>`;
@@ -1752,7 +1752,7 @@ function homeView(){
       </div>
       <button class="searchbox big" onclick="openSearch()">${SEARCH_ICON}<span><b>Find a job #</b><small>which skid it's on and where</small></span></button>
       <div class="stats">${stat(skids.length,'SKIDS')}${stat(sent,'SENT','g')}${stat(inBay,'IN BAY','t')}${stat(csPicked,'CS PICKED')}${stat(boxes,'BOXES SENT')}</div>
-      ${checking?`<div class="checknote">+ <b>${checking}</b> box${checking===1?'':'es'} still being checked (not counted until verified &amp; sent)</div>`:''}
+      ${checking?`<div class="checknote">+ <b>${checking}</b> box${checking===1?'':'es'} on skids not sent yet (in progress · not counted until verified &amp; sent)</div>`:''}
       <div class="row between"><h2 style="margin:0;letter-spacing:1px;font-size:15px">${isToday?"TODAY'S SKIDS":'SKIDS'}</h2><span class="muted small">${skids.length} so far</span></div>
       ${!S.loaded?'<div class="muted center pad">Loading…</div>':`<div class="tiles">${tiles}<button class="tile newtile" onclick="openModal('new',{kind:lastKind(),work:''})"><span class="plus">+</span><span class="tname">New skid</span></button></div>`}
       <div class="muted small center">Tap a skid to add, change, print or send it.</div>
@@ -2676,7 +2676,7 @@ function drawSummaryPages(ds, day){
   if(SUMMARY_DETAIL){
   table('CHECKED BY', [['NAME',.5,'',1],['SKIDS',.25,'r'],['CASES',.25,'r',1]], d.by.map(([n,v])=>[n, v.skids, v.cs]));
   if(d.notLocked.length) table('NOT LOCKED YET — NOT COUNTED', [['SKID',.1,'',1],['STORAGE',.15],['KIND',.15],['CASES SO FAR',.2,'r'],['STATUS',.4]],
-    d.notLocked.map(s=>[s.num, s.type==='FROZEN'?'Frozen':'Refrig.', kindLabel(s), totals(s.lines||[]).cs, 'Still being checked']));
+    d.notLocked.map(s=>[s.num, s.type==='FROZEN'?'Frozen':'Refrig.', kindLabel(s), totals(s.lines||[]).cs, 'In progress']));
   if(d.updated.length || d.deleted.length) table('CHANGES', [['SKID',.1,'',1],['WHAT',.3],['WHEN',.2],['BY',.2],['NOTE',.2]],
     d.updated.map(c=>{ const e=(c.s.history||[]).find(e=>/updated & locked/.test(e.action)); return [c.s.num, `Updated to v${c.s.version}`, clock(c.s.updatedAt||c.s.lockedAt), e?e.by:'', 'New sheet sent']; })
       .concat(d.deleted.map(z=>[z.num, `Deleted (${z.cases} cs, not counted)`, clock(z.at), z.by, z.sent?'Was already sent':'Never sent'])));
