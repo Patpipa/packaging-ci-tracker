@@ -577,6 +577,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
     const r=await page.evaluate(id=>{ const d=shiftData(S.day); const c=d.counted.find(c=>c.s.id===id); return {cs:c.cs, ret:d.returns.filter(x=>x.job==='604595').reduce((a,x)=>a+x.cs,0), same:d.returns.filter(x=>x.job==='601755'&&x.num===c.s.num).reduce((a,x)=>a+x.cs,0), job:d.jobs.filter(j=>j.job==='601755'&&j.type==='FROZEN').reduce((a,j)=>a+j.cs,0)}; }, sid);
     ok(r.same===5,'same-job return goes to RETURNS (5 cs): '+JSON.stringify(r));
     ok(r.cs===40 && r.ret===3,'full skid counts 40 for today, 3 go to RETURNS: '+JSON.stringify(r));
+    if(process.env.RETSHOT){ const pngs=await page.evaluate(()=>{ SHOW_WORK=false; const p=drawSummaryPages(S.date,S.day); SHOW_WORK=true; return p.map(c=>(c.canvas||c).toDataURL('image/png')); }); pngs.forEach((u,i)=>require('fs').writeFileSync('/tmp/sum_'+i+'.png', Buffer.from(u.split(',')[1],'base64'))); }
     await page.evaluate(()=>{ S.modal=null; goHome(); }); await page.waitForTimeout(200);
     ok(await page.evaluate(()=>[...document.querySelectorAll('.tile')].some(t=>/601755/.test(t.innerText)&&/2 RETURN/.test(t.innerText))),'full tile shows its job # + "2 RETURN"'); }
   console.log(fails.length?'FAILED '+fails.length:'ALL PASS'); srv.close(); await b.close(); process.exit(fails.length?1:0);

@@ -1464,7 +1464,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.43';
+const APP_VERSION = 'v3.44';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -2571,7 +2571,7 @@ function shiftData(day){
   [...(day.skids||[])].sort((a,b)=>a.num-b.num).forEach(s=>{
     if(!s.sentAt){ notLocked.push(s); return; }
     const editing=s.status==='editing', allL=editing?(s.prevLines||s.lines||[]):(s.lines||[]), type=editing?(s.prevType||s.type):s.type;
-    const lines=allL.filter(l=>!isRet(l)); allL.filter(isRet).forEach(l=>returns.push({num:s.num, job:String(l.job).trim(), product:l.product||'', type, cs:Math.round(num(l.cases)), made:l.ret, time:s.lockedAt||s.sentAt, by:s.checkedBy||''}));
+    const lines=allL.filter(l=>!isRet(l)); allL.filter(isRet).forEach(l=>returns.push({num:s.num, job:String(l.job).trim(), product:l.product||'', type, cs:Math.round(num(l.cases)), made:l.ret, kind:kindName(kindKey(editing&&s.prevKind!==undefined?Object.assign({},s,{kind:s.prevKind,partial:!!s.prevPartial}):s)), time:s.lockedAt||s.sentAt, by:s.checkedBy||''}));
     /* while it is being edited, the summary keeps showing the version that was sent */
     const ss = editing && s.prevKind!==undefined ? Object.assign({}, s, {kind:s.prevKind, work:s.prevWork, partial:!!s.prevPartial}) : s;
     counted.push({s:ss, lines, type, cs:totals(lines).cs, editing});
@@ -2654,29 +2654,29 @@ function drawSummaryPages(ds, day){
   const sentTime=c=>clock(c.s.lockedAt||c.s.sentAt)+((c.s.version||1)>1?` · v${c.s.version}`:'')+(c.editing?' · editing':'');
   /* Full skids: one row per skid, so every skid has its number on the report */
   const fulls=d.counted.filter(c=>isFull(c.s) && c.lines.length);
-  if(fulls.length) table(fulls.some(c=>isPartial(c.s))?'FULL & PARTIAL SKIDS':'FULL SKIDS', SHOW_WORK?[['SKID',.08,'',1],['JOB #',.11,'',1],['PRODUCT',.33],['KIND',.10],['STORAGE',.10],['WORK',.16],['CASES',.12,'r',1]]:[['SKID',.08,'',1],['JOB #',.13,'',1],['PRODUCT',.43],['KIND',.12],['STORAGE',.12],['CASES',.12,'r',1]],
-    fulls.map(c=>{ const l=c.lines[0]||{}; const r=['#'+c.s.num, String(l.job||'').trim(), (l.product||'')+(c.lines.length>1?` (+${c.lines.length-1} more)`:''), isPartial(c.s)?'Partial':'Full', c.type==='FROZEN'?'Frozen':'Refrig.']; if(SHOW_WORK) r.push(workName(c.s.work||'')); r.push(c.cs); return r; }));
+  if(fulls.length) table(fulls.some(c=>isPartial(c.s))?'FULL & PARTIAL SKIDS':'FULL SKIDS', SHOW_WORK?[['SKID',.08,'',1],['JOB #',.11,'',1],['PRODUCT',.33],['STORAGE',.10],['KIND',.10],['WORK',.16],['CASES',.12,'r',1]]:[['SKID',.08,'',1],['JOB #',.13,'',1],['PRODUCT',.43],['STORAGE',.12],['KIND',.12],['CASES',.12,'r',1]],
+    fulls.map(c=>{ const l=c.lines[0]||{}; const r=['#'+c.s.num, String(l.job||'').trim(), (l.product||'')+(c.lines.length>1?` (+${c.lines.length-1} more)`:''), c.type==='FROZEN'?'Frozen':'Refrig.', isPartial(c.s)?'Partial':'Full']; if(SHOW_WORK) r.push(workName(c.s.work||'')); r.push(c.cs); return r; }));
   /* Mixed skids: one small table per skid, same layout as Cases by job # (wider Work column for "Mixed skid · Rebox") */
-  const MIXCOLS=[['JOB #',.12,'',1],['PRODUCT',.42],['STORAGE',.12],['WORK',.22],['CASES',.12,'r',1]];
+  const MIXCOLS=[['JOB #',.12,'',1],['PRODUCT',.52],['STORAGE',.12],['KIND',.12],['CASES',.12,'r',1]]; /* lines up with the Full & Partial table */
   const mixed=d.counted.filter(c=>!isTodayOrder(c.s) && !isFull(c.s) && c.lines.length);
   if(mixed.length){ if(y+60>BOTTOM) newPage(); x.textAlign='left'; x.font=`bold 16px ${FONT}`; x.fillText('MIXED SKIDS', PADX, y+16); y+=28;
     mixed.forEach(c=>table(`Mixed skid #${c.s.num}  ·  ${c.cs} cases`, MIXCOLS,
-      c.lines.map(l=>[String(l.job).trim(), l.product||'', c.type==='FROZEN'?'Frozen':'Refrig.', 'Mixed skid'+(SHOW_WORK&&c.s.work?' · '+workName(c.s.work):''), Math.round(num(l.cases))]), null, true)); }
+      c.lines.map(l=>[String(l.job).trim(), l.product||'', c.type==='FROZEN'?'Frozen':'Refrig.', 'Mixed'+(SHOW_WORK&&c.s.work?' · '+workName(c.s.work):''), Math.round(num(l.cases))]), null, true)); }
   /* The old "Skids sent to Warehouse" list is kept for later. Set SUMMARY_SKIDS_SENT to true to show it again. */
   if(SUMMARY_SKIDS_SENT) table('SKIDS SENT TO WAREHOUSE', sentCols,
     d.counted.filter(c=>!isTodayOrder(c.s)).map(c=>{ const r=[c.s.num, onSkid(c), workName(c.s.work||''), c.type==='FROZEN'?'Frozen':'Refrig.', c.cs, sentTime(c)];
       if(SUMMARY_BAY) r.push(c.s.picked?'Picked':(c.s.loc?locText(c.s.loc,true):'No bay yet')); r.push(c.s.checkedBy||''); return r; }));
   /* Today's picks are boxes, not skids: their own red section, one row per job # */
   const todays=d.counted.filter(c=>isTodayOrder(c.s));
-  if(todays.length) table("TODAY'S PICKS", SHOW_WORK?[['JOB #',.12,'',1],['PRODUCT',.32],['STORAGE',.12],['WORK',.12],['VERIFIED & SENT',.20],['CASES',.12,'r',1]]:[['JOB #',.12,'',1],['PRODUCT',.40],['STORAGE',.12],['VERIFIED & SENT',.24],['CASES',.12,'r',1]],
-    todays.flatMap(c=>c.lines.map(l=>{ const r=[String(l.job).trim(), l.product||'', c.type==='FROZEN'?'Frozen':'Refrig.']; if(SHOW_WORK) r.push(workName(c.s.work||'')); r.push(sentTime(c)+(c.s.checkedBy?' · '+c.s.checkedBy:''), Math.round(num(l.cases))); return r; })), '#dc2626');
+  if(todays.length) table("TODAY'S PICKS", SHOW_WORK?[['JOB #',.11,'',1],['PRODUCT',.27],['STORAGE',.11],['KIND',.13],['WORK',.10],['VERIFIED & SENT',.17],['CASES',.11,'r',1]]:[['JOB #',.12,'',1],['PRODUCT',.31],['STORAGE',.11],['KIND',.13],['VERIFIED & SENT',.21],['CASES',.12,'r',1]],
+    todays.flatMap(c=>c.lines.map(l=>{ const r=[String(l.job).trim(), l.product||'', c.type==='FROZEN'?'Frozen':'Refrig.', "Today's pick"]; if(SHOW_WORK) r.push(workName(c.s.work||'')); r.push(sentTime(c)+(c.s.checkedBy?' · '+c.s.checkedBy:''), Math.round(num(l.cases))); return r; })), '#dc2626');
   /* Returns: earlier days' boxes sent back to Warehouse — on record, but NOT in today's totals */
-  if(d.returns.length) table(`RETURNS · ${d.tot.ret} cases · not today's production, not in the totals above`, [['SKID',.08,'',1],['JOB #',.12,'',1],['PRODUCT',.40],['STORAGE',.12],['MADE',.14],['CASES',.14,'r',1]],
-    d.returns.map(r=>['#'+r.num, r.job, r.product, r.type==='FROZEN'?'Frozen':'Refrig.', shortDate(r.made), r.cs]), '#b45309');
+  if(d.returns.length) table(`RETURNS · ${d.tot.ret} cases · not today's production, not in the totals above`, [['SKID',.07,'',1],['JOB #',.11,'',1],['PRODUCT',.33],['STORAGE',.11],['KIND',.12],['MADE',.13],['CASES',.13,'r',1]],
+    d.returns.map(r=>['#'+r.num, r.job, r.product, r.type==='FROZEN'?'Frozen':'Refrig.', r.kind||'', shortDate(r.made), r.cs]), '#b45309');
   if(SUMMARY_DETAIL){
   table('CHECKED BY', [['NAME',.5,'',1],['SKIDS',.25,'r'],['CASES',.25,'r',1]], d.by.map(([n,v])=>[n, v.skids, v.cs]));
-  if(d.notLocked.length) table('NOT LOCKED YET — NOT COUNTED', [['SKID',.1,'',1],['KIND',.15],['STORAGE',.15],['CASES SO FAR',.2,'r'],['STATUS',.4]],
-    d.notLocked.map(s=>[s.num, kindLabel(s), s.type==='FROZEN'?'Frozen':'Refrig.', totals(s.lines||[]).cs, 'Still being checked']));
+  if(d.notLocked.length) table('NOT LOCKED YET — NOT COUNTED', [['SKID',.1,'',1],['STORAGE',.15],['KIND',.15],['CASES SO FAR',.2,'r'],['STATUS',.4]],
+    d.notLocked.map(s=>[s.num, s.type==='FROZEN'?'Frozen':'Refrig.', kindLabel(s), totals(s.lines||[]).cs, 'Still being checked']));
   if(d.updated.length || d.deleted.length) table('CHANGES', [['SKID',.1,'',1],['WHAT',.3],['WHEN',.2],['BY',.2],['NOTE',.2]],
     d.updated.map(c=>{ const e=(c.s.history||[]).find(e=>/updated & locked/.test(e.action)); return [c.s.num, `Updated to v${c.s.version}`, clock(c.s.updatedAt||c.s.lockedAt), e?e.by:'', 'New sheet sent']; })
       .concat(d.deleted.map(z=>[z.num, `Deleted (${z.cases} cs, not counted)`, clock(z.at), z.by, z.sent?'Was already sent':'Never sent'])));
