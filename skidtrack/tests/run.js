@@ -491,6 +491,33 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
     await page.evaluate(id=>{ const s=S.day.skids.find(x=>x.lines&&x.lines.some(l=>l.product==='TS TEST')); if(s) openSkid(s.id); }); await page.waitForTimeout(150);
     await page.evaluate(async()=>{ await deleteSkid('Walter'); }); await page.waitForTimeout(300);
     ok(await page.evaluate(()=>{ const d=(S.day.deleted||[]).slice(-1)[0]; return d && d.at>0; }),'deleting a skid is logged with time'); }
+  // Today's Pick: frozen + refrigerated together, storage per job #
+  { await page.evaluate(()=>{ S.modal=null; goHome(); S.storage['601777']={type:'FROZEN',n:{FROZEN:3}}; S.storage['603699']={type:'REFRIGERATED',n:{REFRIGERATED:3}}; }); await page.waitForTimeout(150);
+    await page.click('.newtile'); await page.waitForTimeout(150); await page.click('.seg.kind4 button:has-text("TODAY")'); await page.click('.typebtn.refr'); await page.waitForTimeout(300);
+    if(!(await page.isVisible('#fJob'))){ await page.click('button:has-text("Add job / product")'); await page.waitForTimeout(150); }
+    await page.fill('#fJob','603699'); await page.fill('#fProd','STEAK RIBEYE TP'); await page.waitForTimeout(100);
+    ok(await page.isVisible('.seg.ltype') && !(await page.isVisible('.mmbox')),'today\'s pick: storage buttons per job, no "change whole skid" box');
+    await page.fill('#fCs','1'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(300);
+    await page.click('button:has-text("Add job / product")'); await page.fill('#fJob','601777'); await page.dispatchEvent('#fJob','input'); await page.fill('#fProd','BEEF FAJITA TP'); await page.waitForTimeout(150);
+    ok(/✓ FROZEN/.test(await page.innerText('.seg.ltype')),'601777 picked as Frozen for you (usually frozen)');
+    await page.fill('#fCs','2'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(300);
+    const sk=await page.evaluate(()=>{ const s=curSkid(); return {types:s.lines.map(l=>l.job+':'+l.type), st:skidTypes(s), skType:s.type}; });
+    ok(sk.types.join(',')==='603699:REFRIGERATED,601777:FROZEN','each job keeps its own storage: '+sk.types);
+    ok(sk.st.both && sk.st.fz===2 && sk.st.rf===1 && sk.skType==='REFRIGERATED','skid stays as it was; split 2 frozen / 1 refrig.');
+    ok(await page.isVisible('.banner2') && !(await page.isVisible('button:text-is("Frozen")')),'skid screen: split band, no whole-skid Frozen/Refrig switch');
+    // change one job's storage via Edit
+    const fid=await page.evaluate(()=>curSkid().lines.find(l=>l.job==='601777').id); await page.evaluate(id=>openLine(id), fid); await page.waitForTimeout(150);
+    ok(/✓ FROZEN/.test(await page.innerText('.seg.ltype')),'editing keeps the saved storage');
+    await page.click('.seg.ltype button:has-text("REFRIGERATED")'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(300);
+    ok(await page.evaluate(()=>curSkid().lines.find(l=>l.job==='601777').type==='REFRIGERATED' && !skidTypes(curSkid()).both),'one job switched to Refrigerated');
+    await page.evaluate(id=>openLine(id), fid); await page.waitForTimeout(150); await page.click('.seg.ltype button:has-text("FROZEN")'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(300);
+    const sid=await page.evaluate(async()=>{ const s=curSkid(); S.modal={type:'check',by:'Walter'}; await lockSkid(); S.modal=null; return s.id; }); await page.waitForTimeout(400);
+    const d=await page.evaluate(id=>{ const d=shiftData(S.day); const c=d.counted.find(c=>c.s.id===id); return {fz:c.lines.filter(l=>lineType(c.s,l)==='FROZEN').length, jobs:d.jobs.filter(j=>j.job==='601777'||j.job==='603699').map(j=>j.job+':'+j.type).sort().join(',')}; }, sid);
+    ok(d.jobs.includes('601777:FROZEN') && d.jobs.includes('603699:REFRIGERATED'),'Cases by job #: each job under its own storage: '+d.jobs);
+    ok(await page.evaluate(()=>/Frozen \+ Refrigerated/.test(skidMsg(curSkid()))),'Teams line says Frozen + Refrigerated');
+    if(process.env.RETSHOT) require('fs').writeFileSync('/tmp/tp_report.png', Buffer.from((await page.evaluate(()=>drawSkidReport(curSkid()).toDataURL('image/png'))).split(',')[1],'base64'));
+    await page.evaluate(()=>{ S.modal=null; goHome(); }); await page.waitForTimeout(200);
+    ok(await page.evaluate(()=>[...document.querySelectorAll('.tile')].some(t=>t.querySelector('.tband2'))),'home tile shows split FROZEN | REFRIG. band'); }
   // Teams update popup after Final check & lock, and the report image
   { await page.evaluate(()=>{ window.__noSentPopup=false; S.modal=null; goHome(); }); await page.waitForTimeout(200);
     await page.click('.newtile'); await page.waitForTimeout(150); await page.click('.seg.kind4 button:has-text("MIXED")'); await page.click('.typebtn.frozen'); await page.waitForTimeout(300);
