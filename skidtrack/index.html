@@ -1464,7 +1464,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.42';
+const APP_VERSION = 'v3.43';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1490,6 +1490,9 @@ const DAYS=['SUNDAY','MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDA
 const DAYs=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 function bigDate(ds){ const d=dateObj(ds); return MON[d.getMonth()]+' '+d.getDate()+', '+d.getFullYear(); }
 function niceDate(ds){ const d=dateObj(ds); return DAYs[d.getDay()]+', '+MONs[d.getMonth()]+' '+d.getDate()+', '+d.getFullYear(); }
+/* time of a change; adds the day when it happened on another day than the skid's production date */
+function when(ts, ds){ if(!ts) return '—'; const d=new Date(ts), day=d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
+  return (ds && day!==ds ? MONs[d.getMonth()]+' '+d.getDate()+' · ' : '')+clock(ts); }
 function clock(ts){ const d=new Date(ts); let hr=d.getHours(); const ap=hr<12?'am':'pm'; hr=hr%12||12; return hr+':'+pad2(d.getMinutes())+' '+ap; }
 function stamp(ts){ const d=new Date(ts); return DAYs[d.getDay()]+', '+MONs[d.getMonth()]+' '+d.getDate()+', '+d.getFullYear()+' · '+clock(ts); }
 function num(v){ const n=parseFloat(v); return isFinite(n)?n:0; }
@@ -1513,7 +1516,7 @@ const S = { storage:{}, index:{}, settings:{areas:[]}, search:'', pendingOpen:nu
 let db = null;
 
 function dayRef(ds){ return db.collection('tracker').doc('mixedSkids_'+ds); }
-function parseDay(snap){ try{ if(snap && snap.exists && snap.data().data){ const d=JSON.parse(snap.data().data); return {skids:d.skids||[], total:d.total||0, deleted:d.deleted||[], handler:d.handler||'', wiped:d.wiped||[]}; } }catch(e){ console.error(e); } return {skids:[],total:0}; }
+function parseDay(snap){ try{ if(snap && snap.exists && snap.data().data){ const d=JSON.parse(snap.data().data); return {skids:d.skids||[], total:d.total||0, deleted:d.deleted||[], handler:d.handler||'', wiped:d.wiped||[], handlerLog:d.handlerLog||[]}; } }catch(e){ console.error(e); } return {skids:[],total:0}; }
 function curSkid(){ return S.day.skids.find(s=>s.id===S.skidId)||null; }
 
 /* Every change goes through one transaction, so two devices can't overwrite each other. */
@@ -1737,7 +1740,7 @@ function homeView(){
   return `<header class="top"><div><div class="brand">SkidTrack</div><div class="sub">Skids · Packaging + Warehouse</div></div>
       <button class="btn ghost" onclick="openModal('settings')">Settings</button></header>
     <main class="wrap">
-      <div class="handler slim"><span class="lbl" style="margin:0">MATERIAL HANDLER</span><b class="hname">${S.day.handler?h(S.day.handler):'<span class="muted">Not set</span>'}</b>
+      <div class="handler slim"><span class="lbl" style="margin:0">MATERIAL HANDLER</span><b class="hname">${S.day.handler?h(S.day.handler):'<span class="muted">Not set</span>'}${(()=>{ const lg=(S.day.handlerLog||[]).slice(-1)[0]; return S.day.handler&&lg?`<small class="muted" style="font-weight:500;font-size:12px"> · since ${when(lg.at,S.date)}</small>`:''; })()}</b>
         <button class="btn small-btn" onclick="openModal('handler',{who:S.day.handler||''})">${S.day.handler?'Change':'Set'}</button></div>
       <div class="card datebar">
         <div class="row between">
@@ -1794,7 +1797,7 @@ function skidView(){
       <button class="btn" onclick="needName('unlock')">Unlock to edit</button>
       <button class="btn danger" onclick="needName('delete')">Delete this skid</button>`;
   }
-  const histHtml = (sk.history||[]).map(e=>`<div class="hrow"><div class="htime">${clock(e.at)}</div><div><b>${h(e.action)}</b>${e.by&&e.by!=='—'?' by '+h(e.by):''}${e.detail?'<div class="muted small">'+h(e.detail)+'</div>':''}</div></div>`).join('');
+  const histHtml = (sk.history||[]).map(e=>`<div class="hrow"><div class="htime">${when(e.at, sk.date)}</div><div><b>${h(e.action)}</b>${e.by&&e.by!=='—'?' by '+h(e.by):''}${e.detail?'<div class="muted small">'+h(e.detail)+'</div>':''}</div></div>`).join('');
   return `<header class="top"><button class="btn ghost" onclick="goHome()">‹ Skids</button>
       <div class="center"><div class="brand small">Skid ${sk.num}</div><div class="sub">${h(sk.code)} · ${h(niceDate(S.date))}</div></div>${statusChip(sk)}</header>
     <main class="wrap">
@@ -2018,7 +2021,7 @@ function areasModal(){ const areas=S.settings.areas||[];
     <label class="lbl" for="areaInp">Add an area</label><div class="row"><input class="inp" id="areaInp" placeholder="e.g. Cooler 1" autocomplete="off"><button class="btn wh" onclick="addArea()">Add</button></div>
     <button class="btn" onclick="openModal('settings')">Done</button>`); }
 async function saveSettings(fn){ const ref=db.collection('tracker').doc('skidSettings');
-  try{ await db.runTransaction(async t=>{ const snap=await t.get(ref); let d={}; if(snap.exists && snap.data().data) d=JSON.parse(snap.data().data); d.areas=Array.isArray(d.areas)?d.areas:[]; fn(d); S.settings={areas:d.areas.slice(), showLbs:!!d.showLbs}; t.set(ref,{data:JSON.stringify(d), updatedAt:Date.now()}); }); render(); }
+  try{ await db.runTransaction(async t=>{ const snap=await t.get(ref); let d={}; if(snap.exists && snap.data().data) d=JSON.parse(snap.data().data); d.areas=Array.isArray(d.areas)?d.areas:[]; fn(d); d.changedAt=Date.now(); d.changedBy=getName()||'—'; S.settings={areas:d.areas.slice(), showLbs:!!d.showLbs}; t.set(ref,{data:JSON.stringify(d), updatedAt:Date.now()}); }); render(); }
   catch(e){ console.error(e); toast('Not saved — check Wi-Fi'); } }
 function addArea(){ const v=($('areaInp').value||'').trim(); if(!v) return; saveSettings(d=>{ if(!d.areas.some(a=>a.toLowerCase()===v.toLowerCase())) d.areas.push(v); }); }
 function removeArea(k){ const a=(S.settings.areas||[])[k]; if(!a||!confirm(`Remove area "${a}"? Skids already in it keep their location.`)) return; saveSettings(d=>{ d.areas=d.areas.filter(x=>x!==a); }); }
@@ -2235,7 +2238,7 @@ function handlerModal(){ const m=S.modal, names=recentPickers();
 function clearSavedNames(){ if(!confirm('Clear all saved name buttons on this device?\n\nNames already in skid records stay as they are.')) return;
   try{ localStorage.removeItem('skid_pickers'); localStorage.removeItem('skid_checkers'); }catch(e){} render(); toast('Saved names cleared'); }
 async function saveHandler(){ const v=String(S.modal.who||'').trim(); if(v && v.length<2){ toast('Type the full name'); return; } if(v) rememberPicker(v); S.modal=null;
-  await mutate(day=>{ day.handler=v; }); render(); toast(v?`${v} is today's material handler`:'Material handler cleared'); }
+  await mutate(day=>{ if((day.handler||'')===v) return false; day.handlerLog=(day.handlerLog||[]).concat([{at:Date.now(), by:getName()||'—', from:day.handler||'', to:v}]); day.handler=v; }); render(); toast(v?`${v} is today's material handler`:'Material handler cleared'); }
 async function toggleLbs(){ await saveSettings(d=>{ d.showLbs=!d.showLbs; }); }
 async function setType(type){ const sk=curSkid(); if(!sk||sk.type===type) return;
   await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status==='sent') return false; hist(s,'Changed to '+type, 'was '+s.type); s.type=type; }); }
@@ -2272,7 +2275,8 @@ async function saveLine(){
     if(!confirm(`${d.job} is already on this skid (${same.cases} cs).\n\nAdd ${d.cases} more to it? It will show as one line: ${Math.round(num(same.cases))+Math.round(num(d.cases))} cs.`)) return;
     S.modal=null; const add={cs:Math.round(num(d.cases)), lbs:num(d.lbs), at:Date.now(), by:getName()||'—'};
     await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status==='sent') return false; const l=(s.lines||[]).find(x=>x.id===same.id); if(!l) return false;
-      l.cases=String(Math.round(num(l.cases))+add.cs); if(add.lbs>0||num(l.lbs)>0) l.lbs=lbsFmt(num(l.lbs)+add.lbs); l.adds=(l.adds||[]).concat([add]); });
+      l.cases=String(Math.round(num(l.cases))+add.cs); if(add.lbs>0||num(l.lbs)>0) l.lbs=lbsFmt(num(l.lbs)+add.lbs); l.adds=(l.adds||[]).concat([add]); l.editedAt=add.at;
+      hist(s, `Added ${add.cs} cs to ${lineLabel(l)}`, `now ${l.cases} cs`); });
     render(); toast(`Added ${add.cs} cs to ${d.job}`); return;
   }
   S.modal=null; const isNew=!libById(d.job);
@@ -2280,8 +2284,11 @@ async function saveLine(){
   const line={id:d.id, job:d.job, product:d.product, cases:d.cases, lbs:d.lbs}; if(d.ret) line.ret=d.ret;
   if(prevLine && prevLine.adds && prevLine.adds.length){ const addSum=prevLine.adds.reduce((a,x)=>a+x.cs,0); if(Math.round(num(d.cases))-addSum>0 && prevLine.job===d.job) line.adds=prevLine.adds; }
   if(prevLine && prevLine.pickedCs) line.pickedCs=prevLine.pickedCs;
+  const nowTs=Date.now(); line.at=(prevLine&&prevLine.at)||nowTs; if(prevLine) line.editedAt=nowTs;
   const ok = await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status==='sent') return false; s.lines=s.lines||[];
-    const i=s.lines.findIndex(x=>x.id===line.id); if(i>=0) s.lines[i]=line; else s.lines.push(line); });
+    const i=s.lines.findIndex(x=>x.id===line.id);
+    if(i>=0){ const ch=diffLines([s.lines[i]],[line]); s.lines[i]=line; if(ch.length) hist(s, `Changed ${lineLabel(line)}`, ch.join('; ')); }
+    else { s.lines.push(line); hist(s, `Added ${lineLabel(line)}`, `${Math.round(num(line.cases))} cs${line.ret?' · return, made '+shortDate(line.ret):''}`); } });
   if(ok===false && S.saveFailed){ S.modal=keep; render(); return; }
   render();
   /* job # changed (typo fixed)? offer to drop the wrong code from the job # list so it stops showing up */
@@ -2291,7 +2298,7 @@ async function saveLine(){
     if(isNew && await addToLibrary(d.job, d.product)) toast(`Added ${d.job} to the product library`); }
 }
 async function deleteLine(){ const id=S.modal.draft.id, sk=curSkid(); if(!confirm('Remove this job from the skid?')) return; S.modal=null;
-  await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status==='sent') return false; s.lines=(s.lines||[]).filter(x=>x.id!==id); }); render(); }
+  await mutate(day=>{ const s=day.skids.find(x=>x.id===sk.id); if(!s||s.status==='sent') return false; const gone=(s.lines||[]).find(x=>x.id===id); s.lines=(s.lines||[]).filter(x=>x.id!==id); if(gone) hist(s, `Removed ${lineLabel(gone)}`, `${Math.round(num(gone.cases))} cs`); }); render(); }
 async function deleteSkid(who){ const sk=curSkid(); if(!sk) return;
   if(!confirm(`Delete Skid ${sk.num} (${sk.type}) and all its jobs?\n\nThis can't be undone.`)) return;
   if(sk.sentAt && !confirm(`Skid ${sk.num} was already sent to Warehouse.\n\nIf they have its sheet, let them know it's cancelled.\n\nDelete it anyway?`)) return;

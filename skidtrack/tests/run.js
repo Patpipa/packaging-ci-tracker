@@ -466,6 +466,31 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
       S.index=keep; S.view='home'; S.search=''; render(); return {txt, old:old.map(o=>o.id)}; });
     ok(/SKID 5/.test(r.txt) && /RETURN/.test(r.txt),'FIFO: return boxes (made 3 days ago) are PICK FIRST');
     ok(r.old.includes('ra'),'FIFO warning knows the return boxes are older'); }
+  // every change has a timestamp
+  { await page.evaluate(()=>{ S.modal=null; goHome(); }); await page.waitForTimeout(150);
+    await page.click('.newtile'); await page.waitForTimeout(150); await page.click('.seg.kind4 button:has-text("MIXED")'); await page.click('.typebtn.frozen'); await page.waitForTimeout(300);
+    const t0=await page.evaluate(()=>Date.now());
+    await page.click('button:has-text("Add job / product")'); await page.fill('#fJob','604595'); await page.fill('#fProd','TS TEST'); await page.fill('#fCs','5'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(300);
+    const lid=await page.evaluate(()=>curSkid().lines[0].id);
+    await page.evaluate(id=>openLine(id), lid); await page.waitForTimeout(150); await page.fill('#fCs','7'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(300);
+    await page.click('button:has-text("Add job / product")'); await page.fill('#fJob','604595'); await page.fill('#fProd','TS TEST'); await page.fill('#fCs','2'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(400);
+    await page.click('button:has-text("Add job / product")'); await page.fill('#fJob','601755'); await page.fill('#fProd','TS TWO'); await page.fill('#fCs','3'); await page.click('.sheet >> button:text-is("Save")'); await page.waitForTimeout(300);
+    const l2=await page.evaluate(()=>curSkid().lines.find(l=>l.job==='601755').id); await page.evaluate(id=>openLine(id), l2); await page.waitForTimeout(150); await page.click('.sheet >> button:has-text("Remove")'); await page.waitForTimeout(400);
+    const H=await page.evaluate(()=>curSkid().history.map(e=>[e.action,e.detail,e.at]));
+    const has=re=>H.some(e=>re.test(e[0]+' '+e[1]) && e[2]>=t0);
+    ok(has(/^Added .*604595.* 5 cs/),'adding a job is logged with time');
+    ok(has(/^Changed .*604595.*5→7 cs/),'changing cases is logged with time');
+    ok(has(/^Added 2 cs to .*604595/),'adding more to the same job is logged with time');
+    ok(has(/^Removed .*601755/),'removing a job is logged with time');
+    ok(await page.evaluate(()=>{ const l=curSkid().lines[0]; return l.at>0 && l.editedAt>=l.at; }),'job line keeps added/edited times');
+    ok(await page.evaluate(()=>{ const d=new Date(); const ds=d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate()); return when(Date.now(), '2020-01-01').includes('·') && !when(Date.now(), ds).includes('·'); }),'history shows the day when the change was on another day');
+    await page.evaluate(async()=>{ S.modal={type:'handler',who:'Stanley'}; await saveHandler(); }); await page.waitForTimeout(200);
+    ok(await page.evaluate(()=>{ const g=S.day.handlerLog||[]; const x=g[g.length-1]; return x && x.to==='Stanley' && x.at>0; }),'material handler change is logged with time');
+    await page.evaluate(()=>{ S.modal=null; goHome(); }); await page.waitForTimeout(150);
+    ok(/since \d+:\d\d [ap]m/.test(await page.innerText('.handler')),'home shows "since" time for the handler');
+    await page.evaluate(id=>{ const s=S.day.skids.find(x=>x.lines&&x.lines.some(l=>l.product==='TS TEST')); if(s) openSkid(s.id); }); await page.waitForTimeout(150);
+    await page.evaluate(async()=>{ await deleteSkid('Walter'); }); await page.waitForTimeout(300);
+    ok(await page.evaluate(()=>{ const d=(S.day.deleted||[]).slice(-1)[0]; return d && d.at>0; }),'deleting a skid is logged with time'); }
   // Teams update popup after Final check & lock, and the report image
   { await page.evaluate(()=>{ window.__noSentPopup=false; S.modal=null; goHome(); }); await page.waitForTimeout(200);
     await page.click('.newtile'); await page.waitForTimeout(150); await page.click('.seg.kind4 button:has-text("MIXED")'); await page.click('.typebtn.frozen'); await page.waitForTimeout(300);
