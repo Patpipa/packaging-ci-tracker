@@ -241,7 +241,7 @@ nav.tabbar .tab .ic{font-size:18px;}
 
 <script>
 /* ============ DATA / CONSTANTS ============ */
-const APP_VERSION = 'v205.145 - 2026-12-21 (Product library is shared safely with SkidTrack: saving keeps products added elsewhere instead of replacing the whole list; earlier: Added missed break: a waiting / changeover overlapping it is cut at the break so minutes aren\'t counted twice; break records filled in on app open)';
+const APP_VERSION = 'v205.146 - 2026-12-29 (Scales renamed: Scale 3 → Station P3 (V3), Scale 7 → Station P2 (V1 & V2), Scale 5 → Station P4 (reboxes / Manual); past records keep working; earlier: Product library is shared safely with SkidTrack: saving keeps products added elsewhere instead of replacing the whole list; earlier: Added missed break: a waiting / changeover overlapping it is cut at the break so minutes aren\'t counted twice; break records filled in on app open)';
 /* RGB colors matching the app's on-screen status colors, used to keep PDF exports visually consistent and scannable */
 const PDF_COLOR = {
   amber:[224,160,48], run:[63,163,91], wait:[214,83,74], change:[217,143,43],
@@ -4031,7 +4031,11 @@ function toggleEndHome(i){ const c = goHomeCandidates(), n = c[i]; if(!endHome |
 /* ============ v174: 🖥 SCALES — downtime per packaging scale / label computer (Scale 3, 5, 7) ============
 dayLog[date].scales = [{id, scale, start, end|null, reason, itAt?, ticket?, endShift?}]
 Tap a green square = down (pick why). Tap a red one = 📢 Reported / ✅ back up. Daily Report line + its own report with PDF. */
-const SCALES = ['Scale 3','Scale 5','Scale 7'];
+const SCALES = ['Scale 7','Scale 3','Scale 5']; // v205.146: shown in order P2 · P3 · P4
+/* v205.146: scales renamed on the floor — the saved keys stay (past records untouched), only the names shown change */
+const SCALE_NAME = {'Scale 3':'Station P3', 'Scale 5':'Station P4', 'Scale 7':'Station P2'};
+const SCALE_SHORT = {'Scale 3':'P3', 'Scale 5':'P4', 'Scale 7':'P2'};
+const scN = sc=>SCALE_NAME[sc] || sc, scS = sc=>SCALE_SHORT[sc] || String(sc).replace('Scale ','');
 const SCALE_REASONS = ['Frozen / not responding','Lost connection','Won’t print labels','Printing blank labels','Computer down'];
 let scaleSetup = null; // {scale, mode:'down'|'up', reason, otherText, ticket, id}
 function scaleEvents(date){ return (((dayLogFor(date)||{}).scales)||[]); }
@@ -4046,32 +4050,32 @@ async function confirmScaleDown(){
   const d = ensureDayLog(todayStr()); d.scales = d.scales || [];
   if(scaleOpen(todayStr(), s.scale)){ scaleSetup = null; render(); return; }
   d.scales.push({id: uid(), scale: s.scale, start: nowHHMM(), end: null, reason: r});
-  scaleSetup = null; await Store.saveDayLog(); render(); toast(`⛔ ${s.scale} down — ${r}`);
+  scaleSetup = null; await Store.saveDayLog(); render(); toast(`⛔ ${scN(s.scale)} down — ${r}`);
 }
 async function scaleIT(){ const s = scaleSetup; if(!s) return; const e = scaleEvents(todayStr()).find(x=>x.id===s.id); if(!e) return;
   const el = document.getElementById('scaleTicket'); if(el) e.ticket = el.value.trim().slice(0,30);
-  if(!e.itAt) e.itAt = nowHHMM(); await Store.saveDayLog(); render(); toast(`📢 ${e.scale} reported at ${fmtTime12(e.itAt)}`); }
+  if(!e.itAt) e.itAt = nowHHMM(); await Store.saveDayLog(); render(); toast(`📢 ${scN(e.scale)} reported at ${fmtTime12(e.itAt)}`); }
 async function scaleBackUp(){ const s = scaleSetup; if(!s) return; const e = scaleEvents(todayStr()).find(x=>x.id===s.id); if(!e) return;
   const el = document.getElementById('scaleTicket'); if(el && el.value.trim()) e.ticket = el.value.trim().slice(0,30);
-  e.end = nowHHMM(); scaleSetup = null; await Store.saveDayLog(); render(); toast(`✅ ${e.scale} back up — down ${fmtShort(scaleMin(e, todayStr()))}`); }
+  e.end = nowHHMM(); scaleSetup = null; await Store.saveDayLog(); render(); toast(`✅ ${scN(e.scale)} back up — down ${fmtShort(scaleMin(e, todayStr()))}`); }
 /* v205.10: scale marked down by mistake — remove it, nothing is counted */
 async function scaleRemove(){ const s = scaleSetup; if(!s) return; const d = dayLogFor(todayStr()); if(!d) return; const e = (d.scales||[]).find(x=>x.id===s.id); if(!e) return;
-  if(!confirm(`Remove ${e.scale} down (${fmtTime12(e.start)})? Use this only if it was pressed by mistake — no downtime is counted.`)) return;
-  d.scales = d.scales.filter(x=>x.id!==e.id); scaleSetup = null; await Store.saveDayLog(); render(); toast(`🗑 ${e.scale} down removed`); }
+  if(!confirm(`Remove ${scN(e.scale)} down (${fmtTime12(e.start)})? Use this only if it was pressed by mistake — no downtime is counted.`)) return;
+  d.scales = d.scales.filter(x=>x.id!==e.id); scaleSetup = null; await Store.saveDayLog(); render(); toast(`🗑 ${scN(e.scale)} down removed`); }
 function renderScalesBar(){
   const T = todayStr(), up = SCALES.filter(sc=>!scaleOpen(T, sc)).length;
   if(up===SCALES.length && !scaleSetup) // v205.120: all scales fine → one slim line; tap a scale to mark it down
-    return `<div style="display:flex;align-items:center;gap:6px;margin-bottom:10px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;"><span style="font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.5px;">🖥 SCALES</span><span style="flex:1;"></span>${SCALES.map(sc=>`<button type="button" onclick="tapScale('${sc}')" style="cursor:pointer;font-family:inherit;border:1px solid var(--run);background:transparent;color:var(--run);border-radius:8px;padding:4px 8px;font-size:12px;font-weight:700;">${escapeHtml(String(sc).replace('Scale ',''))} ✓</button>`).join('')}</div>`;
+    return `<div style="display:flex;align-items:center;gap:6px;margin-bottom:10px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;"><span style="font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.5px;">🖥 SCALES</span><span style="flex:1;"></span>${SCALES.map(sc=>`<button type="button" onclick="tapScale('${sc}')" style="cursor:pointer;font-family:inherit;border:1px solid var(--run);background:transparent;color:var(--run);border-radius:8px;padding:4px 8px;font-size:12px;font-weight:700;">${escapeHtml(scS(sc))} ✓</button>`).join('')}</div>`;
   const sq = sc=>{ const o = scaleOpen(T, sc), m = o ? scaleMin(o, T) : 0;
-    return `<button type="button" onclick="tapScale('${sc}')" style="flex:1;min-width:0;border-radius:10px;padding:9px 4px;cursor:pointer;font-family:inherit;border:1.5px solid ${o?'var(--wait)':'var(--run)'};background:${o?'var(--wait-dim)':'var(--run-dim)'};color:${o?'var(--wait)':'var(--run)'};font-weight:700;font-size:13px;line-height:1.2;${scaleSetup&&scaleSetup.scale===sc?'outline:2px solid var(--text);':''}">${sc}<div style="font-size:11.5px;font-weight:600;">${o?`⛔ ${fmtShort(m)}${o.itAt?' · 📞':''}`:'✓ OK'}</div></button>`; };
+    return `<button type="button" onclick="tapScale('${sc}')" style="flex:1;min-width:0;border-radius:10px;padding:9px 4px;cursor:pointer;font-family:inherit;border:1.5px solid ${o?'var(--wait)':'var(--run)'};background:${o?'var(--wait-dim)':'var(--run-dim)'};color:${o?'var(--wait)':'var(--run)'};font-weight:700;font-size:13px;line-height:1.2;${scaleSetup&&scaleSetup.scale===sc?'outline:2px solid var(--text);':''}">${escapeHtml(scN(sc))}<div style="font-size:11.5px;font-weight:600;">${o?`⛔ ${fmtShort(m)}${o.itAt?' · 📞':''}`:'✓ OK'}</div></button>`; };
   let panel = '';
   if(scaleSetup){ const s = scaleSetup, sel = 'border-color:var(--wait);color:var(--wait);background:var(--wait-dim);';
-    if(s.mode==='down') panel = `<div style="margin-top:8px;"><div class="cb-mut" style="margin-bottom:5px;font-weight:700;color:var(--text);">⛔ ${s.scale} — what's wrong?</div>
+    if(s.mode==='down') panel = `<div style="margin-top:8px;"><div class="cb-mut" style="margin-bottom:5px;font-weight:700;color:var(--text);">⛔ ${scN(s.scale)} — what's wrong?</div>
       <div style="display:flex;gap:5px;flex-wrap:wrap;">${SCALE_REASONS.map((r,i)=>`<button type="button" class="cb-btn" style="flex:1 1 45%;font-size:12px;text-transform:none;font-family:inherit;${s.reason===r?sel:''}" onclick="scaleSetup.reason=SCALE_REASONS[${i}];render()">${escapeHtml(r)}</button>`).join('')}<button type="button" class="cb-btn" style="flex:1 1 45%;font-size:12px;text-transform:none;font-family:inherit;${s.reason==='__other'?sel:''}" onclick="scaleSetup.reason='__other';render()">✏️ Other…</button></div>
       ${s.reason==='__other'?otherInputHTML('scaleSetup', s.otherText):''}
-      <div style="display:flex;gap:6px;margin-top:8px;"><button type="button" class="cb-btn" onclick="scaleSetup=null;render()">Cancel</button><button type="button" class="cb-btn" style="border-color:var(--wait);color:var(--wait);" onclick="confirmScaleDown()">⛔ ${s.scale} down</button></div></div>`;
+      <div style="display:flex;gap:6px;margin-top:8px;"><button type="button" class="cb-btn" onclick="scaleSetup=null;render()">Cancel</button><button type="button" class="cb-btn" style="border-color:var(--wait);color:var(--wait);" onclick="confirmScaleDown()">⛔ ${scN(s.scale)} down</button></div></div>`;
     else { const e = scaleEvents(T).find(x=>x.id===s.id) || {};
-      panel = `<div style="margin-top:8px;"><div class="cb-mut" style="font-weight:700;color:var(--text);">⛔ ${s.scale} down since ${fmtTime12(e.start)} · ${fmtShort(scaleMin(e, T))} — ${escapeHtml(e.reason||'')}</div>
+      panel = `<div style="margin-top:8px;"><div class="cb-mut" style="font-weight:700;color:var(--text);">⛔ ${scN(s.scale)} down since ${fmtTime12(e.start)} · ${fmtShort(scaleMin(e, T))} — ${escapeHtml(e.reason||'')}</div>
         <div class="cb-mut" style="margin-top:3px;">${e.itAt?`📢 Reported at ${fmtTime12(e.itAt)} (${fmtShort(Math.max(0,toMin(e.itAt)-toMin(e.start)))} after it went down)`:'Not reported yet'}</div>
         <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;"><button type="button" class="cb-btn" onclick="scaleSetup=null;render()">Close</button>${e.itAt?'':`<button type="button" class="cb-btn" style="border-color:var(--change);color:var(--change);" onclick="scaleIT()">📢 Reported</button>`}<button type="button" class="cb-btn" style="border-color:var(--run);color:var(--run);" onclick="scaleBackUp()">✅ Back up</button></div>
         <div style="margin-top:6px;"><button type="button" class="cb-btn" style="font-size:12px;opacity:.85;" onclick="scaleRemove()">🗑 Pressed by mistake — remove</button></div></div>`; } }
@@ -4086,9 +4090,9 @@ function renderScalesBar(){
 function scaleDayRows(date){
   const ev = scaleEvents(date); const rows = [];
   if(!ev.length){ rows.push({k:'Scales', v:'no downtime recorded'}); return rows; }
-  SCALES.forEach(sc=>{ const l = ev.filter(e=>e.scale===sc); if(!l.length){ rows.push({k:sc, v:'OK'}); return; }
+  SCALES.forEach(sc=>{ const l = ev.filter(e=>e.scale===sc); if(!l.length){ rows.push({k:scN(sc), v:'OK'}); return; }
     const tot = l.reduce((t,e)=>t+scaleMin(e, date),0), by = {}; l.forEach(e=>{ by[e.reason] = (by[e.reason]||0) + scaleMin(e, date); });
-    rows.push({k:sc, red:true, v:`down ${l.length}× · ${fmtDur(tot)} (${Object.keys(by).map(r=>`${r.toLowerCase()} ${fmtDur(by[r])}`).join(', ')})${l.some(e=>e.endShift)?' · still down at end of shift':''}`}); });
+    rows.push({k:scN(sc), red:true, v:`down ${l.length}× · ${fmtDur(tot)} (${Object.keys(by).map(r=>`${r.toLowerCase()} ${fmtDur(by[r])}`).join(', ')})${l.some(e=>e.endShift)?' · still down at end of shift':''}`}); });
   return rows;
 }
 /* 🖥 Scale Downtime report */
@@ -4107,11 +4111,11 @@ function scaleEffectFor(date){
   const keyAt = i=>{ const R = m=>run[m][i]==='RUNNING', D = sc=>!!down[sc][i]; const anyDown = SCALES.some(D), anyR = Object.keys(run).some(R);
     if(anyR) sum.anyRun++; if(!anyDown) { if(anyR) sum.ok++; return ''; }
     const out = [], v12 = ['Variovac 1','Variovac 2'].filter(R), nm = v12.map(shortM).join(' & '); let none = false, bk = false;
-    if(R('Variovac 3') && D('Scale 3')){ out.push('V3 had no scale (Scale 3 down)'); none = true; }
-    if(v12.length && D('Scale 7')){ if(!D('Scale 5')){ out.push(`${nm} on backup Scale 5${R('Manual Pack')?' (shared with Manual Pack)':''}`); bk = true; } else { out.push(`${nm} had no scale (Scale 7 and backup Scale 5 down)`); none = true; } }
-    if(R('Manual Pack') && D('Scale 5')){ out.push('Manual Pack had no scale (Scale 5 down)'); none = true; }
+    if(R('Variovac 3') && D('Scale 3')){ out.push('V3 had no scale (Station P3 down)'); none = true; }
+    if(v12.length && D('Scale 7')){ if(!D('Scale 5')){ out.push(`${nm} on backup Station P4${R('Manual Pack')?' (shared with Manual Pack)':''}`); bk = true; } else { out.push(`${nm} had no scale (Station P2 and backup Station P4 down)`); none = true; } }
+    if(R('Manual Pack') && D('Scale 5')){ out.push('Manual Pack had no scale (Station P4 down)'); none = true; }
     if(anyR){ if(none) sum.none++; else if(bk) sum.backup++; else sum.ok++; } else sum.downIdle++;
-    const dl = SCALES.filter(D).map(sc=>`${sc} down (${String(down[sc][i]).toLowerCase()})`).join(', ');
+    const dl = SCALES.filter(D).map(sc=>`${scN(sc)} down (${String(down[sc][i]).toLowerCase()})`).join(', ');
     const runL = ['Variovac 1','Variovac 2','Variovac 3','Manual Pack'].filter(R).map(m=>m==='Manual Pack'?'Manual':shortM(m)).join(', ');
     return `${none?'none':bk?'backup':'ok'}|${dl}|${out.length ? out.join(' · ') : (anyR ? 'no running line affected' : 'no line running')}|${runL}`; };
   const blocks = []; let cur = null;
@@ -4128,7 +4132,7 @@ function scaleReportHTML(start, end, forPdf){
   const red = 'color:#c0392b;font-weight:700;';
   const all = []; Object.keys(Store.dayLog||{}).filter(dt=>/^\d{4}-\d{2}-\d{2}$/.test(dt) && dt>=start && dt<=end).sort().forEach(dt=>scaleEvents(dt).forEach(e=>all.push({...e, date: dt, min: scaleMin(e, dt)})));
   const scroll = h=>forPdf ? h : `<div style="overflow-x:auto;"><div style="min-width:560px;">${h}</div></div>`;
-  const H = [`<div style="background:#fff;color:#1a1a2e;font-family:Arial,Helvetica,sans-serif;padding:${forPdf?'26px 30px':'18px 14px'};"><div style="font-size:22px;font-weight:800;color:#1e3a5f;">Packaging Scale Downtime</div><div style="font-size:13px;color:#555;margin-top:2px;">Scale 3 · Scale 5 · Scale 7 — weigh & label computers · ${start===end?fmtDate(start):`${fmtDate(start)} – ${fmtDate(end)}`}</div>`];
+  const H = [`<div style="background:#fff;color:#1a1a2e;font-family:Arial,Helvetica,sans-serif;padding:${forPdf?'26px 30px':'18px 14px'};"><div style="font-size:22px;font-weight:800;color:#1e3a5f;">Packaging Scale Downtime</div><div style="font-size:13px;color:#555;margin-top:2px;">Station P2 · Station P3 · Station P4 — weigh & label computers · ${start===end?fmtDate(start):`${fmtDate(start)} – ${fmtDate(end)}`}</div>`];
   if(!all.length){ H.push(`<div style="margin-top:20px;font-size:14px;color:#666;">No scale downtime recorded in this period.</div></div>`); return H.join(''); }
   const days = new Set(all.map(e=>e.date)).size, tot = all.reduce((t,e)=>t+e.min,0);
   H.push(`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;">${[[`${all.length}`,'times down'],[chDur(tot),'total down'],[`${days}`,`day${days===1?'':'s'} with problems`],[chDur(Math.max(...all.map(e=>e.min))),'longest outage']].map(([v,l])=>`<div style="flex:1;min-width:120px;border:1px solid #e3e3e3;border-radius:8px;padding:10px;"><div style="font-size:20px;font-weight:800;color:#c0392b;">${v}</div><div style="font-size:11px;color:#666;">${l}</div></div>`).join('')}</div>`);
@@ -4136,18 +4140,18 @@ function scaleReportHTML(start, end, forPdf){
   const totRow = (cols, n, m)=>`<tr style="background:#f3f5f8;"><td style="${td}font-weight:800;" colspan="${cols}">TOTAL</td><td style="${td}text-align:right;font-weight:800;">${n}×</td><td style="${td}text-align:right;${red}">${chDur(m)}</td></tr>`;
   const th2 = (l, r)=>`<tr><th style="${th}">${l}</th>${r||''}<th style="${th}text-align:right;">Times</th><th style="${th}text-align:right;">Total down</th></tr>`;
   H.push(hd('1 · By scale'));
-  H.push(`<table style="width:100%;border-collapse:collapse;">${th2('Scale', `<th style="${th}">Main problem</th>`)}${SCALES.map(sc=>{ const l = all.filter(e=>e.scale===sc); if(!l.length) return `<tr><td style="${td}font-weight:700;white-space:nowrap;">${sc}</td><td style="${td}color:#2e9d5b;">no downtime</td><td style="${td}text-align:right;">0×</td><td style="${td}text-align:right;">—</td></tr>`;
+  H.push(`<table style="width:100%;border-collapse:collapse;">${th2('Scale', `<th style="${th}">Main problem</th>`)}${SCALES.map(sc=>{ const l = all.filter(e=>e.scale===sc); if(!l.length) return `<tr><td style="${td}font-weight:700;white-space:nowrap;">${escapeHtml(scN(sc))}</td><td style="${td}color:#2e9d5b;">no downtime</td><td style="${td}text-align:right;">0×</td><td style="${td}text-align:right;">—</td></tr>`;
     const by = {}; l.forEach(e=>by[e.reason]=(by[e.reason]||0)+1); const top = Object.keys(by).sort((a,b)=>by[b]-by[a])[0];
-    return `<tr><td style="${td}font-weight:700;white-space:nowrap;">${sc}</td><td style="${td}">${escapeHtml(top)}</td><td style="${td}text-align:right;">${l.length}×</td><td style="${td}text-align:right;${red}">${chDur(l.reduce((t,e)=>t+e.min,0))}</td></tr>`; }).join('')}${totRow(2, all.length, tot)}</table>`);
+    return `<tr><td style="${td}font-weight:700;white-space:nowrap;">${escapeHtml(scN(sc))}</td><td style="${td}">${escapeHtml(top)}</td><td style="${td}text-align:right;">${l.length}×</td><td style="${td}text-align:right;${red}">${chDur(l.reduce((t,e)=>t+e.min,0))}</td></tr>`; }).join('')}${totRow(2, all.length, tot)}</table>`);
   const R = {}; all.forEach(e=>{ R[e.reason] = R[e.reason] || {n:0, m:0}; R[e.reason].n++; R[e.reason].m += e.min; });
   H.push(hd('2 · By problem'));
   H.push(`<table style="width:100%;border-collapse:collapse;">${th2('Problem')}${Object.keys(R).sort((a,b)=>R[b].m-R[a].m).map(r=>`<tr><td style="${td}">${escapeHtml(r)}</td><td style="${td}text-align:right;">${R[r].n}×</td><td style="${td}text-align:right;${red}">${chDur(R[r].m)}</td></tr>`).join('')}${totRow(1, all.length, tot)}</table>`);
   { const D = {}; all.forEach(e=>{ D[e.date] = D[e.date] || {n:0,m:0}; D[e.date].n++; D[e.date].m += e.min; });
     H.push(hd('3 · By day')); H.push(`<table style="width:100%;border-collapse:collapse;">${th2('Day')}${Object.keys(D).sort().map(dt=>`<tr><td style="${td}">${fmtDate(dt)}</td><td style="${td}text-align:right;">${D[dt].n}×</td><td style="${td}text-align:right;${red}">${chDur(D[dt].m)}</td></tr>`).join('')}${totRow(1, all.length, tot)}</table>`); }
   H.push(hd('4 · Every incident'));
-  H.push(`<table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Day · scale</th><th style="${th}">Down</th><th style="${th}">Problem</th><th style="${th}text-align:right;">Total</th></tr>${all.map(e=>`<tr><td style="${td}white-space:nowrap;">${new Date(e.date+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'})}<br><b>${escapeHtml(String(e.scale).replace('Scale ','Scale '))}</b></td><td style="${td}">${fmtTime12(e.start)} – ${e.end?fmtTime12(e.end):'still down'}${e.endShift?' <span style="color:#888;">(end of shift)</span>':''}</td><td style="${td}">${escapeHtml(e.reason||'')}</td><td style="${td}text-align:right;${red}white-space:nowrap;">${chDur(e.min)}</td></tr>`).join('')}<tr style="background:#f3f5f8;"><td style="${td}font-weight:800;" colspan="3">TOTAL · ${all.length} incident${all.length===1?'':'s'}</td><td style="${td}text-align:right;${red}">${chDur(tot)}</td></tr></table>`);
+  H.push(`<table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Day · scale</th><th style="${th}">Down</th><th style="${th}">Problem</th><th style="${th}text-align:right;">Total</th></tr>${all.map(e=>`<tr><td style="${td}white-space:nowrap;">${new Date(e.date+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'})}<br><b>${escapeHtml(scN(e.scale))}</b></td><td style="${td}">${fmtTime12(e.start)} – ${e.end?fmtTime12(e.end):'still down'}${e.endShift?' <span style="color:#888;">(end of shift)</span>':''}</td><td style="${td}">${escapeHtml(e.reason||'')}</td><td style="${td}text-align:right;${red}white-space:nowrap;">${chDur(e.min)}</td></tr>`).join('')}<tr style="background:#f3f5f8;"><td style="${td}font-weight:800;" colspan="3">TOTAL · ${all.length} incident${all.length===1?'':'s'}</td><td style="${td}text-align:right;${red}">${chDur(tot)}</td></tr></table>`);
   H.push(`<div style="margin-top:22px;font-size:10px;color:#888;line-height:1.5;">Logged live on the packaging floor in the CI Tracker: the time a scale / label computer stopped working, why, when it was reported to the supervisor / manager, and when it worked again. When a line's scale is down it has to use a backup scale or wait; lines that stopped completely are also logged as Waiting — Scale Problem.</div>
-  <div style="margin-top:12px;border:1px solid #d6dde6;border-radius:6px;padding:10px 12px;font-size:11.5px;color:#333;line-height:1.6;page-break-inside:avoid;"><div style="font-weight:700;color:#1e3a5f;margin-bottom:4px;">Scale reference — which scale serves which line</div><table style="border-collapse:collapse;font-size:11.5px;"><tr><td style="padding:2px 14px 2px 0;font-weight:700;white-space:nowrap;">Scale 3</td><td style="padding:2px 0;">Variovac 3</td></tr><tr><td style="padding:2px 14px 2px 0;font-weight:700;white-space:nowrap;">Scale 7</td><td style="padding:2px 0;">Variovac 1 and Variovac 2 (shared, nearest scale)</td></tr><tr><td style="padding:2px 14px 2px 0;font-weight:700;white-space:nowrap;">Scale 5</td><td style="padding:2px 0;">Manual Pack · backup for Variovac 1 &amp; 2 when Scale 7 is down</td></tr></table></div></div>`);
+  <div style="margin-top:12px;border:1px solid #d6dde6;border-radius:6px;padding:10px 12px;font-size:11.5px;color:#333;line-height:1.6;page-break-inside:avoid;"><div style="font-weight:700;color:#1e3a5f;margin-bottom:4px;">Scale reference — which scale serves which line</div><table style="border-collapse:collapse;font-size:11.5px;"><tr><td style="padding:2px 14px 2px 0;font-weight:700;white-space:nowrap;">Station P3</td><td style="padding:2px 0;">Variovac 3 (was Scale 3)</td></tr><tr><td style="padding:2px 14px 2px 0;font-weight:700;white-space:nowrap;">Station P2</td><td style="padding:2px 0;">Variovac 1 and Variovac 2 (shared, nearest scale · was Scale 7)</td></tr><tr><td style="padding:2px 14px 2px 0;font-weight:700;white-space:nowrap;">Station P4</td><td style="padding:2px 0;">Reboxes / Manual Pack · backup for Variovac 1 &amp; 2 when Station P2 is down (was Scale 5)</td></tr></table></div></div>`);
   return H.join('');
 }
 /* v205.75: 🎞 Film Usage — its own report (out of the Daily / Weekly that managers read). Rolls from Changeover → Film change: one change = one roll, Both = one of each */
