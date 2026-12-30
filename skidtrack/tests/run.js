@@ -515,6 +515,7 @@ const fails=[]; const ok=(c,m)=>{ if(!c){ fails.push(m); console.log('✗',m);} 
     const d=await page.evaluate(id=>{ const d=shiftData(S.day); const c=d.counted.find(c=>c.s.id===id); return {fz:c.lines.filter(l=>lineType(c.s,l)==='FROZEN').length, jobs:d.jobs.filter(j=>j.job==='601777'||j.job==='603699').map(j=>j.job+':'+j.type).sort().join(',')}; }, sid);
     ok(d.jobs.includes('601777:FROZEN') && d.jobs.includes('603699:REFRIGERATED'),'Cases by job #: each job under its own storage: '+d.jobs);
     ok(await page.evaluate(()=>/Frozen \+ Refrigerated/.test(skidMsg(curSkid()))),'Teams line says Frozen + Refrigerated');
+    ok(await page.isVisible('button.teams:has-text("Send to Teams")'),'sent Today\'s Pick has a Send to Teams button');
     if(process.env.RETSHOT) require('fs').writeFileSync('/tmp/tp_report.png', Buffer.from((await page.evaluate(()=>drawSkidReport(curSkid()).toDataURL('image/png'))).split(',')[1],'base64'));
     await page.evaluate(()=>{ S.modal=null; goHome(); }); await page.waitForTimeout(200);
     ok(await page.evaluate(()=>[...document.querySelectorAll('.tile')].some(t=>t.querySelector('.tband2'))),'home tile shows split FROZEN | REFRIG. band'); }

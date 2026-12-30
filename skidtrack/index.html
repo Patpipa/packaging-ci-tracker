@@ -1467,7 +1467,7 @@ return {QRCode:M['index'],ECL:M['QRErrorCorrectLevel']};})();
 </script>
 <script>
 /* ================= SkidTrack — mixed skid sheets for Packaging ================= */
-const APP_VERSION = 'v3.46';
+const APP_VERSION = 'v3.47';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDRttvEVYAKjZIUTtjtmVOBXbveH2kbiKY",
   authDomain: "packaging-ci-tracker.firebaseapp.com",
@@ -1796,6 +1796,7 @@ function skidView(){
   } else {
     actions = isTodayOrder(sk) ? `<div class="lockbox"><div class="lbl" style="margin:0">VERIFIED &amp; SENT TO THE DRIVER${(sk.version||1)>1?' · UPDATED v'+sk.version:''}</div>
         <div><b>${stamp(sk.lockedAt||sk.sentAt)}</b> · checked by <b>${h(sk.checkedBy||'')}</b></div><div class="muted small">Counted in today's end-of-shift summary. No sheet needed.</div></div>
+      <button class="btn teams big" onclick="shareSkid()">Send to Teams</button>
       <button class="btn" onclick="needName('unlock')">Unlock to edit</button>
       <button class="btn danger" onclick="needName('delete')">Delete</button>` : `<div class="lockbox"><div class="lbl" style="margin:0">VERIFIED &amp; SENT · v${sk.version||1}${(sk.version||1)>1?' · UPDATED':''}</div>
         <div><b>${stamp(sk.lockedAt||sk.sentAt)}</b> · checked by <b>${h(sk.checkedBy||'')}</b></div>
